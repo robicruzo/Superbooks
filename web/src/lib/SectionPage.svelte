@@ -1,0 +1,169 @@
+<script lang="ts">
+  import { tick } from "svelte";
+  import type { Highlight, Section, Span } from "../../../server/types";
+  import Blocks from "./Blocks.svelte";
+  import Inline from "./Inline.svelte";
+  import { app, COLORS, go } from "./state.svelte";
+  import { selectedSpans } from "./text";
+
+  let { section, block }: { section: Section; block?: string } = $props();
+  const chapter = $derived(app.chapterOf(section.id)!);
+  const first = $derived(chapter.sections[0] === section);
+  const index = $derived(app.sections.indexOf(section));
+  const [prev, next] = $derived([app.sections[index - 1], app.sections[index + 1]]);
+  const isDone = $derived(app.done.has(section.id));
+
+  let article: HTMLElement;
+  let picked = $state<{ spans: Span[]; x: number; y: number } | null>(null);
+  let spot = $state<{ x: number; y: number } | null>(null);
+  let tops = $state<Record<string, number>>({});
+  const noted = $derived(app.saved.highlights.filter((h) => h.section === section.id && h.note.trim()));
+  const editing = $derived(app.saved.highlights.find((h) => h.id === app.editing && h.section === section.id));
+
+  $effect(() => { app.visit(section.id); });
+
+  $effect(() => {
+    const target = block;
+    void tick().then(() => {
+      if (!target) { scrollTo(0, 0); return; }
+      const el = article.querySelector<HTMLElement>(`[data-b="${CSS.escape(target)}"]`) ?? article.querySelector<HTMLElement>(`[data-id="${CSS.escape(target)}"]`);
+      if (!el) return;
+      el.scrollIntoView({ block: "center" });
+      el.classList.add("found");
+      setTimeout(() => el.classList.remove("found"), 2200);
+    });
+  });
+
+  const at = (r: DOMRect) => {
+    const a = article.getBoundingClientRect();
+    return { x: Math.min(Math.max(r.left + r.width / 2 - a.left, 130), a.width - 130), y: r.bottom - a.top + 8 };
+  };
+
+  function pick() {
+    const spans = selectedSpans(article);
+    if (!spans) { picked = null; return; }
+    const rects = getSelection()!.getRangeAt(0).getClientRects();
+    app.editing = null;
+    picked = { spans, ...at(rects[rects.length - 1] ?? getSelection()!.getRangeAt(0).getBoundingClientRect()) };
+  }
+
+  function highlight(color: string, withNote = false) {
+    if (!picked) return;
+    const h = app.addHighlight(section.id, $state.snapshot(picked.spans), color);
+    const where = { x: picked.x, y: picked.y };
+    getSelection()?.removeAllRanges();
+    picked = null;
+    if (withNote) { spot = where; app.editing = h.id; }
+  }
+
+  async function edit(id: string) {
+    const marks = article.querySelectorAll(`[data-h="${id}"]`);
+    const el = marks[marks.length - 1];
+    if (!el) return;
+    const rects = el.getClientRects();
+    spot = at(rects[rects.length - 1]!);
+    picked = null;
+    app.editing = id;
+  }
+
+  function click(e: MouseEvent) {
+    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-h]");
+    if (el && getSelection()?.isCollapsed) void edit(el.dataset.h!);
+  }
+
+  function away(e: PointerEvent) {
+    if (!(e.target as HTMLElement).closest(".pop, [data-h], .margin")) app.editing = null;
+  }
+
+  const remember = (h: Highlight, note: string) => { h.note = note; app.saveHighlight(h); };
+  const recolor = (h: Highlight, color: string) => { h.color = color; app.saveHighlight(h, 0); };
+  const focus = (el: HTMLElement) => { el.focus({ preventScroll: true }); };
+
+  // Line margin notes up with their highlights, pushing later ones down when they would overlap.
+  let margin = $state<HTMLElement>();
+  function place() {
+    if (!margin) return;
+    const base = article.getBoundingClientRect().top;
+    const found = noted.map((h) => ({ id: h.id, y: (article.querySelector(`[data-h="${h.id}"]`)?.getBoundingClientRect().top ?? base) - base })).sort((a, b) => a.y - b.y);
+    let floor = 0;
+    const out: Record<string, number> = {};
+    for (const { id, y } of found) {
+      out[id] = Math.max(y, floor);
+      floor = out[id] + (margin.querySelector<HTMLElement>(`[data-n="${id}"]`)?.offsetHeight ?? 0) + 10;
+    }
+    tops = out;
+  }
+  $effect(() => {
+    for (const h of noted) void [h.note, h.color];
+    void tick().then(place);
+  });
+  $effect(() => {
+    const watch = new ResizeObserver(place);
+    watch.observe(article);
+    return () => watch.disconnect();
+  });
+
+  function finish() {
+    app.setDone(section.id, true);
+    if (next) go(`${app.book!.id}/${next.id}`);
+  }
+</script>
+
+<svelte:window onpointerdown={away} onkeydown={(e) => { if (e.key === "Escape") { app.editing = null; picked = null; } }} />
+<svelte:document onselectionchange={() => { if (getSelection()?.isCollapsed) picked = null; }} />
+
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<article bind:this={article} onpointerup={() => setTimeout(pick)} onkeyup={(e) => { if (e.shiftKey || e.key === "Shift") pick(); }} onclick={click}>
+  {#if first}
+    <header class="opening">
+      {#if chapter.label}<p>{chapter.label}</p>{/if}
+      <h1>{chapter.title}</h1>
+      {#each chapter.epigraph ?? [] as e}
+        <blockquote><Inline id="epigraph" runs={e.q} fixed /><cite><Inline id="epigraph" runs={e.by} fixed /></cite></blockquote>
+      {/each}
+    </header>
+  {:else}
+    <header>
+      <p>{chapter.label ? `${chapter.label}, ` : ""}{chapter.title}</p>
+      <h1>{section.title}</h1>
+    </header>
+  {/if}
+
+  <Blocks blocks={section.blocks} />
+
+  <footer class="turn">
+    <div class="finish">
+      {#if isDone}
+        <span>You completed this section.</span><button class="quiet" onclick={() => app.setDone(section.id, false)}>Mark as not done</button>
+      {:else}
+        <button class="button" onclick={finish}>{next ? "Complete and continue" : "Complete"}</button>
+      {/if}
+    </div>
+    <div class="ways">
+      {#if prev}<a href="#/{app.book!.id}/{prev.id}"><small>Previous</small>{prev.title}</a>{:else}<span></span>{/if}
+      {#if next}<a href="#/{app.book!.id}/{next.id}"><small>Next</small>{next.title}</a>{/if}
+    </div>
+  </footer>
+
+  <div class="margin" bind:this={margin}>
+    {#each noted as h (h.id)}
+      <button data-n={h.id} class={[h.color, { active: app.editing === h.id }]} style:top="{tops[h.id] ?? 0}px" onclick={() => edit(h.id)}>{h.note}</button>
+    {/each}
+  </div>
+
+  {#if picked}
+    <div class="pop bar" role="toolbar" aria-label="Highlight" style:left="{picked.x}px" style:top="{picked.y}px">
+      {#each COLORS as c}<button class="swatch {c}" aria-label="Highlight in {c}" title="Highlight in {c}" onpointerdown={(e) => e.preventDefault()} onclick={() => highlight(c)}></button>{/each}
+      <button class="quiet" onpointerdown={(e) => e.preventDefault()} onclick={() => highlight("yellow", true)}>Add note</button>
+    </div>
+  {:else if editing && spot}
+    <div class="pop" role="dialog" aria-label="Edit highlight" style:left="{spot.x}px" style:top="{spot.y}px">
+      {#key editing.id}<textarea class="grow" rows="3" placeholder="Add a note" aria-label="Note" {@attach focus} value={editing.note} oninput={(e) => remember(editing, e.currentTarget.value)}></textarea>{/key}
+      <div class="bar">
+        {#each COLORS as c}<button class={["swatch", c, { on: editing.color === c }]} aria-label="Change to {c}" title="Change to {c}" onclick={() => recolor(editing, c)}></button>{/each}
+        <button class="quiet" onclick={() => app.removeHighlight(editing.id)}>Remove</button>
+        <button class="quiet" onclick={() => (app.editing = null)}>Done</button>
+      </div>
+    </div>
+  {/if}
+</article>

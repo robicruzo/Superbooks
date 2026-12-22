@@ -1,0 +1,50 @@
+#!/usr/bin/env bun
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { defaultHome, serve } from "../server/index";
+
+const root = join(import.meta.dir, "..");
+const args = process.argv.slice(2);
+
+function run(cmd: string[], quiet = false) {
+  const p = Bun.spawnSync(cmd, { cwd: root, stdout: quiet ? "pipe" : "inherit", stderr: quiet ? "pipe" : "inherit" });
+  if (p.exitCode !== 0) {
+    if (quiet) console.error(p.stderr?.toString());
+    process.exit(p.exitCode ?? 1);
+  }
+}
+
+if (args[0] === "--help" || args[0] === "-h") {
+  console.log(`superbooks                 start the reader and print its link
+superbooks --port 5000     use a different port
+superbooks import <pdf>    import the 13th edition PDF of "Style"
+
+Notes and books are kept in ${defaultHome()}`);
+  process.exit();
+}
+
+if (args[0] === "import") {
+  if (!args[1]) { console.error("Which PDF? Try: superbooks import path/to/book.pdf"); process.exit(1); }
+  run(["uv", "run", "importer/import_style.py", resolve(args[1]), join(defaultHome(), "books", "style")]);
+  process.exit();
+}
+
+if (!existsSync(join(root, "node_modules"))) { console.log("Installing…"); run(["bun", "install"], true); }
+if (!existsSync(join(root, "dist", "index.html"))) { console.log("Building the reader…"); run(["bun", "run", "build"], true); }
+
+const at = args.indexOf("--port");
+const asked = at >= 0 ? Number(args[at + 1]) : 4321;
+if (!Number.isInteger(asked) || asked < 1 || asked > 65535) { console.error("--port needs a number, such as 5000"); process.exit(1); }
+
+for (let port = asked; port < asked + 10; port++) {
+  try {
+    serve(port);
+    console.log(`\n  Superbooks is open at http://localhost:${port}\n  Press Ctrl+C to stop.\n`);
+    break;
+  } catch (e: any) {
+    if (e?.code !== "EADDRINUSE") throw e;
+    const other = await fetch(`http://127.0.0.1:${port}/api/ping`, { signal: AbortSignal.timeout(800) }).then((r) => r.json()).catch(() => null) as any;
+    if (other?.app === "superbooks") { console.log(`\n  Superbooks is already running at http://localhost:${port}\n`); process.exit(); }
+    if (port === asked + 9) { console.error(`Ports ${asked} to ${port} are all in use. Try --port with another number.`); process.exit(1); }
+  }
+}

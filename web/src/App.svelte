@@ -1,0 +1,67 @@
+<script lang="ts">
+  import { app, go } from "./lib/state.svelte";
+  import Library from "./lib/Library.svelte";
+  import Notes from "./lib/Notes.svelte";
+  import Search from "./lib/Search.svelte";
+  import Sidebar from "./lib/Sidebar.svelte";
+  import SectionPage from "./lib/SectionPage.svelte";
+
+  let menu = $state(false);
+  let searching = $state(false);
+  const [bookId, page, block] = $derived([app.route[0], app.route[1], app.route[2]]);
+
+  $effect(() => {
+    app.error = "";
+    (bookId ? app.open(bookId) : app.loadShelf()).catch((e) => { app.error = e instanceof TypeError ? "Superbooks isn’t running. Start it from your terminal, then reload." : e.message; });
+  });
+
+  const ready = $derived(app.book && app.book.id === bookId);
+  const section = $derived(ready && page ? app.section(page) : undefined);
+  const chapter = $derived(ready && page?.endsWith(".notes") ? app.book!.chapters.find((c) => `${c.id}.notes` === page) : undefined);
+
+  $effect(() => {
+    if (!ready || page === "notes" || section || chapter) return;
+    const last = app.saved.last;
+    location.replace(`#/${bookId}/${last && app.section(last) ? last : app.sections[0]!.id}`);
+  });
+  $effect(() => { void app.route; menu = false; });
+  $effect(() => {
+    const name = section?.title ?? (chapter ? `Notes on ${chapter.title}` : page === "notes" ? "All notes" : "");
+    document.title = app.book && name ? `${name} · ${app.book.title.split(":")[0]}` : "Superbooks";
+  });
+
+  function keys(e: KeyboardEvent) {
+    const typing = (e.target as HTMLElement).closest("textarea, input, dialog");
+    if (ready && (e.key === "k" && (e.metaKey || e.ctrlKey) || (e.key === "/" && !typing))) { e.preventDefault(); searching = true; return; }
+    if (typing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !section) return;
+    const i = app.sections.indexOf(section);
+    const to = e.key === "ArrowRight" ? app.sections[i + 1] : e.key === "ArrowLeft" ? app.sections[i - 1] : undefined;
+    if (to) go(`${bookId}/${to.id}`);
+  }
+</script>
+
+<svelte:window onkeydown={keys} />
+
+{#if app.unsaved}
+  <p class="banner" role="alert">Your latest changes aren’t saved yet. Check that Superbooks is still running in your terminal. It will keep trying while this page is open.</p>
+{/if}
+
+{#if app.error}
+  <main class="message"><p>{app.error}</p><a href="#/">Go to your library</a></main>
+{:else if !bookId}
+  <Library />
+{:else if ready}
+  <div class={["shell", { menu }]}>
+    <Sidebar current={page ?? ""} onsearch={() => (searching = true)} />
+    <button class="scrim" aria-label="Close contents" onclick={() => (menu = false)}></button>
+    <main>
+      <button class="contents" onclick={() => (menu = true)}>Contents</button>
+      {#if section}
+        {#key section.id}<SectionPage {section} {block} />{/key}
+      {:else if page === "notes" || chapter}
+        {#key page}<Notes {chapter} />{/key}
+      {/if}
+    </main>
+  </div>
+  {#if searching}<Search onclose={() => (searching = false)} />{/if}
+{/if}

@@ -1,0 +1,121 @@
+import type { Book, BookSummary, Chapter, Highlight, Saved, Section, Span } from "../../../server/types";
+
+export const COLORS = ["yellow", "blue", "green", "orange"] as const;
+
+class App {
+  route = $state<string[]>(parse());
+  shelf = $state.raw<BookSummary[] | null>(null);
+  book = $state.raw<Book | null>(null);
+  saved = $state<Saved>({ highlights: [], notes: {}, answers: {}, done: [], last: null });
+  error = $state("");
+  unsaved = $state(false);
+  saving = $state(false);
+  theme = $state(localStorage.getItem("theme") ?? "auto");
+  editing = $state<string | null>(null);
+
+  sections = $derived(this.book?.chapters.flatMap((c) => c.sections) ?? []);
+  done = $derived(new Set(this.saved.done));
+
+  chapterOf = (section: string): Chapter | undefined => this.book?.chapters.find((c) => section.startsWith(c.id + "."));
+  section = (id: string): Section | undefined => this.sections.find((s) => s.id === id);
+
+  async open(id: string) {
+    if (this.book?.id === id) return;
+    await flush();
+    const [book, saved] = await Promise.all([get<Book>(`/api/books/${id}`), get<Saved>(`/api/saved/${id}`)]);
+    this.saved = saved; this.book = book;
+  }
+  async loadShelf() {
+    await flush();
+    this.book = null;
+    this.shelf = await get<BookSummary[]>("/api/books");
+  }
+
+  /** The section and block holding a printed page. */
+  page(n: number): string | null {
+    const want = n + (this.book?.pageOffset ?? 0);
+    let best: string | null = null;
+    for (const s of this.sections) {
+      if (s.page <= want) best = s.id;
+      const b = s.blocks.find((b) => b.page === want);
+      if (b) return `${s.id}/${b.id}`;
+    }
+    return best;
+  }
+
+  addHighlight(section: string, spans: Span[], color: string): Highlight {
+    const h = { id: crypto.randomUUID(), section, spans, color, note: "", created: Date.now() };
+    this.saved.highlights.push(h);
+    this.saveHighlight(h, 0);
+    return h;
+  }
+  saveHighlight(h: Highlight, wait = 500) { save(`/api/highlights/${this.book!.id}/${h.id}`, $state.snapshot(h), wait); }
+  removeHighlight(id: string) {
+    this.saved.highlights = this.saved.highlights.filter((h) => h.id !== id);
+    if (this.editing === id) this.editing = null;
+    save(`/api/highlights/${this.book!.id}/${id}`, null, 0);
+  }
+  setNote(chapter: string, body: string) {
+    this.saved.notes[chapter] = body;
+    save(`/api/notes/${this.book!.id}/${chapter}`, { body });
+  }
+  setAnswer(key: string, body: string) {
+    this.saved.answers[key] = body;
+    save(`/api/answers/${this.book!.id}/${encodeURIComponent(key)}`, { body });
+  }
+  setDone(section: string, done: boolean) {
+    this.saved.done = done ? [...new Set([...this.saved.done, section])] : this.saved.done.filter((s) => s !== section);
+    save(`/api/done/${this.book!.id}/${section}`, { done }, 0);
+  }
+  visit(section: string) {
+    if (this.saved.last === section) return;
+    this.saved.last = section;
+    save(`/api/last/${this.book!.id}/${section}`, {}, 0);
+  }
+  setTheme(theme: string) {
+    this.theme = theme;
+    if (theme === "auto") { localStorage.removeItem("theme"); delete document.documentElement.dataset.theme; }
+    else { localStorage.setItem("theme", theme); document.documentElement.dataset.theme = theme; }
+  }
+}
+
+function parse() { return location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent); }
+export const go = (path: string) => { location.hash = `#/${path}`; };
+
+async function get<T>(url: string): Promise<T> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(r.status === 404 ? "That book isn’t in your library." : "Superbooks couldn’t load this page.");
+  return r.json();
+}
+
+// Unsaved writes wait here, newest per address, until the server confirms them.
+const pending = new Map<string, unknown>();
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function save(url: string, body: unknown, wait = 500) {
+  pending.set(url, body);
+  app.saving = true;
+  clearTimeout(timers.get(url));
+  timers.set(url, setTimeout(() => send(url), wait));
+}
+
+async function send(url: string, keepalive = false) {
+  clearTimeout(timers.get(url));
+  if (!pending.has(url)) return;
+  const body = pending.get(url);
+  try {
+    const r = await fetch(url, body === null ? { method: "DELETE", keepalive } : { method: "PUT", body: JSON.stringify(body), keepalive });
+    if (!r.ok) throw new Error(String(r.status));
+    if (pending.get(url) === body) pending.delete(url);
+    if (!pending.size) app.saving = app.unsaved = false;
+  } catch {
+    app.unsaved = true;
+    if (!keepalive) timers.set(url, setTimeout(() => send(url), 3000));
+  }
+}
+const flush = () => Promise.all([...pending.keys()].map((u) => send(u)));
+
+export const app = new App();
+addEventListener("hashchange", () => { app.route = parse(); });
+addEventListener("pagehide", () => { for (const u of pending.keys()) void send(u, true); });
+addEventListener("beforeunload", (e) => { if (app.unsaved) e.preventDefault(); });

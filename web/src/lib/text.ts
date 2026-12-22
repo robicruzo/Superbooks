@@ -1,0 +1,117 @@
+import type { Block, Book, Highlight, Run, Section, Span } from "../../../server/types";
+
+export const plain = (runs: Run[]) => runs.map(([t]) => t).join("");
+
+/** Every stretch of selectable text in a section, as [container id, text]. */
+export function texts(section: Section): [string, string][] {
+  const out: [string, string][] = [];
+  const visit = (b: Block) => {
+    if (b.t === "box") b.blocks.forEach(visit);
+    else if (b.t === "table") b.rows.forEach((row, r) => row.forEach((c, i) => c.length && out.push([`${b.id}.r${r}.c${i}`, plain(c)])));
+    else if (b.t === "fig") out.push([b.id, b.alt]);
+    else out.push([b.id, plain(b.r)]);
+  };
+  section.blocks.forEach(visit);
+  return out;
+}
+
+/** Where a saved span sits now. If a re-import shifted the text, find the words again. */
+export function locate(text: string, span: Span): [number, number] | null {
+  if (text.slice(span.s, span.e) === span.q) return [span.s, span.e];
+  const at = text.indexOf(span.q);
+  return at < 0 ? null : [at, at + span.q.length];
+}
+
+export interface Piece { text: string; marks: string; h?: Highlight; page?: number; lead?: boolean; tail?: boolean }
+
+const PAGE_REF = /\bpp?\. (\d{1,3})(?:[–-]\d{1,3})?/g;
+
+/** Cut runs at every highlight edge and page reference, so each piece has one look. */
+export function pieces(id: string, runs: Run[], highlights: Highlight[], links: boolean): Piece[] {
+  const text = plain(runs);
+  const marks = highlights.flatMap((h) => h.spans.filter((s) => s.b === id).flatMap((s) => {
+    const at = locate(text, s);
+    return at ? [{ h, s: at[0], e: at[1], tail: s === h.spans.at(-1) }] : [];
+  }));
+  const refs = links ? [...text.matchAll(PAGE_REF)].map((m) => ({ s: m.index, e: m.index + m[0].length, page: Number(m[1]) })) : [];
+  const cuts = new Set([0, text.length]);
+  let n = 0;
+  for (const [t] of runs) cuts.add((n += t.length));
+  for (const r of [...marks, ...refs]) { cuts.add(r.s); cuts.add(r.e); }
+  const edges = [...cuts].sort((a, b) => a - b);
+
+  const out: Piece[] = [];
+  let run = 0, end = runs[0]?.[0].length ?? 0;
+  for (let i = 0; i < edges.length - 1; i++) {
+    const [s, e] = [edges[i]!, edges[i + 1]!];
+    while (s >= end && run < runs.length - 1) end += runs[++run]![0].length;
+    const m = marks.findLast((m) => m.s <= s && m.e >= e);
+    out.push({
+      text: text.slice(s, e), marks: runs[run]![1], h: m?.h, lead: m?.s === s, tail: m?.tail && m.e === e,
+      page: refs.find((r) => r.s <= s && r.e >= e)?.page,
+    });
+  }
+  return out;
+}
+
+/** The current selection as spans of book text, or null if it holds none. */
+export function selectedSpans(root: HTMLElement): Span[] | null {
+  const sel = getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+  const range = sel.getRangeAt(0);
+  if (!root.contains(range.startContainer) && !root.contains(range.endContainer)) return null;
+  const out: Span[] = [];
+  for (const el of root.querySelectorAll<HTMLElement>("[data-b]")) {
+    if (!range.intersectsNode(el)) continue;
+    const text = el.textContent ?? "";
+    const offset = (node: Node, at: number, fallback: number) => {
+      if (!el.contains(node)) return fallback;
+      const r = document.createRange();
+      r.selectNodeContents(el); r.setEnd(node, at);
+      return r.toString().length;
+    };
+    let s = offset(range.startContainer, range.startOffset, 0);
+    let e = offset(range.endContainer, range.endOffset, text.length);
+    while (s < e && /\s/.test(text[s]!)) s++;
+    while (e > s && /\s/.test(text[e - 1]!)) e--;
+    if (e > s) out.push({ b: el.dataset.b!, s, e, q: text.slice(s, e) });
+  }
+  return out.length ? out : null;
+}
+
+const fold = (s: string) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-");
+
+export interface Hit { section: string; block: string; where: string; kind: "book" | "note" | "answer"; before: string; match: string; after: string }
+
+export function search(book: Book, saved: { highlights: Highlight[]; notes: Record<string, string>; answers: Record<string, string> }, query: string, max = 80): { hits: Hit[]; total: number } {
+  const q = fold(query.trim());
+  if (q.length < 2) return { hits: [], total: 0 };
+  const hits: Hit[] = [];
+  let total = 0;
+  const add = (text: string, at: Pick<Hit, "section" | "block" | "where" | "kind">) => {
+    const i = fold(text).indexOf(q);
+    if (i < 0) return;
+    total++;
+    if (hits.length >= max) return;
+    const from = Math.max(0, i - 60);
+    hits.push({ ...at, before: (from ? "…" : "") + text.slice(from, i), match: text.slice(i, i + q.length), after: text.slice(i + q.length, i + q.length + 90).replace(/\s+\S*$/, (tail) => (i + q.length + 90 < text.length ? "…" : tail)) });
+  };
+  for (const c of book.chapters) {
+    const label = c.label || c.title;
+    if (saved.notes[c.id]) add(saved.notes[c.id]!, { section: `${c.id}.notes`, block: "", where: `${label}, your notes`, kind: "note" });
+    for (const s of c.sections) for (const h of saved.highlights) {
+      if (h.section === s.id && h.note) add(h.note, { section: s.id, block: h.spans[0]!.b, where: `${label}, note on “${h.spans[0]!.q.slice(0, 40)}”`, kind: "note" });
+    }
+    for (const s of c.sections) for (const b of s.blocks) {
+      if (b.t === "box" && b.ex) for (const [k, v] of Object.entries(saved.answers)) {
+        if (k.startsWith(`${b.ex}:`)) add(v, { section: s.id, block: b.id, where: `Your answer, ${b.title}`, kind: "answer" });
+      }
+    }
+  }
+  for (const c of book.chapters) for (const s of c.sections) {
+    const where = `${c.label || c.title}${s.title !== c.title ? `, ${s.title}` : ""}`;
+    add(s.title, { section: s.id, block: "", where, kind: "book" });
+    for (const [id, t] of texts(s)) add(t, { section: s.id, block: id, where, kind: "book" });
+  }
+  return { hits, total };
+}

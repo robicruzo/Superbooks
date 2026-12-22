@@ -1,0 +1,67 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { serve } from "../server/index";
+
+const home = mkdtempSync(join(tmpdir(), "superbooks-"));
+let app: ReturnType<typeof serve>, base: string;
+const p = (id: string, text: string) => ({ t: "p", id, page: 1, r: [[text, ""]] });
+
+beforeAll(() => {
+  mkdirSync(join(home, "books", "demo"), { recursive: true });
+  writeFileSync(join(home, "books", "demo", "book.json"), JSON.stringify({
+    id: "demo", title: "Demo", author: "A", edition: "1", pageOffset: 0, answers: {}, answersIntro: [],
+    chapters: [{ id: "one", label: "Lesson 1", title: "First", part: null, epigraph: null, sections: [
+      { id: "one.1", title: "Start", page: 1, blocks: [p("one.1.1", "Hello there"), p("one.1.2", "Second line"),
+        { t: "box", id: "one.1.3", page: 1, kind: "exercise", ex: "1.1", title: "Exercise 1.1", blocks: [] }] }] }],
+  }));
+  app = serve(0, home); base = `http://127.0.0.1:${app.server.port}`;
+});
+afterAll(async () => { await app.stop(); rmSync(home, { recursive: true }); });
+
+const put = (path: string, body: unknown, headers = {}) =>
+  fetch(base + path, { method: "PUT", body: JSON.stringify(body), headers });
+const mark = (id: string, b: string, q: string, note = "") =>
+  ({ id, section: "one.1", spans: [{ b, s: 0, e: q.length, q }], color: "yellow", note, created: 1 });
+
+test("saves and returns everything a reader writes", async () => {
+  expect((await put("/api/highlights/demo/b", mark("b", "one.1.2", "Second"))).status).toBe(200);
+  await put("/api/highlights/demo/a", mark("a", "one.1.1", "Hello", "A greeting"));
+  await put("/api/notes/demo/one", { body: "My notes" });
+  await put("/api/answers/demo/1.1%3A10", { body: "tenth" });
+  await put("/api/answers/demo/1.1%3A2", { body: "second" });
+  await put("/api/done/demo/one.1", { done: true });
+  await put("/api/last/demo/one.1", {});
+  const s = await (await fetch(`${base}/api/saved/demo`)).json() as any;
+  expect(s.highlights).toHaveLength(2);
+  expect(s.notes.one).toBe("My notes");
+  expect(s.answers["1.1:2"]).toBe("second");
+  expect(s.done).toEqual(["one.1"]);
+  const [b] = await (await fetch(`${base}/api/books`)).json() as any;
+  expect(b).toMatchObject({ sections: 1, done: 1, last: "one.1" });
+});
+
+test("exports Markdown in book order", async () => {
+  const md = await (await fetch(`${base}/api/export/demo`)).text();
+  const at = ["## Lesson 1: First", "My notes", "> Hello", "A greeting", "> Second", "2. second", "10. tenth"].map((x) => md.indexOf(x));
+  expect(at).toEqual([...at].sort((a, b) => a - b));
+  expect(at[0]).toBeGreaterThan(-1);
+});
+
+test("deletes highlights and clears completion", async () => {
+  await fetch(`${base}/api/highlights/demo/a`, { method: "DELETE" });
+  await put("/api/done/demo/one.1", { done: false });
+  const s = await (await fetch(`${base}/api/saved/demo`)).json() as any;
+  expect(s.highlights.map((h: any) => h.id)).toEqual(["b"]);
+  expect(s.done).toEqual([]);
+});
+
+test("refuses bad input, other sites and paths outside the library", async () => {
+  expect((await put("/api/highlights/demo/x", { id: "x" })).status).toBe(400);
+  expect((await put("/api/notes/demo/one", { body: "evil" }, { origin: "https://example.com" })).status).toBe(403);
+  expect((await fetch(`${base}/api/books`, { headers: { host: "evil.example" } })).status).toBe(403);
+  expect((await fetch(`${base}/api/books/..%2F..`)).status).toBe(404);
+  expect((await fetch(`${base}/api/fig/demo/..%2Fbook.json`)).status).toBe(404);
+  expect((await put("/api/notes/missing/one", { body: "x" })).status).toBe(404);
+});

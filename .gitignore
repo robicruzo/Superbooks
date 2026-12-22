@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.DS_Store
+__pycache__/
+
+# Books and personal notes stay on this machine
+*.pdf
+*.rtf
+*.db
+*.db-*

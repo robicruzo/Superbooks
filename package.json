@@ -1,0 +1,24 @@
+{
+  "name": "superbooks",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "superbooks": "bin/superbooks.ts"
+  },
+  "scripts": {
+    "start": "bun bin/superbooks.ts",
+    "dev": "bun --watch bin/superbooks.ts --port 4400 & vite web",
+    "build": "vite build web",
+    "check": "svelte-check --workspace web --tsconfig ./tsconfig.json",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@types/bun": "^1.5.0",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
+    "typescript": "5",
+    "vite": "^8.4.5"
+  }
+}

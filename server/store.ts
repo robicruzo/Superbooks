@@ -1,0 +1,59 @@
+import { Database } from "bun:sqlite";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import type { Highlight, Saved } from "./types";
+
+type Row = Record<string, any>;
+
+/** Everything the reader writes, in one SQLite file. */
+export class Store {
+  private db: Database;
+
+  constructor(home: string) {
+    mkdirSync(home, { recursive: true });
+    this.db = new Database(join(home, "superbooks.db"), { create: true });
+    this.db.exec(`
+      PRAGMA journal_mode = DELETE; -- one file, so copying it is a complete backup
+      CREATE TABLE IF NOT EXISTS highlights (
+        book TEXT, id TEXT, section TEXT, spans TEXT, color TEXT, note TEXT, created INTEGER, PRIMARY KEY (book, id));
+      CREATE TABLE IF NOT EXISTS notes (book TEXT, chapter TEXT, body TEXT, updated INTEGER, PRIMARY KEY (book, chapter));
+      CREATE TABLE IF NOT EXISTS answers (book TEXT, item TEXT, body TEXT, updated INTEGER, PRIMARY KEY (book, item));
+      CREATE TABLE IF NOT EXISTS done (book TEXT, section TEXT, at INTEGER, PRIMARY KEY (book, section));
+      CREATE TABLE IF NOT EXISTS last (book TEXT PRIMARY KEY, section TEXT);
+    `);
+  }
+
+  saved(book: string): Saved {
+    const all = (sql: string) => this.db.query(sql).all(book) as Row[];
+    return {
+      highlights: all("SELECT * FROM highlights WHERE book = ? ORDER BY created").map(
+        (r) => ({ id: r.id, section: r.section, spans: JSON.parse(r.spans), color: r.color, note: r.note, created: r.created })),
+      notes: Object.fromEntries(all("SELECT chapter, body FROM notes WHERE book = ?").map((r) => [r.chapter, r.body])),
+      answers: Object.fromEntries(all("SELECT item, body FROM answers WHERE book = ?").map((r) => [r.item, r.body])),
+      done: all("SELECT section FROM done WHERE book = ?").map((r) => r.section),
+      last: all("SELECT section FROM last WHERE book = ?")[0]?.section ?? null,
+    };
+  }
+
+  putHighlight(book: string, h: Highlight) {
+    this.db.query("INSERT OR REPLACE INTO highlights VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(book, h.id, h.section, JSON.stringify(h.spans), h.color, h.note, h.created);
+  }
+  deleteHighlight(book: string, id: string) {
+    this.db.query("DELETE FROM highlights WHERE book = ? AND id = ?").run(book, id);
+  }
+  putNote(book: string, chapter: string, body: string) {
+    this.db.query("INSERT OR REPLACE INTO notes VALUES (?, ?, ?, ?)").run(book, chapter, body, Date.now());
+  }
+  putAnswer(book: string, item: string, body: string) {
+    this.db.query("INSERT OR REPLACE INTO answers VALUES (?, ?, ?, ?)").run(book, item, body, Date.now());
+  }
+  setDone(book: string, section: string, done: boolean) {
+    if (done) this.db.query("INSERT OR REPLACE INTO done VALUES (?, ?, ?)").run(book, section, Date.now());
+    else this.db.query("DELETE FROM done WHERE book = ? AND section = ?").run(book, section);
+  }
+  setLast(book: string, section: string) {
+    this.db.query("INSERT OR REPLACE INTO last VALUES (?, ?)").run(book, section);
+  }
+  close() { this.db.close(); }
+}

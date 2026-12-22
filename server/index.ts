@@ -1,0 +1,103 @@
+import { existsSync, readdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, normalize } from "node:path";
+import { exportMarkdown } from "./export";
+import { Store } from "./store";
+import type { Book, BookSummary, Highlight } from "./types";
+
+export const defaultHome = () => process.env.SUPERBOOKS_HOME ?? join(homedir(), ".superbooks");
+const DIST = join(import.meta.dir, "..", "dist");
+const json = (data: unknown, status = 200) => Response.json(data, { status });
+const isText = (v: unknown): v is string => typeof v === "string" && v.length < 1_000_000;
+
+function validHighlight(h: any): h is Highlight {
+  return h && isText(h.id) && isText(h.section) && isText(h.color) && isText(h.note) && Number.isFinite(h.created)
+    && Array.isArray(h.spans) && h.spans.length > 0
+    && h.spans.every((s: any) => isText(s?.b) && isText(s?.q) && Number.isInteger(s.s) && Number.isInteger(s.e) && s.s < s.e);
+}
+
+export function serve(port: number, home = defaultHome()) {
+  const store = new Store(home);
+  const shelf = join(home, "books");
+  const cache = new Map<string, { at: number; book: Book }>();
+
+  async function load(id: string): Promise<Book | null> {
+    if (!/^[\w-]+$/.test(id)) return null;
+    const file = Bun.file(join(shelf, id, "book.json"));
+    if (!(await file.exists())) return null;
+    const hit = cache.get(id);
+    if (hit?.at === file.lastModified) return hit.book;
+    const book = (await file.json()) as Book;
+    cache.set(id, { at: file.lastModified, book });
+    return book;
+  }
+
+  async function summaries(): Promise<BookSummary[]> {
+    const out: BookSummary[] = [];
+    for (const id of existsSync(shelf) ? readdirSync(shelf).sort() : []) {
+      const b = await load(id);
+      if (!b) continue;
+      const ids = new Set(b.chapters.flatMap((c) => c.sections.map((s) => s.id)));
+      const saved = store.saved(id);
+      out.push({ id, title: b.title, author: b.author, edition: b.edition, sections: ids.size,
+        done: saved.done.filter((s) => ids.has(s)).length, last: saved.last });
+    }
+    return out;
+  }
+
+  async function api(req: Request, path: string[]): Promise<Response> {
+    const [kind, id = "", item = ""] = path;
+    if (kind === "ping") return json({ app: "superbooks" });
+    if (kind === "books" && !id) return json(await summaries());
+    const book = await load(id);
+    if (!book) return json({ error: "No such book" }, 404);
+
+    if (req.method === "GET") {
+      if (kind === "books") return json(book);
+      if (kind === "saved") return json(store.saved(id));
+      if (kind === "fig" && /^[\w-]+\.png$/.test(item)) {
+        const f = Bun.file(join(shelf, id, "fig", item));
+        if (await f.exists()) return new Response(f);
+      }
+      if (kind === "export") {
+        return new Response(exportMarkdown(book, store.saved(id)), { headers: {
+          "content-type": "text/markdown; charset=utf-8", "content-disposition": `attachment; filename="${id}-notes.md"` } });
+      }
+      return json({ error: "Not found" }, 404);
+    }
+
+    if (req.method === "DELETE" && kind === "highlights") { store.deleteHighlight(id, item); return json({ ok: true }); }
+    if (req.method !== "PUT" || !item) return json({ error: "Not found" }, 404);
+    const body = await req.json().catch(() => null) as any;
+    if (kind === "highlights" && validHighlight(body) && body.id === item) store.putHighlight(id, body);
+    else if (kind === "notes" && isText(body?.body)) store.putNote(id, item, body.body);
+    else if (kind === "answers" && isText(body?.body)) store.putAnswer(id, item, body.body);
+    else if (kind === "done" && typeof body?.done === "boolean") store.setDone(id, item, body.done);
+    else if (kind === "last") store.setLast(id, item);
+    else return json({ error: "Bad request" }, 400);
+    return json({ ok: true });
+  }
+
+  const server = Bun.serve({
+    port,
+    hostname: "127.0.0.1",
+    async fetch(req) {
+      const url = new URL(req.url);
+      // Other websites open in the same browser must not reach these notes.
+      if (!["localhost", "127.0.0.1"].includes(url.hostname)) return new Response("Forbidden", { status: 403 });
+      const origin = req.headers.get("origin");
+      if (req.method !== "GET" && origin && !["localhost", "127.0.0.1"].includes(URL.parse(origin)?.hostname ?? "")) {
+        return new Response("Forbidden", { status: 403 });
+      }
+      let parts: string[];
+      try { parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent); }
+      catch { return new Response("Bad request", { status: 400 }); }
+      if (parts[0] === "api") return api(req, parts.slice(1));
+
+      const wanted = normalize(join(DIST, ...parts));
+      const file = Bun.file(wanted.startsWith(DIST + "/") ? wanted : join(DIST, "index.html"));
+      return new Response((await file.exists()) ? file : Bun.file(join(DIST, "index.html")));
+    },
+  });
+  return { server, stop: async () => { await server.stop(true); store.close(); } };
+}

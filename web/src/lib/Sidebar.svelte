@@ -1,0 +1,65 @@
+<script lang="ts">
+  import type { Chapter } from "../../../server/types";
+  import { app } from "./state.svelte";
+  import Tick from "./Tick.svelte";
+
+  let { current, onsearch }: { current: string; onsearch: () => void } = $props();
+  const book = $derived(app.book!);
+  const here = $derived(book.chapters.find((c) => current.startsWith(c.id + ".")));
+  let nav: HTMLElement;
+
+  $effect(() => {
+    void current;
+    nav.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
+  });
+  const count = (c: Chapter) => c.sections.filter((s) => app.done.has(s.id)).length;
+  const total = $derived(app.sections.length);
+  const done = $derived(app.sections.filter((s) => app.done.has(s.id)).length);
+</script>
+
+<aside>
+  <header>
+    <a class="back" href="#/">Library</a>
+    <p class="book">{book.title.split(":")[0]}</p>
+    <progress max={total} value={done} aria-label="Sections complete"></progress>
+    <p class="count">{done} of {total} sections complete</p>
+    <button class="find" onclick={onsearch}><span>Search book and notes</span><kbd>/</kbd></button>
+  </header>
+
+  <nav bind:this={nav} aria-label="Contents">
+    {#each book.chapters as c, i (c.id)}
+      {#if i > 0 && c.part !== book.chapters[i - 1]!.part}
+        <p class="part">{c.part ?? "Reference"}</p>
+      {/if}
+      <a class={["chapter", { open: c === here }]} href="#/{book.id}/{c.sections[0]!.id}">
+        <span class="num">{c.label.replace(/^(Lesson|Appendix) /, "")}</span>
+        <span>{c.title}</span>
+        {#if count(c) === c.sections.length}<Tick />{:else if count(c)}<span class="n">{count(c)}/{c.sections.length}</span>{/if}
+      </a>
+      {#if c === here}
+        <ul>
+          {#each c.sections as s, j (s.id)}
+            <li>
+              <a href="#/{book.id}/{s.id}" aria-current={s.id === current ? "page" : undefined}>
+                <span>{j === 0 && s.title === c.title && c.sections.length > 1 ? "Opening" : s.title}</span>
+                {#if app.done.has(s.id)}<Tick />{/if}
+              </a>
+            </li>
+          {/each}
+          <li class="mine">
+            <a href="#/{book.id}/{c.id}.notes" aria-current={current === `${c.id}.notes` ? "page" : undefined}>My notes on this {c.label.startsWith("Lesson") ? "lesson" : "chapter"}</a>
+          </li>
+        </ul>
+      {/if}
+    {/each}
+  </nav>
+
+  <footer>
+    <a href="#/{book.id}/notes" aria-current={current === "notes" ? "page" : undefined}>All notes</a>
+    <label>Theme
+      <select value={app.theme} onchange={(e) => app.setTheme(e.currentTarget.value)}>
+        <option value="auto">Match Mac</option><option value="light">Light</option><option value="dark">Dark</option>
+      </select>
+    </label>
+  </footer>
+</aside>
