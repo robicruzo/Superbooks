@@ -5,7 +5,7 @@
 
   let { id, runs, fixed = false, plain = false }: { id: string; runs: Run[]; fixed?: boolean; plain?: boolean } = $props();
   const links = $derived.by(() => {
-    if (fixed || plain || id.startsWith("appendix-2") || id.startsWith("references.")) return null;
+    if (fixed || plain || app.book!.linked || id.startsWith("appendix-2") || id.startsWith("references.")) return null;
     if (app.book!.reference) return !id.startsWith("index-") ? HEADING_REF : id.split(".")[1] === "1" ? null : INDEX_REF;
     if (app.book!.links) return app.section(id.split(".").slice(0, 2).join("."))?.cards ? PAGE_REF : PLACE_REF;
     return app.book!.sectionRefs ? SECTION_REF : PAGE_REF;

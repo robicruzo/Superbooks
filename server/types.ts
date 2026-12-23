@@ -50,6 +50,8 @@ export interface Book {
   sectionRefs?: true;
   /** For looking things up: no exercises, and no tracking of what's complete. */
   reference?: true;
+  /** Every cross-reference is already marked "to:", so none are looked for in the text. */
+  linked?: true;
   /** Definitions. The mark "term:<key>" on a run opens one; "word" beside it means every word has one, so they aren't underlined.
       more: the words of a phrase, one to a line. */
   terms?: Record<string, { term: string; def: Run[]; more?: Run[] }>;

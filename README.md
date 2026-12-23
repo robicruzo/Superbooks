@@ -19,12 +19,13 @@ bun install && bun link
 superbooks import "path/to/book.pdf"
 ```
 
-Superbooks can import five books, and works out which one you gave it:
+Superbooks can import six books, and works out which one you gave it:
 
 - *Style: Lessons in Clarity and Grace*, 13th edition
 - *The Power of Logic*, 5th edition
 - *The Oxford Handbook of Ethiopian Languages*, 2023
 - *Modern Principles of Economics*, 3rd edition (needs a Mac: some lines are stored as pictures, and macOS reads them)
+- *Working with Concepts: Foundational Essays by David Collier*, 2026
 - *Oromo Newspaper Reader, Grammar Sketch, and Lexicon*, 1996. Give it the folder that holds the three parts as Mistral OCR saved them: `superbooks import "Oromo newspaper reader"`
 
 Another book needs its own importer that writes the same `book.json` (see `server/types.ts`), plus a line in `importer/import_book.py`.
@@ -68,7 +69,7 @@ After you reveal a suggested answer in *The Power of Logic*, mark the item right
 
 ## Reference books
 
-The handbook is for looking things up, so it has no exercises and doesn't track what you've completed. Section, table, figure and map numbers in the text are links, and so are the page numbers in its two indexes. Tables and glossed examples keep the book's layout, but they are real text: you can search and highlight them.
+The handbook and *Working with Concepts* have no exercises and don't track what you've completed. Section, table, figure and map numbers in the text are links, and so are the page numbers in its two indexes. In *Working with Concepts*, the year in a citation is a link to the full reference. Tables and glossed examples keep the book's layout, but they are real text: you can search and highlight them.
 
 ## Keys
 

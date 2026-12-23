@@ -25,6 +25,7 @@ def main():
     elif "lessons in clarity and grace" in opening: import import_style as importer; name = "style"
     elif "handbook of ethiopian languages" in opening.replace("the oxford ", "") and len(doc) == 1415: import import_ethiopian as importer; name = "ethiopian"
     elif len(doc) == 946 and "modern principles of economics" in (doc.metadata.get("title") or "").lower(): import import_economics as importer; name = "economics"      # its text is scrambled
+    elif "working with concepts" in opening and len(doc) == 528: import import_concepts as importer; name = "concepts"
     else: sys.exit("Superbooks doesn't know this book yet. Each book needs its own importer, because every PDF is laid out differently.")
 
     book = importer.Importer(pdf, shelf / name).run()
