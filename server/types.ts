@@ -1,4 +1,5 @@
 /** The shape of book.json, and of everything the reader saves. */
+/** Marks are style names, plus "term:<key>" for a definition and "to:<section>" or "to:<section>/<block>" for a link. */
 export type Run = [text: string, marks: string];
 
 interface Base { id: string; page: number }
@@ -31,6 +32,8 @@ export interface Section {
   id: string; title: string; page: number; blocks: Block[]; sub?: 1;
   /** Terms to study as flashcards: keys of the book's `terms`. */
   cards?: string[];
+  /** The heading the flashcards follow, when they don't open the section. */
+  cardsAt?: string;
 }
 export interface Chapter {
   id: string; label: string; title: string; part: string | null;
@@ -47,8 +50,11 @@ export interface Book {
   sectionRefs?: true;
   /** For looking things up: no exercises, and no tracking of what's complete. */
   reference?: true;
-  /** Definitions of key terms. The mark "term:<key>" on a run opens one. */
-  terms?: Record<string, { term: string; def: Run[] }>;
+  /** Definitions. The mark "term:<key>" on a run opens one; "word" beside it means every word has one, so they aren't underlined.
+      more: the words of a phrase, one to a line. */
+  terms?: Record<string, { term: string; def: Run[]; more?: Run[] }>;
+  /** Exercises are translations, and the book gives its own. */
+  translations?: true;
   /** Link "Figure 3.6", "Table 5.1" and "Chapter 4". */
   links?: true;
   /** Offer a graph pad under each question, and marking where the book has no answer. */

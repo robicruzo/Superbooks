@@ -16,7 +16,7 @@
     });
   }
   const chapters = $derived(chapter ? [chapter] : book.chapters.filter((c) => app.saved.notes[c.id]?.trim() || marks(c).length));
-  const unit = $derived(chapter?.label.startsWith("Lesson") ? "lesson" : "chapter");
+  const unit = $derived(chapter?.label.match(/^(Lesson|Selection) /)?.[1]!.toLowerCase() ?? "chapter");
   const name = (c: Chapter) => (c.label ? `${c.label}: ${c.title}` : c.title);
 </script>
 

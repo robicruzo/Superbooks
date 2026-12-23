@@ -20,13 +20,14 @@ superbooks --port 5000     use a different port
 superbooks import <pdf>    add a book: "Style" (13th edition), "The Power of Logic" (5th),
                            "The Oxford Handbook of Ethiopian Languages"
                            or "Modern Principles of Economics" (3rd)
+superbooks import <folder> add the "Oromo Newspaper Reader" from its OCR text
 
 Notes and books are kept in ${defaultHome()}`);
   process.exit();
 }
 
 if (args[0] === "import") {
-  if (!args[1]) { console.error("Which PDF? Try: superbooks import path/to/book.pdf"); process.exit(1); }
+  if (!args[1]) { console.error("Which book? Try: superbooks import path/to/book.pdf"); process.exit(1); }
   run(["uv", "run", "importer/import_book.py", resolve(args[1]), join(defaultHome(), "books")]);
   process.exit();
 }

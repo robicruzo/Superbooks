@@ -33,7 +33,7 @@
         <p class="part">{c.part ?? "Reference"}</p>
       {/if}
       <a class={["chapter", { open: c === here }]} href="#/{book.id}/{c.sections[0]!.id}">
-        <span class="num">{c.label.replace(/^(Lesson|Chapter|Appendix) /, "")}</span>
+        <span class="num">{c.label.replace(/^(Lesson|Chapter|Appendix|Selection) /, "")}</span>
         <span>{c.title}</span>
         {#if count(c) === c.sections.length}<Tick />{:else if count(c)}<span class="n">{count(c)}/{c.sections.length}</span>{/if}
       </a>
@@ -51,7 +51,7 @@
             </li>
           {/each}
           <li class="mine">
-            <a href="#/{book.id}/{c.id}.notes" aria-current={current === `${c.id}.notes` ? "page" : undefined}>My notes on this {c.label.startsWith("Lesson") ? "lesson" : "chapter"}</a>
+            <a href="#/{book.id}/{c.id}.notes" aria-current={current === `${c.id}.notes` ? "page" : undefined}>My notes on this {c.label.match(/^(Lesson|Selection) /)?.[1]!.toLowerCase() ?? "chapter"}</a>
           </li>
         </ul>
       {/if}

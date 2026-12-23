@@ -3,6 +3,7 @@
   import type { Highlight, Section, Span } from "../../../server/types";
   import Blocks from "./Blocks.svelte";
   import Cards from "./Cards.svelte";
+  import Definition from "./Definition.svelte";
   import Inline from "./Inline.svelte";
   import { app, COLORS, go } from "./state.svelte";
   import { selectedSpans } from "./text";
@@ -12,6 +13,7 @@
   const first = $derived(chapter.sections[0] === section);
   const index = $derived(app.sections.indexOf(section));
   const [prev, next] = $derived([app.sections[index - 1], app.sections[index + 1]]);
+  const cut = $derived(section.cardsAt ? section.blocks.findIndex((b) => b.id === section.cardsAt) + 1 : 0);
   const isDone = $derived(app.done.has(section.id));
 
   let article: HTMLElement;
@@ -133,8 +135,9 @@
     </header>
   {/if}
 
+  {#if cut}<Blocks blocks={section.blocks.slice(0, cut)} />{/if}
   {#if section.cards?.length}<Cards cards={section.cards} />{/if}
-  <Blocks blocks={section.blocks} />
+  <Blocks blocks={section.blocks.slice(cut)} />
 
   <footer class="turn">
     {#if !app.book!.reference}<div class="finish">
@@ -163,7 +166,7 @@
     </div>
   {:else if editing && spot}
     <div class="pop" role="dialog" aria-label="Edit highlight" style:left="{spot.x}px" style:top="{spot.y}px">
-      {#if about && app.book!.terms?.[about]}<p class="about-term"><b>{app.book!.terms[about]!.term}</b> <Inline id="term" runs={app.book!.terms[about]!.def} fixed /></p>{/if}
+      {#if about && app.book!.terms?.[about]}<p class="about-term"><Definition slug={about} /></p>{/if}
       {#key editing.id}<textarea class="grow" rows="3" placeholder="Add a note" aria-label="Note" {@attach focus} value={editing.note} oninput={(e) => remember(editing, e.currentTarget.value)}></textarea>{/key}
       <div class="bar">
         {#each COLORS as c}<button class={["swatch", c, { on: editing.color === c }]} aria-label="Change to {c}" title="Change to {c}" onclick={() => recolor(editing, c)}></button>{/each}

@@ -19,12 +19,13 @@ bun install && bun link
 superbooks import "path/to/book.pdf"
 ```
 
-Superbooks can import four books, and tells them apart by their opening pages:
+Superbooks can import five books, and works out which one you gave it:
 
 - *Style: Lessons in Clarity and Grace*, 13th edition
 - *The Power of Logic*, 5th edition
 - *The Oxford Handbook of Ethiopian Languages*, 2023
 - *Modern Principles of Economics*, 3rd edition (needs a Mac: some lines are stored as pictures, and macOS reads them)
+- *Oromo Newspaper Reader, Grammar Sketch, and Lexicon*, 1996. Give it the folder that holds the three parts as Mistral OCR saved them: `superbooks import "Oromo newspaper reader"`
 
 Another book needs its own importer that writes the same `book.json` (see `server/types.ts`), plus a line in `importer/import_book.py`.
 
@@ -58,6 +59,13 @@ After you reveal a suggested answer in *The Power of Logic*, mark the item right
 - Click an underlined term to see its definition.
 - Each chapter's Key Concepts page has its terms as flashcards.
 
+## Oromo
+
+- Click a word in a reading to see what it means. The meaning comes from that reading's vocabulary, or from the lexicon if the word isn't listed there. A few words, mostly names and misprints, have no entry.
+- Write your translation under the reading, then choose **Show the book's translation** and mark yours right or missed. **Missed items** in the sidebar collects the ones to redo. Selections 29 to 32 go paragraph by paragraph.
+- Each reading's vocabulary is also a deck of flashcards.
+- Codes like `G§12.4` and `R05` are links to the grammar and the readings. Letters in «guillemets» are the editors' corrections to the newspaper's spelling.
+
 ## Reference books
 
 The handbook is for looking things up, so it has no exercises and doesn't track what you've completed. Section, table, figure and map numbers in the text are links, and so are the page numbers in its two indexes. Tables and glossed examples keep the book's layout, but they are real text: you can search and highlight them.
@@ -78,4 +86,4 @@ bun test
 bun run check
 ```
 
-`importer/` turns the PDF into `book.json`, `server/` serves it and stores notes, `web/` is the Svelte interface.
+`importer/` turns the PDF or OCR text into `book.json`, `server/` serves it and stores notes, `web/` is the Svelte interface.

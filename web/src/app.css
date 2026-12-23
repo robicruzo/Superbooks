@@ -229,6 +229,10 @@ textarea::placeholder { color: var(--soft); }
 /* Key terms, flashcards and graphs */
 .term { cursor: help; border-bottom: 1.5px dotted var(--blue); }
 .term:hover { color: var(--blue); }
+/* Where every word can be tapped, the page would be all dots. */
+.word .term { border-bottom-color: transparent; cursor: pointer; }
+.word .term:hover { border-bottom-color: var(--blue); }
+.more { display: block; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); white-space: pre-line; font-size: .94em; }
 .pop.term-pop { width: 320px; padding: 12px 14px; }
 .about-term { margin-bottom: 10px !important; }
 .cards { display: flex; flex-direction: column; align-items: start; gap: 12px; margin: 0 0 32px; padding: 22px 26px 24px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); }

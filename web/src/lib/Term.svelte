@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Inline from "./Inline.svelte";
+  import Definition from "./Definition.svelte";
   import { app } from "./state.svelte";
 
   let at = $state<{ slug: string; x: number; y: number } | null>(null);
@@ -27,5 +27,5 @@
 <svelte:window onclick={click} onkeydown={keys} />
 
 {#if at && entry}
-  <div class="pop term-pop" role="status" style:left="{at.x}px" style:top="{at.y}px"><b>{entry.term}</b> <Inline id="term" runs={entry.def} fixed /></div>
+  <div class="pop term-pop" role="status" style:left="{at.x}px" style:top="{at.y}px"><Definition slug={at.slug} /></div>
 {/if}

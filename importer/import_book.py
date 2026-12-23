@@ -4,7 +4,7 @@
 # ///
 """Work out which book a PDF is, then import it.
 
-Usage: uv run importer/import_book.py <book.pdf> <books-dir>
+Usage: uv run importer/import_book.py <book.pdf, or folder of OCR text> <books-dir>
 """
 import sys
 from pathlib import Path
@@ -13,6 +13,10 @@ import pymupdf
 def main():
     if len(sys.argv) != 3: sys.exit(__doc__)
     pdf, shelf = sys.argv[1], Path(sys.argv[2])
+    if Path(pdf).is_dir():
+        if not any("oromo newspaper reader" in p.parent.name.lower() for p in Path(pdf).glob("*/markdown.md")): sys.exit("Superbooks doesn't know this folder. It can import the Oromo Newspaper Reader's three parts as Mistral OCR saves them.")
+        import import_oromo
+        return report(import_oromo.Importer(pdf, shelf / "oromo").run())
     try: doc = pymupdf.open(pdf)
     except Exception: sys.exit(f"Couldn't open {pdf} as a PDF.")
     opening = " ".join(" ".join(doc[i].get_text() for i in range(min(12, len(doc)))).split()).lower()
@@ -24,6 +28,10 @@ def main():
     else: sys.exit("Superbooks doesn't know this book yet. Each book needs its own importer, because every PDF is laid out differently.")
 
     book = importer.Importer(pdf, shelf / name).run()
+    report(book)
+
+
+def report(book):
     print(f"{book['title']} is in your library: {len(book['chapters'])} chapters, {sum(len(c['sections']) for c in book['chapters'])} sections.")
 
 

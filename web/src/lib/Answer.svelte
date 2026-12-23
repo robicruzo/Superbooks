@@ -32,7 +32,7 @@
 </script>
 
 <div class={["answer", { symbols }]}>
-  <textarea bind:this={box} class="grow" rows={tall ? 4 : 1} aria-label="Your answer to {name}" placeholder="Write your answer"
+  <textarea bind:this={box} class="grow" rows={tall ? 4 : 1} aria-label="Your answer to {name}" placeholder={app.book!.translations ? "Write your translation" : "Write your answer"}
     spellcheck={!symbols} value={app.saved.answers[item] ?? ""} oninput={input}></textarea>
   {#if symbols}
     <div class="keys" role="toolbar" aria-label="Logic symbols">
@@ -47,7 +47,7 @@
     </div>
   {/if}
   {#if suggested.length}
-    <button class="quiet" aria-expanded={shown} onclick={() => (shown = !shown)}>{shown ? "Hide" : "Show"} suggested answer</button>
+    <button class="quiet" aria-expanded={shown} onclick={() => (shown = !shown)}>{shown ? "Hide" : "Show"} {app.book!.translations ? "the book’s translation" : "suggested answer"}</button>
     {#if mark && !shown}<span class="mark {mark}">{mark === "right" ? "Right" : "Missed"}</span>{/if}
     {#if shown}
       <div class="suggested"><Blocks blocks={suggested} fixed /></div>

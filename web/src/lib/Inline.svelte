@@ -25,15 +25,17 @@
     const [w, h] = size!.split("x").map(Number);
     return `background-image: url(/api/fig/${app.book!.id}/${name}.png); width: ${w! / 10}em; height: ${h! / 10}em; vertical-align: ${-Number(drop ?? 0) / 10}em`;
   }
+  const look = (marks: string) => marks.replace(/\b(term|to):\S+/g, "").trim();
   const term = (marks: string) => (app.book!.terms ? marks.match(/term:(\S+)/)?.[1] : undefined);
 </script>
 
 {#snippet piece(p: (typeof parts)[number])}
   {#if p.marks.startsWith("pic:")}<span class="pic" role="img" aria-label={app.book!.reference ? "Ethiopic letter" : p.text} style={picture(p.marks)}>{p.text}</span>
   {:else if p.ref && target(p.ref)}<a class="ref" href={target(p.ref)} draggable="false">{p.text}</a>
-  {:else if term(p.marks)}<span class="term" role="button" tabindex="0" data-term={term(p.marks)}>{p.text}</span>
+  {:else if p.marks.includes("to:")}<a class="ref" href="#/{app.book!.id}/{p.marks.match(/\bto:(\S+)/)![1]}" draggable="false">{p.text}</a>
+  {:else if term(p.marks)}<span class="term" role="button" tabindex={/\bword\b/.test(p.marks) ? -1 : 0} data-term={term(p.marks)}>{p.text}</span>
   {:else}{p.text}{/if}
 {/snippet}
 
 <!-- Text offsets are counted from this element, so it must hold the book's words and nothing else. -->
-<span class="text" data-b={fixed ? undefined : id}>{#each parts as p}{#if p.h}<mark class={["hl", p.h.color, p.marks.replace(/term:\S+/, ""), { noted: p.tail && p.h.note, active: app.editing === p.h.id }]} data-h={p.h.id}>{@render piece(p)}</mark>{:else if p.marks || p.ref}<span class={p.marks.startsWith("pic:") ? "" : p.marks.replace(/term:\S+/, "")}>{@render piece(p)}</span>{:else}{p.text}{/if}{/each}</span>
+<span class="text" data-b={fixed ? undefined : id}>{#each parts as p}{#if p.h}<mark class={["hl", p.h.color, look(p.marks), { noted: p.tail && p.h.note, active: app.editing === p.h.id }]} data-h={p.h.id}>{@render piece(p)}</mark>{:else if p.marks || p.ref}<span class={p.marks.startsWith("pic:") ? "" : look(p.marks)}>{@render piece(p)}</span>{:else}{p.text}{/if}{/each}</span>
