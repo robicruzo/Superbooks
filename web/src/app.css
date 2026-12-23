@@ -16,7 +16,8 @@
   --char: light-dark(#dccf55, #6a6312);
   --act: light-dark(#eeaecb, #81365c);
   --pass: light-dark(#bfe285, #48681c);
-  --serif: "Iowan Old Style", "Palatino", "Palatino Linotype", Georgia, serif;
+  /* STIX and Times have the phonetic accents the first two lack. */
+  --serif: "Iowan Old Style", "Palatino", "Palatino Linotype", "STIX Two Text", "Times New Roman", Georgia, serif;
   --sans: "Avenir Next", "Avenir", "Segoe UI", system-ui, sans-serif;
   font: 400 18px/1.6 var(--serif);
 }
@@ -80,6 +81,8 @@ nav li a { display: flex; justify-content: space-between; gap: 8px; padding: 5px
 nav a:hover, aside > footer a:hover { color: var(--ink); background: light-dark(#0000000a, #ffffff0d); }
 nav a[aria-current] { color: var(--ink); background: light-dark(#00000012, #ffffff17); }
 nav .nested a { padding-left: 24px; }
+nav .heads { margin: 0 0 4px 12px; border-left: 1px solid var(--line); font-size: 13.5px; }
+nav .heads a { padding: 3px 10px; }
 .mine a { color: var(--plum); }
 .tick { flex: none; color: var(--plum); align-self: center; }
 aside > footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 16px; white-space: nowrap; padding: 10px 20px; border-top: 1px solid var(--line); }
@@ -87,7 +90,7 @@ aside > footer label { color: var(--soft); }
 aside select { border: 0; background: none; color: var(--ink); }
 
 /* Reading */
-article { position: relative; max-width: 660px; margin: 0 auto; }
+article { container-type: inline-size; position: relative; max-width: 660px; margin: 0 auto; }
 article > header { margin-bottom: 28px; }
 article > header p { color: var(--soft); font: 15px/1.4 var(--sans); margin-bottom: 8px; }
 article h1 { font-size: 34px; line-height: 1.2; color: var(--plum); text-wrap: balance; }
@@ -96,6 +99,7 @@ article h1 { font-size: 34px; line-height: 1.2; color: var(--plum); text-wrap: b
 .opening blockquote { margin-top: 26px; max-width: 30em; color: var(--soft); }
 .opening cite { display: block; font-style: normal; }
 article h2 { font-size: 23px; line-height: 1.3; color: var(--blue); margin: 40px 0 10px; text-wrap: balance; }
+article h3[data-id] { font-size: 19px; font-style: italic; line-height: 1.35; color: var(--blue); margin: 28px 0 8px; }
 article p { margin: 0 0 16px; margin-left: calc(var(--in, 0) * 22px); text-wrap: pretty; }
 article > header p, article .status { margin-left: 0; }
 .item { display: flex; }
@@ -123,8 +127,31 @@ article > header p, article .status { margin-left: 0; }
 .scope i { position: absolute; top: 0; bottom: 0; left: calc(var(--k) * 9px); width: 7px; border-left: 1.5px solid var(--blue); }
 .scope .from { top: 4px; border-top: 1.5px solid var(--blue); }
 .scope .to { bottom: 4px; border-bottom: 1.5px solid var(--blue); }
+
+/* Tables and glossed examples, set where the book sets them */
+.plate { --pt: clamp(1.4px, 100cqw / 360, 1.83px); width: fit-content; max-width: 100%; overflow-x: auto; overflow-y: hidden; margin: 0 0 22px; }
+.plate:not(.shown) { background: var(--side); }
+.set { position: relative; font-variant-numeric: oldstyle-nums; }
+.set svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--soft); stroke-width: .5; }
+.set .sc { letter-spacing: 0; }
+.set .dot { stroke-dasharray: 1 1.6; }
+.set .shade { stroke: none; }
+.l2 { fill: light-dark(#d3d5d9, #34373c); }
+.l1 { fill: light-dark(#e2e4e7, #26282c); }
+.l0 { fill: var(--paper); }
+.at { position: absolute; line-height: 1.3; white-space: pre; transform-origin: 0 0; transform: translateY(-1em) scaleX(var(--fit, 1)); }
+.at.up { transform: rotate(-90deg) translateY(-1em) scaleX(var(--fit, 1)); }
+.at.down { transform: rotate(90deg) translateY(-1em) scaleX(var(--fit, 1)); }
+.cap { margin-bottom: 8px; font: 15.5px/1.45 var(--sans); text-wrap: balance; }
+.cap .b { font-weight: 600; }
+figure + .cap { margin: -12px 0 28px; }
+.hang { padding-left: 1.4em; text-indent: -1.4em; margin-bottom: 8px; }
+.by { margin-top: 14px; }
+h1.lead { font-size: 30px; margin-bottom: 20px; }
+
 figure { margin: 4px 0 24px; }
-figure img { display: block; max-width: 100%; height: auto; mix-blend-mode: multiply; }
+figure img { display: block; max-width: 100%; height: auto; }
+figure:not(.photo) img { mix-blend-mode: multiply; }
 
 .box { margin: 36px 0; padding: 20px 26px 22px; border-radius: 4px; border-top: 3px solid var(--tone); background: color-mix(in srgb, var(--tone) 6%, var(--paper)); font: 16.5px/1.6 var(--sans); }
 .box h3 { font: 600 19px/1.3 var(--sans); color: var(--tone); margin-bottom: 10px; }
@@ -147,7 +174,8 @@ figure img { display: block; max-width: 100%; height: auto; mix-blend-mode: mult
 .char { background: var(--char); }
 .act { background: var(--act); }
 .green { background: var(--pass); }
-.ref { padding: 0; border: 0; background: none; font: inherit; color: var(--blue); user-select: text; }
+.pic { display: inline-block; overflow: hidden; vertical-align: baseline; background: center / 100% 100% no-repeat; color: transparent; mix-blend-mode: multiply; }
+.ref { color: var(--blue); text-decoration: none; }
 .ref:hover { text-decoration: underline; }
 
 /* The reader's highlights: a taller band with a colored edge, so they never pass for the author's */
@@ -249,5 +277,5 @@ textarea.page { font: 18px/1.6 var(--serif); padding: 16px 18px; min-height: 240
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01s !important; transition: none !important; } }
 
 /* Diagrams are pictures on white, so dark mode inverts them and turns the hues back */
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) figure img { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; } }
-:root[data-theme="dark"] figure img { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(figure:not(.photo) img, .pic) { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; } }
+:root[data-theme="dark"] :is(figure:not(.photo) img, .pic) { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }

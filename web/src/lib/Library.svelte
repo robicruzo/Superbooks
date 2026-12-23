@@ -18,9 +18,9 @@
             <span>{b.author}</span>
             <span>{b.edition}</span>
             <span class="where">
-              {#if b.done === b.sections}Finished{:else if b.last}{b.done} of {b.sections} sections complete{:else}{b.sections} sections{/if}
+              {#if b.reference}Reference{:else if b.done === b.sections}Finished{:else if b.last}{b.done} of {b.sections} sections complete{:else}{b.sections} sections{/if}
             </span>
-            <span class="button">{b.last ? "Continue reading" : "Start reading"}</span>
+            <span class="button">{b.reference ? "Open" : b.last ? "Continue reading" : "Start reading"}</span>
           </span>
         </a>
       </li>

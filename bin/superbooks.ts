@@ -17,7 +17,8 @@ function run(cmd: string[], quiet = false) {
 if (args[0] === "--help" || args[0] === "-h") {
   console.log(`superbooks                 start the reader and print its link
 superbooks --port 5000     use a different port
-superbooks import <pdf>    add a book: "Style" (13th edition) or "The Power of Logic" (5th)
+superbooks import <pdf>    add a book: "Style" (13th edition), "The Power of Logic" (5th)
+                           or "The Oxford Handbook of Ethiopian Languages"
 
 Notes and books are kept in ${defaultHome()}`);
   process.exit();

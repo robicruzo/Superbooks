@@ -32,20 +32,38 @@ class App {
     this.shelf = await get<BookSummary[]>("/api/books");
   }
 
+  /** The first block on each PDF page. */
+  pages = $derived.by(() => {
+    const at = new Map<number, string>();
+    for (const s of this.sections) for (const b of s.blocks) if (!at.has(b.page)) at.set(b.page, `${s.id}/${b.id}`);
+    return at;
+  });
   /** The section and block holding a printed page. */
   page(n: number): string | null {
     const want = n + (this.book?.pageOffset ?? 0);
-    let best: string | null = null;
-    for (const s of this.sections) {
-      if (s.page <= want) best = s.id;
-      const b = s.blocks.find((b) => b.page === want);
-      if (b) return `${s.id}/${b.id}`;
-    }
-    return best;
+    return this.pages.get(want) ?? this.sections.findLast((s) => s.page <= want)?.id ?? null;
   }
 
   /** Where a "section 4.3" reference leads. */
   numbered = (n: string): string | null => this.sections.find((s) => s.title.startsWith(`${n} `))?.id ?? null;
+
+  /** Numbered headings, tables, figures, maps and chapters of a reference book, and where each one is. */
+  places = $derived.by(() => {
+    const at = new Map<string, string>();
+    const note = (key: string | undefined, to: string) => { if (key && !at.has(key)) at.set(key, to); };
+    if (this.book?.reference) for (const c of this.book.chapters) {
+      note(c.label, c.sections[0]!.id);
+      for (const s of c.sections) {
+        note(s.title.match(/^\d+(\.\d+)+/)?.[0], s.id);
+        for (const b of s.blocks) {
+          if (b.t !== "h2" && b.t !== "h3" && b.t !== "cap") continue;
+          const text = b.r.map(([t]) => t).join("").trim();
+          note(b.t === "cap" ? text.match(/^\w+ \d+(\.\d+)?/)?.[0].replace(/^./, (l) => l.toUpperCase()) : text.match(/^\d+(\.\d+)+/)?.[0], `${s.id}/${b.id}`);
+        }
+      }
+    }
+    return at;
+  });
 
   addHighlight(section: string, spans: Span[], color: string): Highlight {
     const h = { id: crypto.randomUUID(), section, spans, color, note: "", created: Date.now() };

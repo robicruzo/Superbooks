@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Chapter } from "../../../server/types";
+  import type { Chapter, TextBlock } from "../../../server/types";
   import { app } from "./state.svelte";
   import Tick from "./Tick.svelte";
 
@@ -13,6 +13,7 @@
     nav.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
   });
   const count = (c: Chapter) => c.sections.filter((s) => app.done.has(s.id)).length;
+  const heads = $derived((app.section(current)?.blocks ?? []).filter((b): b is TextBlock => b.t === "h2"));
   const total = $derived(app.sections.length);
   const done = $derived(app.sections.filter((s) => app.done.has(s.id)).length);
 </script>
@@ -21,8 +22,8 @@
   <header>
     <a class="back" href="#/">Library</a>
     <p class="book">{book.title.split(":")[0]}</p>
-    <progress max={total} value={done} aria-label="Sections complete"></progress>
-    <p class="count">{done} of {total} sections complete</p>
+    {#if !book.reference}<progress max={total} value={done} aria-label="Sections complete"></progress>
+    <p class="count">{done} of {total} sections complete</p>{/if}
     <button class="find" onclick={onsearch}><span>Search book and notes</span><kbd>/</kbd></button>
   </header>
 
@@ -44,6 +45,9 @@
                 <span>{j === 0 && s.title === c.title && c.sections.length > 1 ? "Opening" : s.title}</span>
                 {#if app.done.has(s.id)}<Tick />{/if}
               </a>
+              {#if book.reference && s.id === current && heads.length}
+                <ul class="heads">{#each heads as h (h.id)}<li><a href="#/{book.id}/{s.id}/{h.id}">{h.r.map(([t]) => t).join("")}</a></li>{/each}</ul>
+              {/if}
             </li>
           {/each}
           <li class="mine">

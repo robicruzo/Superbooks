@@ -8,6 +8,7 @@ export function texts(section: Section): [string, string][] {
   const visit = (b: Block) => {
     if (b.t === "box") b.blocks.forEach(visit);
     else if (b.t === "table") b.rows.forEach((row, r) => row.forEach((c, i) => c.length && out.push([`${b.id}.r${r}.c${i}`, plain(c)])));
+    else if (b.t === "plate") b.lines.forEach((l, i) => out.push([`${b.id}.l${i}`, plain(l.r)]));
     else if (b.t === "fig") out.push([b.id, b.alt]);
     else out.push([b.id, plain(b.r)]);
   };
@@ -26,6 +27,10 @@ export interface Piece { text: string; marks: string; h?: Highlight; ref?: strin
 
 export const PAGE_REF = /\bpp?\. (\d{1,3})(?:[–-]\d{1,3})?/g;
 export const SECTION_REF = /\b[Ss]ection (\d{1,2}\.\d)\b/g;
+/** In a reference book: "§11.4.1", "§§7.2 and 7.3", "Section 7.5", "Table 27.7", "Map 3", "Chapter 12". */
+export const HEADING_REF = /(?<=§§?\s?|\bSections? |§§?[\d., –]*(?:,|and|–|&) ?)\d{1,2}(?:\.\d{1,2})+|\b(?:Table|Figure) \d{1,2}\.\d{1,2}|\b(?:Map|Chapter) \d{1,2}\b/g;
+/** Page numbers in an index: "7", "71t", "119–20", but not the note number in "113n.4". */
+export const INDEX_REF = /(?<!n\.|\d)\d{1,4}(?:–\d{1,4})?(?=[tfm]?(?:[,;\s]|$)|n\.)/g;
 
 /** Cut runs at every highlight edge and cross-reference, so each piece has one look. */
 export function pieces(id: string, runs: Run[], highlights: Highlight[], links: RegExp | null): Piece[] {
@@ -34,7 +39,7 @@ export function pieces(id: string, runs: Run[], highlights: Highlight[], links: 
     const at = locate(text, s);
     return at ? [{ h, s: at[0], e: at[1], tail: s === h.spans.at(-1) }] : [];
   }));
-  const refs = links ? [...text.matchAll(links)].map((m) => ({ s: m.index, e: m.index + m[0].length, to: m[1]! })) : [];
+  const refs = links ? [...text.matchAll(links)].map((m) => ({ s: m.index, e: m.index + m[0].length, to: m[1] ?? m[0] })) : [];
   const cuts = new Set([0, text.length]);
   let n = 0;
   for (const [t] of runs) cuts.add((n += t.length));
@@ -82,11 +87,14 @@ export function selectedSpans(root: HTMLElement): Span[] | null {
 
 const fold = (s: string) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-");
 
+/** Two characters, or one that isn't plain A–Z: a single "ʤ" or "ጨ" is worth looking up. */
+export const searchable = (query: string) => query.trim().length > 1 || /[^\x00-\x7f]/.test(query.trim());
+
 export interface Hit { section: string; block: string; where: string; kind: "book" | "note" | "answer"; before: string; match: string; after: string }
 
 export function search(book: Book, saved: { highlights: Highlight[]; notes: Record<string, string>; answers: Record<string, string> }, query: string, max = 80): { hits: Hit[]; total: number } {
-  const q = fold(query.trim());
-  if (q.length < 2) return { hits: [], total: 0 };
+  const q = fold(query.trim().normalize("NFC"));
+  if (!searchable(query)) return { hits: [], total: 0 };
   const hits: Hit[] = [];
   let total = 0;
   const add = (text: string, at: Pick<Hit, "section" | "block" | "where" | "kind">) => {

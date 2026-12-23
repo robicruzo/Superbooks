@@ -40,7 +40,7 @@ export function serve(port: number, home = defaultHome()) {
       const ids = new Set(b.chapters.flatMap((c) => c.sections.map((s) => s.id)));
       const saved = store.saved(id);
       out.push({ id, title: b.title, author: b.author, edition: b.edition, sections: ids.size,
-        done: saved.done.filter((s) => ids.has(s)).length, last: saved.last });
+        done: saved.done.filter((s) => ids.has(s)).length, last: saved.last, reference: b.reference });
     }
     return out;
   }

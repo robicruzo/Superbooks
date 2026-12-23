@@ -19,10 +19,11 @@ bun install && bun link
 superbooks import "path/to/book.pdf"
 ```
 
-Superbooks can import two books, and tells them apart by their opening pages:
+Superbooks can import three books, and tells them apart by their opening pages:
 
 - *Style: Lessons in Clarity and Grace*, 13th edition
 - *The Power of Logic*, 5th edition
+- *The Oxford Handbook of Ethiopian Languages*, 2023
 
 Another book needs its own importer that writes the same `book.json` (see `server/types.ts`), plus a line in `importer/import_book.py`.
 
@@ -47,6 +48,10 @@ In the chapters on symbolic logic, buttons under each answer insert symbols. You
 | `\E` | ∃ |
 
 After you reveal a suggested answer in *The Power of Logic*, mark the item right or missed. **Missed items** in the sidebar collects the ones to redo.
+
+## Reference books
+
+The handbook is for looking things up, so it has no exercises and doesn't track what you've completed. Section, table, figure and map numbers in the text are links, and so are the page numbers in its two indexes. Tables and glossed examples keep the book's layout, but they are real text: you can search and highlight them.
 
 ## Keys
 

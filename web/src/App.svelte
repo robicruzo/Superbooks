@@ -23,7 +23,7 @@
   $effect(() => {
     if (!ready || page === "notes" || page === "missed" || section || chapter) return;
     const last = app.saved.last;
-    location.replace(`#/${bookId}/${last && app.section(last) ? last : app.sections[0]!.id}`);
+    location.replace(`#/${bookId}/${last && app.section(last) ? last : app.book!.start ?? app.sections[0]!.id}`);
   });
   $effect(() => { void app.route; menu = false; });
   $effect(() => {

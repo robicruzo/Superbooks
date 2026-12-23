@@ -10,15 +10,21 @@ import sys
 from pathlib import Path
 import pymupdf
 
-if len(sys.argv) != 3: sys.exit(__doc__)
-pdf, shelf = sys.argv[1], Path(sys.argv[2])
-try: doc = pymupdf.open(pdf)
-except Exception: sys.exit(f"Couldn't open {pdf} as a PDF.")
-opening = " ".join(" ".join(doc[i].get_text() for i in range(min(12, len(doc)))).split()).lower()
+def main():
+    if len(sys.argv) != 3: sys.exit(__doc__)
+    pdf, shelf = sys.argv[1], Path(sys.argv[2])
+    try: doc = pymupdf.open(pdf)
+    except Exception: sys.exit(f"Couldn't open {pdf} as a PDF.")
+    opening = " ".join(" ".join(doc[i].get_text() for i in range(min(12, len(doc)))).split()).lower()
 
-if "the power of logic" in opening and len(doc) == 675: import import_logic as importer; name = "logic"
-elif "lessons in clarity and grace" in opening: import import_style as importer; name = "style"
-else: sys.exit("Superbooks doesn't know this book yet. Each book needs its own importer, because every PDF is laid out differently.")
+    if "the power of logic" in opening and len(doc) == 675: import import_logic as importer; name = "logic"
+    elif "lessons in clarity and grace" in opening: import import_style as importer; name = "style"
+    elif "handbook of ethiopian languages" in opening.replace("the oxford ", "") and len(doc) == 1415: import import_ethiopian as importer; name = "ethiopian"
+    else: sys.exit("Superbooks doesn't know this book yet. Each book needs its own importer, because every PDF is laid out differently.")
 
-book = importer.Importer(pdf, shelf / name).run()
-print(f"{book['title']} is in your library: {len(book['chapters'])} chapters, {sum(len(c['sections']) for c in book['chapters'])} sections.")
+    book = importer.Importer(pdf, shelf / name).run()
+    print(f"{book['title']} is in your library: {len(book['chapters'])} chapters, {sum(len(c['sections']) for c in book['chapters'])} sections.")
+
+
+# The handbook reads pages in several processes, and each one loads this file again.
+if __name__ == "__main__": main()

@@ -118,10 +118,12 @@
     <header class="opening">
       {#if chapter.label}<p>{chapter.label}</p>{/if}
       <h1>{chapter.title}</h1>
+      {#if chapter.by}<p class="by">{chapter.by}</p>{/if}
       {#each chapter.epigraph ?? [] as e}
         <blockquote><Inline id="epigraph" runs={e.q} fixed /><cite><Inline id="epigraph" runs={e.by} fixed /></cite></blockquote>
       {/each}
     </header>
+    {#if app.book!.reference && section.title !== chapter.title}<h1 class="lead">{section.title}</h1>{/if}
   {:else}
     <header>
       <p>{chapter.label ? `${chapter.label}, ` : ""}{chapter.title}</p>
@@ -132,13 +134,13 @@
   <Blocks blocks={section.blocks} />
 
   <footer class="turn">
-    <div class="finish">
+    {#if !app.book!.reference}<div class="finish">
       {#if isDone}
         <span>You completed this section.</span><button class="quiet" onclick={() => app.setDone(section.id, false)}>Mark as not done</button>
       {:else}
         <button class="button" onclick={finish}>{next ? "Complete and continue" : "Complete"}</button>
       {/if}
-    </div>
+    </div>{/if}
     <div class="ways">
       {#if prev}<a href="#/{app.book!.id}/{prev.id}"><small>Previous</small>{prev.title}</a>{:else}<span></span>{/if}
       {#if next}<a href="#/{app.book!.id}/{next.id}"><small>Next</small>{next.title}</a>{/if}
