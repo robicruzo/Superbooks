@@ -72,6 +72,7 @@ export function serve(port: number, home = defaultHome()) {
     if (kind === "highlights" && validHighlight(body) && body.id === item) store.putHighlight(id, body);
     else if (kind === "notes" && isText(body?.body)) store.putNote(id, item, body.body);
     else if (kind === "answers" && isText(body?.body)) store.putAnswer(id, item, body.body);
+    else if (kind === "marks" && ["right", "missed", null].includes(body?.mark)) store.setMark(id, item, body.mark);
     else if (kind === "done" && typeof body?.done === "boolean") store.setDone(id, item, body.done);
     else if (kind === "last") store.setLast(id, item);
     else return json({ error: "Bad request" }, 400);

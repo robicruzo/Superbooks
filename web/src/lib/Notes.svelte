@@ -16,6 +16,7 @@
     });
   }
   const chapters = $derived(chapter ? [chapter] : book.chapters.filter((c) => app.saved.notes[c.id]?.trim() || marks(c).length));
+  const unit = $derived(chapter?.label.startsWith("Lesson") ? "lesson" : "chapter");
   const name = (c: Chapter) => (c.label ? `${c.label}: ${c.title}` : c.title);
 </script>
 
@@ -26,10 +27,10 @@
   </header>
 
   {#if chapter}
-    <textarea class="grow page" rows="10" aria-label="Notes on {name(chapter)}" placeholder="What do you want to remember from this lesson?"
+    <textarea class="grow page" rows="10" aria-label="Notes on {name(chapter)}" placeholder="What do you want to remember from this {unit}?"
       value={app.saved.notes[chapter.id] ?? ""} oninput={(e) => app.setNote(chapter.id, e.currentTarget.value)}></textarea>
     <p class="status">{app.unsaved ? "Not saved yet" : app.saving ? "Saving…" : "Saved on this Mac"}</p>
-    {#if !marks(chapter).length}<p class="empty">Highlights you make in this lesson will be listed here. To make one, select some text while you read.</p>{/if}
+    {#if !marks(chapter).length}<p class="empty">Highlights you make in this {unit} will be listed here. To make one, select some text while you read.</p>{/if}
   {:else}
     <p><a class="button" href="/api/export/{book.id}" download>Export as Markdown</a></p>
     {#if !chapters.length}<p class="empty">You haven’t made any notes yet. Select some text while you read to highlight it or attach a note.</p>{/if}

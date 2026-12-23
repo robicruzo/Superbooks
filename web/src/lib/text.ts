@@ -22,18 +22,19 @@ export function locate(text: string, span: Span): [number, number] | null {
   return at < 0 ? null : [at, at + span.q.length];
 }
 
-export interface Piece { text: string; marks: string; h?: Highlight; page?: number; lead?: boolean; tail?: boolean }
+export interface Piece { text: string; marks: string; h?: Highlight; ref?: string; lead?: boolean; tail?: boolean }
 
-const PAGE_REF = /\bpp?\. (\d{1,3})(?:[–-]\d{1,3})?/g;
+export const PAGE_REF = /\bpp?\. (\d{1,3})(?:[–-]\d{1,3})?/g;
+export const SECTION_REF = /\b[Ss]ection (\d{1,2}\.\d)\b/g;
 
-/** Cut runs at every highlight edge and page reference, so each piece has one look. */
-export function pieces(id: string, runs: Run[], highlights: Highlight[], links: boolean): Piece[] {
+/** Cut runs at every highlight edge and cross-reference, so each piece has one look. */
+export function pieces(id: string, runs: Run[], highlights: Highlight[], links: RegExp | null): Piece[] {
   const text = plain(runs);
   const marks = highlights.flatMap((h) => h.spans.filter((s) => s.b === id).flatMap((s) => {
     const at = locate(text, s);
     return at ? [{ h, s: at[0], e: at[1], tail: s === h.spans.at(-1) }] : [];
   }));
-  const refs = links ? [...text.matchAll(PAGE_REF)].map((m) => ({ s: m.index, e: m.index + m[0].length, page: Number(m[1]) })) : [];
+  const refs = links ? [...text.matchAll(links)].map((m) => ({ s: m.index, e: m.index + m[0].length, to: m[1]! })) : [];
   const cuts = new Set([0, text.length]);
   let n = 0;
   for (const [t] of runs) cuts.add((n += t.length));
@@ -48,7 +49,7 @@ export function pieces(id: string, runs: Run[], highlights: Highlight[], links: 
     const m = marks.findLast((m) => m.s <= s && m.e >= e);
     out.push({
       text: text.slice(s, e), marks: runs[run]![1], h: m?.h, lead: m?.s === s, tail: m?.tail && m.e === e,
-      page: refs.find((r) => r.s <= s && r.e >= e)?.page,
+      ref: refs.find((r) => r.s <= s && r.e >= e)?.to,
     });
   }
   return out;

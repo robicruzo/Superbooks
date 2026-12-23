@@ -1,4 +1,4 @@
-import type { Book, BookSummary, Chapter, Highlight, Saved, Section, Span } from "../../../server/types";
+import type { Book, BookSummary, Chapter, Highlight, Mark, Saved, Section, Span } from "../../../server/types";
 
 export const COLORS = ["yellow", "blue", "green", "orange"] as const;
 
@@ -6,7 +6,7 @@ class App {
   route = $state<string[]>(parse());
   shelf = $state.raw<BookSummary[] | null>(null);
   book = $state.raw<Book | null>(null);
-  saved = $state<Saved>({ highlights: [], notes: {}, answers: {}, done: [], last: null });
+  saved = $state<Saved>({ highlights: [], notes: {}, answers: {}, marks: {}, done: [], last: null });
   error = $state("");
   unsaved = $state(false);
   saving = $state(false);
@@ -15,6 +15,7 @@ class App {
 
   sections = $derived(this.book?.chapters.flatMap((c) => c.sections) ?? []);
   done = $derived(new Set(this.saved.done));
+  missed = $derived(Object.keys(this.saved.marks).filter((k) => this.saved.marks[k] === "missed"));
 
   chapterOf = (section: string): Chapter | undefined => this.book?.chapters.find((c) => section.startsWith(c.id + "."));
   section = (id: string): Section | undefined => this.sections.find((s) => s.id === id);
@@ -43,6 +44,9 @@ class App {
     return best;
   }
 
+  /** Where a "section 4.3" reference leads. */
+  numbered = (n: string): string | null => this.sections.find((s) => s.title.startsWith(`${n} `))?.id ?? null;
+
   addHighlight(section: string, spans: Span[], color: string): Highlight {
     const h = { id: crypto.randomUUID(), section, spans, color, note: "", created: Date.now() };
     this.saved.highlights.push(h);
@@ -62,6 +66,10 @@ class App {
   setAnswer(key: string, body: string) {
     this.saved.answers[key] = body;
     save(`/api/answers/${this.book!.id}/${encodeURIComponent(key)}`, { body });
+  }
+  setMark(key: string, mark: Mark | null) {
+    if (mark) this.saved.marks[key] = mark; else delete this.saved.marks[key];
+    save(`/api/marks/${this.book!.id}/${encodeURIComponent(key)}`, { mark }, 0);
   }
   setDone(section: string, done: boolean) {
     this.saved.done = done ? [...new Set([...this.saved.done, section])] : this.saved.done.filter((s) => s !== section);

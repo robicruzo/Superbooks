@@ -31,12 +31,16 @@ test("saves and returns everything a reader writes", async () => {
   await put("/api/notes/demo/one", { body: "My notes" });
   await put("/api/answers/demo/1.1%3A10", { body: "tenth" });
   await put("/api/answers/demo/1.1%3A2", { body: "second" });
+  await put("/api/marks/demo/1.1%3A2", { mark: "missed" });
+  await put("/api/marks/demo/1.1%3A10", { mark: "right" });
+  await put("/api/marks/demo/1.1%3A10", { mark: null });
   await put("/api/done/demo/one.1", { done: true });
   await put("/api/last/demo/one.1", {});
   const s = await (await fetch(`${base}/api/saved/demo`)).json() as any;
   expect(s.highlights).toHaveLength(2);
   expect(s.notes.one).toBe("My notes");
   expect(s.answers["1.1:2"]).toBe("second");
+  expect(s.marks).toEqual({ "1.1:2": "missed" });
   expect(s.done).toEqual(["one.1"]);
   const [b] = await (await fetch(`${base}/api/books`)).json() as any;
   expect(b).toMatchObject({ sections: 1, done: 1, last: "one.1" });
@@ -44,7 +48,7 @@ test("saves and returns everything a reader writes", async () => {
 
 test("exports Markdown in book order", async () => {
   const md = await (await fetch(`${base}/api/export/demo`)).text();
-  const at = ["## Lesson 1: First", "My notes", "> Hello", "A greeting", "> Second", "2. second", "10. tenth"].map((x) => md.indexOf(x));
+  const at = ["## Lesson 1: First", "My notes", "> Hello", "A greeting", "> Second", "2. second (missed)", "10. tenth"].map((x) => md.indexOf(x));
   expect(at).toEqual([...at].sort((a, b) => a - b));
   expect(at[0]).toBeGreaterThan(-1);
 });
@@ -59,6 +63,7 @@ test("deletes highlights and clears completion", async () => {
 
 test("refuses bad input, other sites and paths outside the library", async () => {
   expect((await put("/api/highlights/demo/x", { id: "x" })).status).toBe(400);
+  expect((await put("/api/marks/demo/1.1%3A2", { mark: "wrong" })).status).toBe(400);
   expect((await put("/api/notes/demo/one", { body: "evil" }, { origin: "https://example.com" })).status).toBe(403);
   expect((await fetch(`${base}/api/books`, { headers: { host: "evil.example" } })).status).toBe(403);
   expect((await fetch(`${base}/api/books/..%2F..`)).status).toBe(404);

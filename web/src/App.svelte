@@ -1,6 +1,7 @@
 <script lang="ts">
   import { app, go } from "./lib/state.svelte";
   import Library from "./lib/Library.svelte";
+  import Missed from "./lib/Missed.svelte";
   import Notes from "./lib/Notes.svelte";
   import Search from "./lib/Search.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
@@ -20,13 +21,13 @@
   const chapter = $derived(ready && page?.endsWith(".notes") ? app.book!.chapters.find((c) => `${c.id}.notes` === page) : undefined);
 
   $effect(() => {
-    if (!ready || page === "notes" || section || chapter) return;
+    if (!ready || page === "notes" || page === "missed" || section || chapter) return;
     const last = app.saved.last;
     location.replace(`#/${bookId}/${last && app.section(last) ? last : app.sections[0]!.id}`);
   });
   $effect(() => { void app.route; menu = false; });
   $effect(() => {
-    const name = section?.title ?? (chapter ? `Notes on ${chapter.title}` : page === "notes" ? "All notes" : "");
+    const name = section?.title ?? (chapter ? `Notes on ${chapter.title}` : page === "notes" ? "All notes" : page === "missed" ? "Missed items" : "");
     document.title = app.book && name ? `${name} · ${app.book.title.split(":")[0]}` : "Superbooks";
   });
 
@@ -58,6 +59,8 @@
       <button class="contents" onclick={() => (menu = true)}>Contents</button>
       {#if section}
         {#key section.id}<SectionPage {section} {block} />{/key}
+      {:else if page === "missed"}
+        <Missed />
       {:else if page === "notes" || chapter}
         {#key page}<Notes {chapter} />{/key}
       {/if}

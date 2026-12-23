@@ -25,22 +25,23 @@
     {#if b.kind === "exercise"}
       <Exercise box={b} />
     {:else}
-      <section class="box {b.kind}" data-id={b.id}><h3>{b.title}</h3><Self blocks={b.blocks} {fixed} /></section>
+      <section class="box {b.kind}" data-id={b.id}>{#if b.title}<h3>{b.title}</h3>{/if}<Self blocks={b.blocks} {fixed} /></section>
     {/if}
   {:else if b.t === "fig"}
     <figure data-id={b.id}><img src="/api/fig/{app.book!.id}/{b.src}" alt="Diagram: {b.alt}" style:width="{b.w * 1.62}px" style:aspect-ratio="{b.w} / {b.h}" loading="lazy" /></figure>
   {:else if b.t === "table"}
     <div class="table" data-id={b.id}><table><tbody>
-      {#each b.rows as row, r}<tr>{#each row as cell, c}<td>{#if cell.length}<Inline id="{b.id}.r{r}.c{c}" runs={cell} {fixed} />{/if}</td>{/each}</tr>{/each}
+      {#each b.rows as row, r}<tr>
+        {#if b.d}<td class="scope" style:--deep={Math.max(...b.d)}>{#each { length: b.d[r]! } as _, k}<i class={{ from: (b.d[r - 1] ?? 0) <= k, to: (b.d[r + 1] ?? 0) <= k }} style:--k={k}></i>{/each}</td>{/if}{#each row as cell, c}<td>{#if cell.length}<Inline id="{b.id}.r{r}.c{c}" runs={cell} {fixed} />{/if}</td>{/each}</tr>{/each}
     </tbody></table></div>
   {:else if b.t === "h2"}
     <h2 data-id={b.id}><Inline id={b.id} runs={b.r} {fixed} /></h2>
   {:else if b.t === "attrib"}
     <p class="attrib" data-id={b.id}><Inline id={b.id} runs={b.r} {fixed} /></p>
   {:else}
-    <p class={{ item: b.mk, good: b.check }} style:--in={b.in ?? 0} data-id={b.id}>
+    <p class={{ item: b.mk, good: b.check, line: b.ln, foot: b.fn }} style:--in={b.in ?? 0} data-id={b.id}>
       {#if b.check}<span class="check" role="img" aria-label="Better version">✓</span>{/if}
-      {#if b.mk}<span class={["mk", { b: b.mb, wide: b.mk.length > 2 }]}>{b.mk === "-" ? "–" : b.mk}</span>{/if}
+      {#if b.mk}<span class={["mk", { b: b.mb, wide: b.mk.length > 2 }]}>{#if b.st}<span class="star" title="Answered in the key">*</span>{/if}{b.mk === "-" ? "–" : b.mk}</span>{/if}
       <Inline id={b.id} runs={b.r} {fixed} />
     </p>
   {/if}

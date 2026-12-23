@@ -17,7 +17,7 @@ function run(cmd: string[], quiet = false) {
 if (args[0] === "--help" || args[0] === "-h") {
   console.log(`superbooks                 start the reader and print its link
 superbooks --port 5000     use a different port
-superbooks import <pdf>    import the 13th edition PDF of "Style"
+superbooks import <pdf>    add a book: "Style" (13th edition) or "The Power of Logic" (5th)
 
 Notes and books are kept in ${defaultHome()}`);
   process.exit();
@@ -25,7 +25,7 @@ Notes and books are kept in ${defaultHome()}`);
 
 if (args[0] === "import") {
   if (!args[1]) { console.error("Which PDF? Try: superbooks import path/to/book.pdf"); process.exit(1); }
-  run(["uv", "run", "importer/import_style.py", resolve(args[1]), join(defaultHome(), "books", "style")]);
+  run(["uv", "run", "importer/import_book.py", resolve(args[1]), join(defaultHome(), "books")]);
   process.exit();
 }
 

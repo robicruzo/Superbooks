@@ -8,7 +8,7 @@ export function exportMarkdown(book: Book, saved: Saved): string {
   for (const ch of book.chapters) {
     const part: string[] = [];
     const note = saved.notes[ch.id]?.trim();
-    if (note) part.push("### Lesson notes", "", note, "");
+    if (note) part.push(`### ${ch.label.startsWith("Lesson") ? "Lesson" : "Chapter"} notes`, "", note, "");
 
     for (const sec of ch.sections) {
       const order = new Map<string, number>();
@@ -27,7 +27,8 @@ export function exportMarkdown(book: Book, saved: Saved): string {
         written.push(`**${b.title}**`, "");
         for (const [k, v] of mine) {
           const item = k.slice(b.ex.length + 1);
-          written.push(item ? `${item}. ${v.trim()}` : v.trim(), "");
+          const mark = saved.marks[k] ? ` (${saved.marks[k]})` : "";
+          written.push((item ? `${item}. ${v.trim()}` : v.trim()) + mark, "");
         }
       }
       if (!marks.length && !written.length) continue;

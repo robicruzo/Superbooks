@@ -16,16 +16,37 @@ You need [Bun](https://bun.sh), and [uv](https://docs.astral.sh/uv/) to import a
 
 ```bash
 bun install && bun link
-superbooks import "path/to/Style.pdf"
+superbooks import "path/to/book.pdf"
 ```
 
-The importer is written for one book: the 13th edition of *Style: Lessons in Clarity and Grace*. Another book needs its own importer that writes the same `book.json` (see `server/types.ts`).
+Superbooks can import two books, and tells them apart by their opening pages:
+
+- *Style: Lessons in Clarity and Grace*, 13th edition
+- *The Power of Logic*, 5th edition
+
+Another book needs its own importer that writes the same `book.json` (see `server/types.ts`), plus a line in `importer/import_book.py`.
 
 ## Where things are kept
 
 Books and notes live in `~/.superbooks`, outside this repository. `superbooks.db` holds everything you write, so back up that file. To get your notes as Markdown, open **All notes** and choose **Export as Markdown**.
 
 Importing a book again keeps your notes. Highlights find their words again if the text moved within its paragraph.
+
+## Logic symbols
+
+In the chapters on symbolic logic, buttons under each answer insert symbols. You can also type them:
+
+| Type | Get |
+| --- | --- |
+| `~` | ∼ |
+| `&` | • |
+| `\/` | ∨ |
+| `->` | → |
+| `<->` | ↔ |
+| `:.` | ∴ |
+| `\E` | ∃ |
+
+After you reveal a suggested answer in *The Power of Logic*, mark the item right or missed. **Missed items** in the sidebar collects the ones to redo.
 
 ## Keys
 

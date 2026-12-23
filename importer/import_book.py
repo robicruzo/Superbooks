@@ -1,0 +1,24 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["pymupdf"]
+# ///
+"""Work out which book a PDF is, then import it.
+
+Usage: uv run importer/import_book.py <book.pdf> <books-dir>
+"""
+import sys
+from pathlib import Path
+import pymupdf
+
+if len(sys.argv) != 3: sys.exit(__doc__)
+pdf, shelf = sys.argv[1], Path(sys.argv[2])
+try: doc = pymupdf.open(pdf)
+except Exception: sys.exit(f"Couldn't open {pdf} as a PDF.")
+opening = " ".join(" ".join(doc[i].get_text() for i in range(min(12, len(doc)))).split()).lower()
+
+if "the power of logic" in opening and len(doc) == 675: import import_logic as importer; name = "logic"
+elif "lessons in clarity and grace" in opening: import import_style as importer; name = "style"
+else: sys.exit("Superbooks doesn't know this book yet. Each book needs its own importer, because every PDF is laid out differently.")
+
+book = importer.Importer(pdf, shelf / name).run()
+print(f"{book['title']} is in your library: {len(book['chapters'])} chapters, {sum(len(c['sections']) for c in book['chapters'])} sections.")
