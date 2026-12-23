@@ -2,6 +2,7 @@
   import { tick } from "svelte";
   import type { Highlight, Section, Span } from "../../../server/types";
   import Blocks from "./Blocks.svelte";
+  import Cards from "./Cards.svelte";
   import Inline from "./Inline.svelte";
   import { app, COLORS, go } from "./state.svelte";
   import { selectedSpans } from "./text";
@@ -18,6 +19,7 @@
   let spot = $state<{ x: number; y: number } | null>(null);
   let tops = $state<Record<string, number>>({});
   const noted = $derived(app.saved.highlights.filter((h) => h.section === section.id && h.note.trim()));
+  let about = $state<string>();      // the key term under the highlight being edited
   const editing = $derived(app.saved.highlights.find((h) => h.id === app.editing && h.section === section.id));
 
   $effect(() => { app.visit(section.id); });
@@ -53,7 +55,7 @@
     const where = { x: picked.x, y: picked.y };
     getSelection()?.removeAllRanges();
     picked = null;
-    if (withNote) { spot = where; app.editing = h.id; }
+    if (withNote) { spot = where; about = undefined; app.editing = h.id; }
   }
 
   async function edit(id: string) {
@@ -68,7 +70,7 @@
 
   function click(e: MouseEvent) {
     const el = (e.target as HTMLElement).closest<HTMLElement>("[data-h]");
-    if (el && getSelection()?.isCollapsed) void edit(el.dataset.h!);
+    if (el && getSelection()?.isCollapsed) { void edit(el.dataset.h!); about = (e.target as HTMLElement).closest<HTMLElement>("[data-term]")?.dataset.term; }
   }
 
   function away(e: PointerEvent) {
@@ -131,6 +133,7 @@
     </header>
   {/if}
 
+  {#if section.cards?.length}<Cards cards={section.cards} />{/if}
   <Blocks blocks={section.blocks} />
 
   <footer class="turn">
@@ -149,7 +152,7 @@
 
   <div class="margin" bind:this={margin}>
     {#each noted as h (h.id)}
-      <button data-n={h.id} class={[h.color, { active: app.editing === h.id }]} style:top="{tops[h.id] ?? 0}px" onclick={() => edit(h.id)}>{h.note}</button>
+      <button data-n={h.id} class={[h.color, { active: app.editing === h.id }]} style:top="{tops[h.id] ?? 0}px" onclick={() => { about = undefined; void edit(h.id); }}>{h.note}</button>
     {/each}
   </div>
 
@@ -160,6 +163,7 @@
     </div>
   {:else if editing && spot}
     <div class="pop" role="dialog" aria-label="Edit highlight" style:left="{spot.x}px" style:top="{spot.y}px">
+      {#if about && app.book!.terms?.[about]}<p class="about-term"><b>{app.book!.terms[about]!.term}</b> <Inline id="term" runs={app.book!.terms[about]!.def} fixed /></p>{/if}
       {#key editing.id}<textarea class="grow" rows="3" placeholder="Add a note" aria-label="Note" {@attach focus} value={editing.note} oninput={(e) => remember(editing, e.currentTarget.value)}></textarea>{/key}
       <div class="bar">
         {#each COLORS as c}<button class={["swatch", c, { on: editing.color === c }]} aria-label="Change to {c}" title="Change to {c}" onclick={() => recolor(editing, c)}></button>{/each}

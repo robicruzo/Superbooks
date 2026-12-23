@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type { Highlight, Mark, Saved } from "./types";
+import type { Graph, Highlight, Mark, Saved } from "./types";
 
 type Row = Record<string, any>;
 
@@ -19,6 +19,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS notes (book TEXT, chapter TEXT, body TEXT, updated INTEGER, PRIMARY KEY (book, chapter));
       CREATE TABLE IF NOT EXISTS answers (book TEXT, item TEXT, body TEXT, updated INTEGER, PRIMARY KEY (book, item));
       CREATE TABLE IF NOT EXISTS marks (book TEXT, item TEXT, mark TEXT, at INTEGER, PRIMARY KEY (book, item));
+      CREATE TABLE IF NOT EXISTS graphs (book TEXT, item TEXT, body TEXT, updated INTEGER, PRIMARY KEY (book, item));
       CREATE TABLE IF NOT EXISTS done (book TEXT, section TEXT, at INTEGER, PRIMARY KEY (book, section));
       CREATE TABLE IF NOT EXISTS last (book TEXT PRIMARY KEY, section TEXT);
     `);
@@ -32,6 +33,7 @@ export class Store {
       notes: Object.fromEntries(all("SELECT chapter, body FROM notes WHERE book = ?").map((r) => [r.chapter, r.body])),
       answers: Object.fromEntries(all("SELECT item, body FROM answers WHERE book = ?").map((r) => [r.item, r.body])),
       marks: Object.fromEntries(all("SELECT item, mark FROM marks WHERE book = ?").map((r) => [r.item, r.mark])),
+      graphs: Object.fromEntries(all("SELECT item, body FROM graphs WHERE book = ?").map((r) => [r.item, JSON.parse(r.body)])),
       done: all("SELECT section FROM done WHERE book = ?").map((r) => r.section),
       last: all("SELECT section FROM last WHERE book = ?")[0]?.section ?? null,
     };
@@ -49,6 +51,10 @@ export class Store {
   }
   putAnswer(book: string, item: string, body: string) {
     this.db.query("INSERT OR REPLACE INTO answers VALUES (?, ?, ?, ?)").run(book, item, body, Date.now());
+  }
+  setGraph(book: string, item: string, graph: Graph | null) {
+    if (graph) this.db.query("INSERT OR REPLACE INTO graphs VALUES (?, ?, ?, ?)").run(book, item, JSON.stringify(graph), Date.now());
+    else this.db.query("DELETE FROM graphs WHERE book = ? AND item = ?").run(book, item);
   }
   setMark(book: string, item: string, mark: Mark | null) {
     if (mark) this.db.query("INSERT OR REPLACE INTO marks VALUES (?, ?, ?, ?)").run(book, item, mark, Date.now());

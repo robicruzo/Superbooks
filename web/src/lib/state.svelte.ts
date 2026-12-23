@@ -1,4 +1,4 @@
-import type { Book, BookSummary, Chapter, Highlight, Mark, Saved, Section, Span } from "../../../server/types";
+import type { Book, BookSummary, Chapter, Graph, Highlight, Mark, Saved, Section, Span } from "../../../server/types";
 
 export const COLORS = ["yellow", "blue", "green", "orange"] as const;
 
@@ -6,7 +6,7 @@ class App {
   route = $state<string[]>(parse());
   shelf = $state.raw<BookSummary[] | null>(null);
   book = $state.raw<Book | null>(null);
-  saved = $state<Saved>({ highlights: [], notes: {}, answers: {}, marks: {}, done: [], last: null });
+  saved = $state<Saved>({ highlights: [], notes: {}, answers: {}, graphs: {}, marks: {}, done: [], last: null });
   error = $state("");
   unsaved = $state(false);
   saving = $state(false);
@@ -15,7 +15,7 @@ class App {
 
   sections = $derived(this.book?.chapters.flatMap((c) => c.sections) ?? []);
   done = $derived(new Set(this.saved.done));
-  missed = $derived(Object.keys(this.saved.marks).filter((k) => this.saved.marks[k] === "missed"));
+  missed = $derived(Object.keys(this.saved.marks).filter((k) => this.saved.marks[k] === "missed" && !k.startsWith("card:")));
 
   chapterOf = (section: string): Chapter | undefined => this.book?.chapters.find((c) => section.startsWith(c.id + "."));
   section = (id: string): Section | undefined => this.sections.find((s) => s.id === id);
@@ -47,18 +47,18 @@ class App {
   /** Where a "section 4.3" reference leads. */
   numbered = (n: string): string | null => this.sections.find((s) => s.title.startsWith(`${n} `))?.id ?? null;
 
-  /** Numbered headings, tables, figures, maps and chapters of a reference book, and where each one is. */
+  /** Numbered headings, tables, figures, maps and chapters, and where each one is. */
   places = $derived.by(() => {
     const at = new Map<string, string>();
     const note = (key: string | undefined, to: string) => { if (key && !at.has(key)) at.set(key, to); };
-    if (this.book?.reference) for (const c of this.book.chapters) {
+    if (this.book?.reference || this.book?.links) for (const c of this.book.chapters) {
       note(c.label, c.sections[0]!.id);
       for (const s of c.sections) {
         note(s.title.match(/^\d+(\.\d+)+/)?.[0], s.id);
         for (const b of s.blocks) {
           if (b.t !== "h2" && b.t !== "h3" && b.t !== "cap") continue;
           const text = b.r.map(([t]) => t).join("").trim();
-          note(b.t === "cap" ? text.match(/^\w+ \d+(\.\d+)?/)?.[0].replace(/^./, (l) => l.toUpperCase()) : text.match(/^\d+(\.\d+)+/)?.[0], `${s.id}/${b.id}`);
+          note(b.t === "cap" ? text.match(/^\w+ (?:A\.?)?\d+(\.\d+)?/)?.[0].replace(/^./, (l) => l.toUpperCase()) : text.match(/^\d+(\.\d+)+/)?.[0], `${s.id}/${b.id}`);
         }
       }
     }
@@ -84,6 +84,10 @@ class App {
   setAnswer(key: string, body: string) {
     this.saved.answers[key] = body;
     save(`/api/answers/${this.book!.id}/${encodeURIComponent(key)}`, { body });
+  }
+  setGraph(key: string, graph: Graph | null) {
+    if (graph) this.saved.graphs[key] = graph; else delete this.saved.graphs[key];
+    save(`/api/graphs/${this.book!.id}/${encodeURIComponent(key)}`, { graph });
   }
   setMark(key: string, mark: Mark | null) {
     if (mark) this.saved.marks[key] = mark; else delete this.saved.marks[key];

@@ -18,7 +18,7 @@
   --pass: light-dark(#bfe285, #48681c);
   /* STIX and Times have the phonetic accents the first two lack. */
   --serif: "Iowan Old Style", "Palatino", "Palatino Linotype", "STIX Two Text", "Times New Roman", Georgia, serif;
-  --sans: "Avenir Next", "Avenir", "Segoe UI", system-ui, sans-serif;
+  --sans: "Avenir Next", "Avenir", "Segoe UI", "STIX Two Text", system-ui, sans-serif;
   font: 400 18px/1.6 var(--serif);
 }
 :root[data-theme="light"] { color-scheme: light; }
@@ -225,6 +225,45 @@ textarea::placeholder { color: var(--soft); }
 .suggested p { margin-bottom: 8px; }
 .suggested > :last-child { margin-bottom: 0; }
 .remark summary { color: var(--blue); font-weight: 500; font-size: 15px; cursor: pointer; }
+
+/* Key terms, flashcards and graphs */
+.term { cursor: help; border-bottom: 1.5px dotted var(--blue); }
+.term:hover { color: var(--blue); }
+.pop.term-pop { width: 320px; padding: 12px 14px; }
+.about-term { margin-bottom: 10px !important; }
+.cards { display: flex; flex-direction: column; align-items: start; gap: 12px; margin: 0 0 32px; padding: 22px 26px 24px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); }
+.cards p { margin: 0; }
+.cards .face { font-size: 27px; line-height: 1.25; }
+.cards .left { color: var(--soft); font: 15px/1.4 var(--sans); }
+.cards .judge { margin-top: 0; }
+.cards .stop { margin-left: -6px; }
+.pad { margin: 8px 0 4px; }
+.pad svg { display: block; width: 100%; max-width: 520px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); touch-action: none; user-select: none; -webkit-user-select: none; }
+.pad .tools, .pad .picked { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 8px 0; font: 15px/1.3 var(--sans); }
+.pad .tools button:not(.quiet) { padding: 6px 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); font-weight: 500; }
+.pad .tools button:not(.quiet):hover { border-color: var(--soft); }
+.pad .quiet { margin: 0; }
+.pad label { display: flex; align-items: center; gap: 8px; color: var(--soft); }
+.pad input { width: 130px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); color: var(--ink); }
+.pad .grid { stroke: var(--line); stroke-width: .7; }
+.pad .axes { fill: none; stroke: var(--ink); stroke-width: 1.6; }
+.pad text { font: 500 16px var(--sans); fill: var(--c, var(--ink)); }
+.pad .name { font-weight: 400; font-size: 15px; fill: var(--soft); }
+.shape.blue, .ink.blue { --c: light-dark(#0f629b, #7dbbe6); }
+.shape.red, .ink.red { --c: light-dark(#c01f33, #f08a94); }
+.shape.green, .ink.green { --c: light-dark(#2c7a3f, #7cc78d); }
+.shape.black, .ink.black { --c: var(--ink); }
+.shape { background: none; padding: 0; }
+.stroke { fill: none; stroke: var(--c); stroke-width: 2.6; stroke-linecap: round; }
+.reach { fill: none; stroke: transparent; stroke-width: 18; cursor: move; }
+.drop { fill: none; stroke: var(--c); stroke-width: 1; stroke-dasharray: 3 4; }
+.dot { fill: var(--c); }
+.handle { fill: var(--raised); stroke: var(--c); stroke-width: 2; opacity: 0; cursor: grab; }
+.handle.solid { fill: transparent; stroke: transparent; }
+.chosen .handle, .shape:hover .handle, .handle:focus-visible { opacity: 1; }
+.chosen .handle.solid { stroke: var(--c); }
+.ink { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: var(--c); }
+.ink.on { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--c); }
 
 .turn { margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--line); font: 15.5px/1.4 var(--sans); }
 .finish { display: flex; align-items: center; gap: 10px; min-height: 40px; }

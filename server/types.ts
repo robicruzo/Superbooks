@@ -27,7 +27,11 @@ export interface BoxBlock extends Base {
 }
 export type Block = TextBlock | TableBlock | PlateBlock | FigBlock | BoxBlock;
 
-export interface Section { id: string; title: string; page: number; blocks: Block[]; sub?: 1 }
+export interface Section {
+  id: string; title: string; page: number; blocks: Block[]; sub?: 1;
+  /** Terms to study as flashcards: keys of the book's `terms`. */
+  cards?: string[];
+}
 export interface Chapter {
   id: string; label: string; title: string; part: string | null;
   /** Who wrote it, when chapters have different authors. */
@@ -43,6 +47,12 @@ export interface Book {
   sectionRefs?: true;
   /** For looking things up: no exercises, and no tracking of what's complete. */
   reference?: true;
+  /** Definitions of key terms. The mark "term:<key>" on a run opens one. */
+  terms?: Record<string, { term: string; def: Run[] }>;
+  /** Link "Figure 3.6", "Table 5.1" and "Chapter 4". */
+  links?: true;
+  /** Offer a graph pad under each question, and marking where the book has no answer. */
+  graphs?: true;
   /** The section to open first. */
   start?: string;
 }
@@ -53,7 +63,11 @@ export interface Highlight {
   id: string; section: string; spans: Span[]; color: string; note: string; created: number;
 }
 export type Mark = "right" | "missed";
+/** Points run from 0 to 100 along each axis. A line has two, a curve three (it bends through the middle one). */
+export interface GraphItem { t: "line" | "curve" | "point"; p: [x: number, y: number][]; label: string; color: string }
+export interface Graph { x: string; y: string; items: GraphItem[] }
 export interface Saved {
+  graphs: Record<string, Graph>;
   highlights: Highlight[];
   notes: Record<string, string>;
   answers: Record<string, string>;

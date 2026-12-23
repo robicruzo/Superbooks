@@ -29,6 +29,8 @@ export const PAGE_REF = /\bpp?\. (\d{1,3})(?:[–-]\d{1,3})?/g;
 export const SECTION_REF = /\b[Ss]ection (\d{1,2}\.\d)\b/g;
 /** In a reference book: "§11.4.1", "§§7.2 and 7.3", "Section 7.5", "Table 27.7", "Map 3", "Chapter 12". */
 export const HEADING_REF = /(?<=§§?\s?|\bSections? |§§?[\d., –]*(?:,|and|–|&) ?)\d{1,2}(?:\.\d{1,2})+|\b(?:Table|Figure) \d{1,2}\.\d{1,2}|\b(?:Map|Chapter) \d{1,2}\b/g;
+/** In a textbook: "Figure 3.6", "Figure A5.1", "Table 14.2", "Chapter 4". */
+export const PLACE_REF = /\b(?:Table|Figure) (?:A\.?)?\d{1,2}(?:\.\d{1,2})?|\bChapter \d{1,2}\b/g;
 /** Page numbers in an index: "7", "71t", "119–20", but not the note number in "113n.4". */
 export const INDEX_REF = /(?<!n\.|\d)\d{1,4}(?:–\d{1,4})?(?=[tfm]?(?:[,;\s]|$)|n\.)/g;
 

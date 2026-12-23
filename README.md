@@ -19,11 +19,12 @@ bun install && bun link
 superbooks import "path/to/book.pdf"
 ```
 
-Superbooks can import three books, and tells them apart by their opening pages:
+Superbooks can import four books, and tells them apart by their opening pages:
 
 - *Style: Lessons in Clarity and Grace*, 13th edition
 - *The Power of Logic*, 5th edition
 - *The Oxford Handbook of Ethiopian Languages*, 2023
+- *Modern Principles of Economics*, 3rd edition (needs a Mac: some lines are stored as pictures, and macOS reads them)
 
 Another book needs its own importer that writes the same `book.json` (see `server/types.ts`), plus a line in `importer/import_book.py`.
 
@@ -48,6 +49,14 @@ In the chapters on symbolic logic, buttons under each answer insert symbols. You
 | `\E` | ∃ |
 
 After you reveal a suggested answer in *The Power of Logic*, mark the item right or missed. **Missed items** in the sidebar collects the ones to redo.
+
+## Economics
+
+*Modern Principles of Economics* answers its Check Yourself questions, and you mark those right or missed. It has no answers to the problems at the end of each chapter. Write yours, then choose **Confident** or **Come back to this**; **Come back to** in the sidebar collects what you've set aside.
+
+- **Draw a graph** under any question opens a pad with labeled axes. Add lines, curves and points, then drag them or move them with the arrow keys. Graphs are saved with your answers. The Markdown export describes them in words.
+- Click an underlined term to see its definition.
+- Each chapter's Key Concepts page has its terms as flashcards.
 
 ## Reference books
 

@@ -4,6 +4,7 @@
   import Missed from "./lib/Missed.svelte";
   import Notes from "./lib/Notes.svelte";
   import Search from "./lib/Search.svelte";
+  import Term from "./lib/Term.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
   import SectionPage from "./lib/SectionPage.svelte";
 
@@ -27,7 +28,7 @@
   });
   $effect(() => { void app.route; menu = false; });
   $effect(() => {
-    const name = section?.title ?? (chapter ? `Notes on ${chapter.title}` : page === "notes" ? "All notes" : page === "missed" ? "Missed items" : "");
+    const name = section?.title ?? (chapter ? `Notes on ${chapter.title}` : page === "notes" ? "All notes" : page === "missed" ? (app.book?.graphs ? "Come back to these" : "Missed items") : "");
     document.title = app.book && name ? `${name} · ${app.book.title.split(":")[0]}` : "Superbooks";
   });
 
@@ -66,5 +67,6 @@
       {/if}
     </main>
   </div>
+  {#if app.book!.terms}<Term />{/if}
   {#if searching}<Search onclose={() => (searching = false)} />{/if}
 {/if}

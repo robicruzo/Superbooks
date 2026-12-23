@@ -13,7 +13,7 @@
     const out: { item: string; blocks: Block[] }[] = [];
     for (const b of box.blocks) {
       const item = label(b), last = out.at(-1);
-      if (!item && last && (last.item ? b.t === "table" || b.t === "fig" || (b.t === "p" && b.ln) : true)) last.blocks.push(b);
+      if (!item && last && (last.item ? b.t === "table" || b.t === "fig" || b.t === "plate" || ((b.t === "p" || b.t === "cap") && b.ln) : true)) last.blocks.push(b);
       else out.push({ item, blocks: [b] });
     }
     return out;
@@ -35,14 +35,16 @@
     return first < 0 ? key : key.slice(0, first);
   });
 
-  const count = (mark: string) => items.filter((p) => app.saved.marks[`${box.ex}:${p.item}`] === mark).length;
+  const count = (mark: string) => (items.length ? items.map((p) => p.item) : [""]).filter((i) => app.saved.marks[`${box.ex}:${i}`] === mark).length;
   const [right, missed] = $derived([count("right"), count("missed")]);
+  // Without answers in the book, you say how sure you are.
+  const unkeyed = $derived(!!app.book!.graphs && !key.length);
   const answered = $derived(items.filter((p) => given(p.item).length).length);
 </script>
 
 <section class="box exercise" data-id={box.id}>
-  <h3>{box.title}</h3>
-  {#if !only && right + missed}<p class="score">{right} right, {missed} missed, of {answered} with answers in the book</p>{/if}
+  {#if only || box.title !== app.section(app.route[1] ?? "")?.title}<h3>{box.title}</h3>{/if}
+  {#if !only && right + missed}<p class="score">{#if unkeyed}{right} confident, {missed} to come back to, of {Math.max(items.length, 1)}{:else}{right} right, {missed} missed, of {answered} with answers in the book{/if}</p>{/if}
   {#each parts as p (p.blocks[0]!.id)}
     {#if !only || !p.item || only.has(`${box.ex}:${p.item}`)}
       <Blocks blocks={p.blocks} />

@@ -60,7 +60,7 @@
 
   <footer>
     <a href="#/{book.id}/notes" aria-current={current === "notes" ? "page" : undefined}>All notes</a>
-    {#if app.missed.length}<a href="#/{book.id}/missed" aria-current={current === "missed" ? "page" : undefined}>Missed items ({app.missed.length})</a>{/if}
+    {#if app.missed.length}<a href="#/{book.id}/missed" aria-current={current === "missed" ? "page" : undefined}>{book.graphs ? "Come back to" : "Missed items"} ({app.missed.length})</a>{/if}
     <label>Theme
       <select value={app.theme} onchange={(e) => app.setTheme(e.currentTarget.value)}>
         <option value="auto">Match Mac</option><option value="light">Light</option><option value="dark">Dark</option>

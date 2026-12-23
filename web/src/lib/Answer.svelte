@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Block, Mark } from "../../../server/types";
   import Blocks from "./Blocks.svelte";
+  import GraphPad from "./GraphPad.svelte";
   import { app } from "./state.svelte";
 
   let { item, name, suggested, symbols = false, tall = false }: {
@@ -25,6 +26,8 @@
     }
     app.setAnswer(item, box.value);
   }
+  // Where the book gives no answer, you can still say how sure you are, once there's something to be sure of.
+  const unsure = $derived(!!app.book!.graphs && !suggested.length && !!(app.saved.answers[item]?.trim() || app.saved.graphs[item]?.items.length || mark));
   const judge = (m: Mark) => app.setMark(item, mark === m ? null : m);
 </script>
 
@@ -34,6 +37,13 @@
   {#if symbols}
     <div class="keys" role="toolbar" aria-label="Logic symbols">
       {#each SYMBOLS as [s, word, keys]}<button aria-label="Insert {word}" title="{word}, or type {keys}" onpointerdown={(e) => e.preventDefault()} onclick={() => insert(s)}>{s}</button>{/each}
+    </div>
+  {/if}
+  {#if app.book!.graphs}<GraphPad {item} {name} />{/if}
+  {#if unsure}
+    <div class="judge" role="group" aria-label="How sure are you?">
+      <button class="right" aria-pressed={mark === "right"} onclick={() => judge("right")}>Confident</button>
+      <button class="missed" aria-pressed={mark === "missed"} onclick={() => judge("missed")}>Come back to this</button>
     </div>
   {/if}
   {#if suggested.length}

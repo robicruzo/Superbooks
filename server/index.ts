@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join, normalize } from "node:path";
 import { exportMarkdown } from "./export";
 import { Store } from "./store";
-import type { Book, BookSummary, Highlight } from "./types";
+import type { Book, BookSummary, Graph, Highlight } from "./types";
 
 export const defaultHome = () => process.env.SUPERBOOKS_HOME ?? join(homedir(), ".superbooks");
 const DIST = join(import.meta.dir, "..", "dist");
@@ -14,6 +14,13 @@ function validHighlight(h: any): h is Highlight {
   return h && isText(h.id) && isText(h.section) && isText(h.color) && isText(h.note) && Number.isFinite(h.created)
     && Array.isArray(h.spans) && h.spans.length > 0
     && h.spans.every((s: any) => isText(s?.b) && isText(s?.q) && Number.isInteger(s.s) && Number.isInteger(s.e) && s.s < s.e);
+}
+
+function validGraph(g: any): g is Graph {
+  return g && isText(g.x) && isText(g.y) && Array.isArray(g.items) && g.items.length <= 60
+    && g.items.every((i: any) => ["line", "curve", "point"].includes(i?.t) && isText(i.label) && isText(i.color)
+      && Array.isArray(i.p) && i.p.length === { line: 2, curve: 3, point: 1 }[i.t as "line"]
+      && i.p.every((q: any) => Array.isArray(q) && q.length === 2 && q.every((n: any) => Number.isFinite(n) && n >= 0 && n <= 100)));
 }
 
 export function serve(port: number, home = defaultHome()) {
@@ -72,6 +79,7 @@ export function serve(port: number, home = defaultHome()) {
     if (kind === "highlights" && validHighlight(body) && body.id === item) store.putHighlight(id, body);
     else if (kind === "notes" && isText(body?.body)) store.putNote(id, item, body.body);
     else if (kind === "answers" && isText(body?.body)) store.putAnswer(id, item, body.body);
+    else if (kind === "graphs" && (body?.graph === null || validGraph(body?.graph))) store.setGraph(id, item, body.graph);
     else if (kind === "marks" && ["right", "missed", null].includes(body?.mark)) store.setMark(id, item, body.mark);
     else if (kind === "done" && typeof body?.done === "boolean") store.setDone(id, item, body.done);
     else if (kind === "last") store.setLast(id, item);

@@ -11,11 +11,11 @@
 </script>
 
 <article>
-  <header><h1>Missed items</h1></header>
+  <header><h1>{app.book!.graphs ? "Come back to these" : "Missed items"}</h1></header>
   {#if groups.length}
-    <p>Try these again. An item leaves this list once you mark it right.</p>
+    <p>Try these again. An item leaves this list once you mark it right{app.book!.graphs ? " or say you’re confident" : ""}.</p>
   {:else}
-    <p class="empty">Nothing here. When you reveal a suggested answer and mark an item missed, it’s listed on this page.</p>
+    <p class="empty">Nothing here. When you {app.book!.graphs ? "mark a question missed, or choose “Come back to this”" : "reveal a suggested answer and mark an item missed"}, it’s listed on this page.</p>
   {/if}
   {#each groups as { section, box } (box.id)}
     <p class="origin"><a href="#/{app.book!.id}/{section.id}/{box.id}">{section.title}</a></p>

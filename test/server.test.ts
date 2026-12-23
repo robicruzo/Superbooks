@@ -70,3 +70,14 @@ test("refuses bad input, other sites and paths outside the library", async () =>
   expect((await fetch(`${base}/api/fig/demo/..%2Fbook.json`)).status).toBe(404);
   expect((await put("/api/notes/missing/one", { body: "x" })).status).toBe(404);
 });
+
+test("keeps graphs, refuses broken ones, and exports them in words", async () => {
+  const graph = { x: "Quantity", y: "Price", items: [{ t: "line", p: [[10, 90], [90, 10]], label: "D", color: "blue" }] };
+  expect((await put("/api/graphs/demo/1.1%3A3", { graph })).status).toBe(200);
+  expect((await put("/api/graphs/demo/1.1%3A4", { graph: { ...graph, items: [{ ...graph.items[0], p: [[10, 900]] }] } })).status).toBe(400);
+  const saved = async () => (await (await fetch(`${base}/api/saved/demo`)).json() as any).graphs;
+  expect(await saved()).toEqual({ "1.1:3": graph });
+  expect(await (await fetch(`${base}/api/export/demo`)).text()).toContain("3. Graph of Price against Quantity: line “D” through (10, 90), (90, 10)");
+  await put("/api/graphs/demo/1.1%3A3", { graph: null });
+  expect(await saved()).toEqual({});
+});

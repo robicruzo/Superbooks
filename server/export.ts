@@ -1,6 +1,12 @@
-import type { Block, Book, Saved } from "./types";
+import type { Block, Book, Graph, Saved } from "./types";
 
 const quote = (s: string) => s.split("\n").map((l) => `> ${l}`).join("\n");
+
+/** A graph in words, since Markdown can't hold the drawing. */
+const drawn = (g: Graph) => `Graph of ${g.y || "y"} against ${g.x || "x"}: ${g.items.map((i) => {
+  const at = i.p.map(([x, y]) => `(${Math.round(x)}, ${Math.round(y)})`);
+  return `${i.t}${i.label ? ` “${i.label}”` : ""} ${i.t === "point" ? "at" : "through"} ${at.join(", ")}`;
+}).join("; ") || "nothing drawn yet"}`;
 
 /** Notes, highlights and exercise answers as one Markdown file, in book order. */
 export function exportMarkdown(book: Book, saved: Saved): string {
@@ -21,14 +27,16 @@ export function exportMarkdown(book: Book, saved: Saved): string {
       const written: string[] = [];
       for (const b of sec.blocks) {
         if (b.t !== "box" || !b.ex) continue;
-        const mine = Object.entries(saved.answers).filter(([k, v]) => k.startsWith(`${b.ex}:`) && v.trim())
+        const keys = new Set([...Object.keys(saved.answers).filter((k) => saved.answers[k]!.trim()), ...Object.keys(saved.graphs)]);
+        const mine = [...keys].filter((k) => k.startsWith(`${b.ex}:`)).map((k) => [k, [saved.answers[k]?.trim(), saved.graphs[k] && drawn(saved.graphs[k])].filter(Boolean).join("\n\n")] as const)
           .sort(([x], [y]) => x.localeCompare(y, "en", { numeric: true }));
         if (!mine.length) continue;
         written.push(`**${b.title}**`, "");
         for (const [k, v] of mine) {
           const item = k.slice(b.ex.length + 1);
-          const mark = saved.marks[k] ? ` (${saved.marks[k]})` : "";
-          written.push((item ? `${item}. ${v.trim()}` : v.trim()) + mark, "");
+          const keyed = book.answers[b.ex]?.length || !book.graphs;
+          const mark = saved.marks[k] ? ` (${keyed ? saved.marks[k] : saved.marks[k] === "right" ? "confident" : "come back to this"})` : "";
+          written.push((item ? `${item}. ${v}` : v) + mark, "");
         }
       }
       if (!marks.length && !written.length) continue;

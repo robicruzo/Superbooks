@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pymupdf"]
+# dependencies = ["pymupdf", "pyobjc-framework-Vision; sys_platform == 'darwin'"]
 # ///
 """Work out which book a PDF is, then import it.
 
@@ -20,11 +20,12 @@ def main():
     if "the power of logic" in opening and len(doc) == 675: import import_logic as importer; name = "logic"
     elif "lessons in clarity and grace" in opening: import import_style as importer; name = "style"
     elif "handbook of ethiopian languages" in opening.replace("the oxford ", "") and len(doc) == 1415: import import_ethiopian as importer; name = "ethiopian"
+    elif len(doc) == 946 and "modern principles of economics" in (doc.metadata.get("title") or "").lower(): import import_economics as importer; name = "economics"      # its text is scrambled
     else: sys.exit("Superbooks doesn't know this book yet. Each book needs its own importer, because every PDF is laid out differently.")
 
     book = importer.Importer(pdf, shelf / name).run()
     print(f"{book['title']} is in your library: {len(book['chapters'])} chapters, {sum(len(c['sections']) for c in book['chapters'])} sections.")
 
 
-# The handbook reads pages in several processes, and each one loads this file again.
+# Some importers read pages in several processes, and each one loads this file again.
 if __name__ == "__main__": main()
