@@ -28,6 +28,7 @@ Superbooks can import these books, and works out which one you gave it:
 - *Working with Concepts: Foundational Essays by David Collier*, 2026
 - *How to Think About Abstract Algebra*, 2021
 - Dostoyevsky's *Crime and Punishment* (tr. Oliver Ready) and *The Gambler and Other Stories* (tr. Ronald Meyer), from Penguin's EPUBs. Give it either file, or the folder that holds them: `superbooks import "Dostoyevsky, Fyodor"`
+- Albert O. Hirschman's *Exit, Voice, and Loyalty* and *The Rhetoric of Reaction*, from Harvard's EPUBs. Give it either file, or a folder that holds them
 - Isaiah Berlin's works, ten of them. Give it the folder that holds them: `superbooks import berlin`
 - *Oromo Newspaper Reader, Grammar Sketch, and Lexicon*, 1996. Give it the folder that holds the three parts as Mistral OCR saved them: `superbooks import "Oromo newspaper reader"`
 
@@ -79,6 +80,10 @@ After you reveal a suggested answer in *The Power of Logic*, mark the item right
 ## Fiction
 
 Dostoyevsky's books are in the library under Fiction, then Russian Literature. Click a note's number to read the note where you are. The notes are also a chapter at the back, where each number leads to its place in the text. Only the fiction counts towards finishing a book, not the introduction or the notes.
+
+## Albert O. Hirschman
+
+His books share a folder in the library. Click a note's number to read the note where you are. Footnotes are also listed at the end of their section; the numbered notes of *The Rhetoric of Reaction* are also a chapter at the back, as in the book. Page numbers in an index are links, and so are chapters, figures and appendixes in the text.
 
 ## Isaiah Berlin
 

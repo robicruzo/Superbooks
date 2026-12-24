@@ -17,12 +17,16 @@ def main():
     if import_dostoyevsky.find(pdf):
         for book in import_dostoyevsky.run(pdf, shelf): report(book)
         return
+    import import_hirschman
+    if import_hirschman.find(pdf):
+        for book in import_hirschman.run(pdf, shelf): report(book)
+        return
     if Path(pdf).is_dir():
         import import_berlin
         if import_berlin.find(pdf):
             for book in import_berlin.run(pdf, shelf): report(book)
             return
-        if not any("oromo newspaper reader" in p.parent.name.lower() for p in Path(pdf).glob("*/markdown.md")): sys.exit("Superbooks doesn't know this folder. It can import a folder of Isaiah Berlin's or Dostoyevsky's books, or the Oromo Newspaper Reader's three parts as Mistral OCR saves them.")
+        if not any("oromo newspaper reader" in p.parent.name.lower() for p in Path(pdf).glob("*/markdown.md")): sys.exit("Superbooks doesn't know this folder. It can import a folder of Isaiah Berlin's, Dostoyevsky's or Hirschman's books, or the Oromo Newspaper Reader's three parts as Mistral OCR saves them.")
         import import_oromo
         return report(import_oromo.Importer(pdf, shelf / "oromo").run())
     try: doc = pymupdf.open(pdf)

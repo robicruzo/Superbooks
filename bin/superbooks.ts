@@ -23,7 +23,8 @@ superbooks import <pdf>    add a book: "Style" (13th edition), "The Power of Log
                            "Working with Concepts"
                            or "How to Think About Abstract Algebra"
 superbooks import <folder> add the "Oromo Newspaper Reader" from its OCR text,
-                           or a folder of Isaiah Berlin's or Dostoyevsky's books
+                           or a folder of Isaiah Berlin's, Dostoyevsky's
+                           or Albert O. Hirschman's books
 
 Notes and books are kept in ${defaultHome()}`);
   process.exit();
