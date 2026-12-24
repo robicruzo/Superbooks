@@ -3,6 +3,7 @@
   import { app } from "./state.svelte";
   import Exercise from "./Exercise.svelte";
   import Inline from "./Inline.svelte";
+  import Proof from "./Proof.svelte";
   import Plate from "./Plate.svelte";
   import Self from "./Blocks.svelte";
 
@@ -25,11 +26,13 @@
   {#if b.t === "box"}
     {#if b.kind === "exercise"}
       <Exercise box={b} />
+    {:else if b.kind === "proof"}
+      <Proof box={b} />
     {:else}
       <section class="box {b.kind}" data-id={b.id}>{#if b.title}<h3>{b.title}</h3>{/if}<Self blocks={b.blocks} {fixed} /></section>
     {/if}
   {:else if b.t === "fig"}
-    <figure class={{ photo: b.photo }} data-id={b.id}><img src="/api/fig/{app.book!.id}/{b.src}" alt="{b.photo ? "" : "Diagram: "}{b.alt}" style:width="{b.w * 1.62}px" style:aspect-ratio="{b.w} / {b.h}" loading="lazy" /></figure>
+    <figure class={{ photo: b.photo, eqs: b.eq }} data-id={b.id}><img src="/api/fig/{app.book!.id}/{b.src}" alt="{b.photo ? "" : "Diagram: "}{b.alt}" style:width="{b.w * 1.62}px" style:aspect-ratio="{b.w} / {b.h}" loading="lazy" /></figure>
   {:else if b.t === "table"}
     <div class="table" data-id={b.id}><table><tbody>
       {#each b.rows as row, r}<tr>
@@ -46,7 +49,7 @@
   {:else if b.t === "attrib"}
     <p class="attrib" data-id={b.id}><Inline id={b.id} runs={b.r} {fixed} /></p>
   {:else}
-    <p class={{ item: b.mk, good: b.check, line: b.ln, foot: b.fn, hang: b.hang, verse: b.verse, mid: b.mid, gap: b.gap }} style:--in={b.in ?? 0} data-id={b.id}>
+    <p class={{ item: b.mk, good: b.check, line: b.ln, foot: b.fn, hang: b.hang, verse: b.verse, mid: b.mid, eq: b.eq, gap: b.gap }} style:--in={b.in ?? 0} data-id={b.id}>
       {#if b.check}<span class="check" role="img" aria-label="Better version">✓</span>{/if}
       {#if b.mk}<span class={["mk", { b: b.mb, wide: b.mk.length > 2 }]}>{#if b.st}<span class="star" title="Answered in the key">*</span>{/if}{b.mk === "-" ? "–" : b.mk}</span>{/if}
       <Inline id={b.id} runs={b.r} {fixed} />

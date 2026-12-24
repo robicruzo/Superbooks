@@ -10,6 +10,8 @@ export interface TextBlock extends Base {
   ln?: 1; fn?: 1; st?: 1; ref?: 1;
   /** verse: line breaks are kept. mid: a centered ornament. gap: a break in the story comes before it. */
   verse?: 1; mid?: 1; gap?: 1;
+  /** An equation or short statement on a line of its own; with "mid", centered. */
+  eq?: 1;
   /** Lines after the first are indented, as in a bibliography. */
   hang?: 1;
 }
@@ -19,12 +21,15 @@ export interface TableBlock extends Base { t: "table"; rows: Run[][][]; exm?: 1;
 export interface PlateLine { x: number; y: number; w: number; r: Run[]; z?: number; turn?: "up" | "down" }
 export interface PlateBlock extends Base {
   t: "plate"; w: number; h: number; lines: PlateLine[]; ex?: 1;
-  rules?: [x0: number, y0: number, x1: number, y1: number, kind: "" | "dot" | "{" | "}"][];
+  /** eq: equations, centered on the page. fit: a table with room to breathe. Both shrink a little on a phone. */
+  eq?: 1; fit?: 1;
+  rules?: [x0: number, y0: number, x1: number, y1: number, kind: "" | "dot" | "{" | "}" | "(" | ")" | "_"][];
   shades?: [x0: number, y0: number, x1: number, y1: number, level: number][];
 }
-export interface FigBlock extends Base { t: "fig"; src: string; w: number; h: number; alt: string; ex: boolean; /** Not to be inverted in dark mode. */ photo?: 1 }
+export interface FigBlock extends Base { t: "fig"; src: string; w: number; h: number; alt: string; ex: boolean; /** Not to be inverted in dark mode. */ photo?: 1; /** Centered, like the equations around it. */ eq?: 1 }
+/** "math" is a definition or theorem. "proof" stays covered until the reader asks for it. */
 export interface BoxBlock extends Base {
-  t: "box"; kind: "point" | "tip" | "exercise"; title: string; ex?: string; blocks: Block[];
+  t: "box"; kind: "point" | "tip" | "exercise" | "math" | "proof"; title: string; ex?: string; blocks: Block[];
   /** Answers here need logic symbols. */
   sym?: 1;
 }

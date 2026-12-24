@@ -26,6 +26,7 @@ Superbooks can import these books, and works out which one you gave it:
 - *The Oxford Handbook of Ethiopian Languages*, 2023
 - *Modern Principles of Economics*, 3rd edition (needs a Mac: some lines are stored as pictures, and macOS reads them)
 - *Working with Concepts: Foundational Essays by David Collier*, 2026
+- *How to Think About Abstract Algebra*, 2021
 - Dostoyevsky's *Crime and Punishment* (tr. Oliver Ready) and *The Gambler and Other Stories* (tr. Ronald Meyer), from Penguin's EPUBs. Give it either file, or the folder that holds them: `superbooks import "Dostoyevsky, Fyodor"`
 - Isaiah Berlin's works, ten of them. Give it the folder that holds them: `superbooks import berlin`
 - *Oromo Newspaper Reader, Grammar Sketch, and Lexicon*, 1996. Give it the folder that holds the three parts as Mistral OCR saved them: `superbooks import "Oromo newspaper reader"`
@@ -61,6 +62,12 @@ After you reveal a suggested answer in *The Power of Logic*, mark the item right
 - **Draw a graph** under any question opens a pad with labeled axes. Add lines, curves and points, then drag them or move them with the arrow keys. Graphs are saved with your answers. The Markdown export describes them in words.
 - Click an underlined term to see its definition.
 - Each chapter's Key Concepts page has its terms as flashcards.
+
+## Abstract algebra
+
+- Proofs start covered. Write your own in the box, choose **Show the book's proof**, then mark yours right or missed. **Missed items** in the sidebar collects the ones to redo. The few proofs that the text itself works through stay open.
+- Each chapter ends with **Definitions to know**, its definitions as flashcards.
+- Section and chapter numbers in the text are links, and so are the page numbers in the index.
 
 ## Oromo
 

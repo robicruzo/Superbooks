@@ -19,8 +19,9 @@ if (args[0] === "--help" || args[0] === "-h") {
 superbooks --port 5000     use a different port
 superbooks import <pdf>    add a book: "Style" (13th edition), "The Power of Logic" (5th),
                            "The Oxford Handbook of Ethiopian Languages",
-                           "Modern Principles of Economics" (3rd)
-                           or "Working with Concepts"
+                           "Modern Principles of Economics" (3rd),
+                           "Working with Concepts"
+                           or "How to Think About Abstract Algebra"
 superbooks import <folder> add the "Oromo Newspaper Reader" from its OCR text,
                            or a folder of Isaiah Berlin's or Dostoyevsky's books
 
