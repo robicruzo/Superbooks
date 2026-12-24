@@ -22,7 +22,7 @@ superbooks import <pdf>    add a book: "Style" (13th edition), "The Power of Log
                            "Modern Principles of Economics" (3rd)
                            or "Working with Concepts"
 superbooks import <folder> add the "Oromo Newspaper Reader" from its OCR text,
-                           or a folder of Isaiah Berlin's books
+                           or a folder of Isaiah Berlin's or Dostoyevsky's books
 
 Notes and books are kept in ${defaultHome()}`);
   process.exit();

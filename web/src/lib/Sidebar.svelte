@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Chapter, TextBlock } from "../../../server/types";
-  import { app } from "./state.svelte";
+  import { app, folderPath } from "./state.svelte";
   import Tick from "./Tick.svelte";
 
   let { current, onsearch }: { current: string; onsearch: () => void } = $props();
@@ -20,7 +20,7 @@
 
 <aside>
   <header>
-    <a class="back" href={book.folder ? `#/folder/${encodeURIComponent(book.folder)}` : "#/"}>{book.folder ?? "Library"}</a>
+    <a class="back" href={book.folder ? folderPath(book.folder) : "#/"}>{book.folder?.split("/").at(-1) ?? "Library"}</a>
     <p class="book">{book.title.split(":")[0]}</p>
     {#if !book.reference}<progress max={total} value={done} aria-label="Sections complete"></progress>
     <p class="count">{done} of {total} sections complete</p>{/if}

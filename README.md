@@ -26,6 +26,7 @@ Superbooks can import these books, and works out which one you gave it:
 - *The Oxford Handbook of Ethiopian Languages*, 2023
 - *Modern Principles of Economics*, 3rd edition (needs a Mac: some lines are stored as pictures, and macOS reads them)
 - *Working with Concepts: Foundational Essays by David Collier*, 2026
+- Dostoyevsky's *Crime and Punishment* (tr. Oliver Ready) and *The Gambler and Other Stories* (tr. Ronald Meyer), from Penguin's EPUBs. Give it either file, or the folder that holds them: `superbooks import "Dostoyevsky, Fyodor"`
 - Isaiah Berlin's works, ten of them. Give it the folder that holds them: `superbooks import berlin`
 - *Oromo Newspaper Reader, Grammar Sketch, and Lexicon*, 1996. Give it the folder that holds the three parts as Mistral OCR saved them: `superbooks import "Oromo newspaper reader"`
 
@@ -67,6 +68,10 @@ After you reveal a suggested answer in *The Power of Logic*, mark the item right
 - Write your translation under the reading, then choose **Show the book's translation** and mark yours right or missed. **Missed items** in the sidebar collects the ones to redo. Selections 29 to 32 go paragraph by paragraph.
 - Each reading's vocabulary is also a deck of flashcards.
 - Codes like `G§12.4` and `R05` are links to the grammar and the readings. Letters in «guillemets» are the editors' corrections to the newspaper's spelling.
+
+## Fiction
+
+Dostoyevsky's books are in the library under Fiction, then Russian Literature. Click a note's number to read the note where you are. The notes are also a chapter at the back, where each number leads to its place in the text. Only the fiction counts towards finishing a book, not the introduction or the notes.
 
 ## Isaiah Berlin
 

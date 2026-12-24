@@ -10,7 +10,7 @@
 
   let menu = $state(false);
   let searching = $state(false);
-  const folder = $derived(app.route[0] === "folder" ? app.route[1] : undefined);
+  const folder = $derived(app.route[0] === "folder" ? app.route.slice(1).join("/") : undefined);
   const [bookId, page, block] = $derived(app.route[0] === "folder" ? [] : [app.route[0], app.route[1], app.route[2]]);
 
   $effect(() => {
@@ -30,7 +30,7 @@
   $effect(() => { void app.route; menu = false; });
   $effect(() => {
     const name = section?.title ?? (chapter ? `Notes on ${chapter.title}` : page === "notes" ? "All notes" : page === "missed" ? (app.book?.graphs ? "Come back to these" : "Missed items") : "");
-    document.title = app.book && name ? `${name} · ${app.book.title.split(":")[0]}` : folder ? `${folder} · Superbooks` : "Superbooks";
+    document.title = app.book && name ? `${name} · ${app.book.title.split(":")[0]}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
   });
 
   function keys(e: KeyboardEvent) {

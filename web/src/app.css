@@ -46,6 +46,7 @@ button { cursor: pointer; }
 .library h1 { font-size: 34px; line-height: 1.2; margin-bottom: 28px; }
 .library pre { font-size: 15px; padding: 14px 16px; background: var(--side); border-radius: 6px; overflow-x: auto; }
 .library .back { display: inline-block; margin-bottom: 10px; font: 15px/1.5 var(--sans); text-decoration: none; }
+.library .back + .back::before { content: "/"; margin: 0 8px; color: var(--soft); }
 .library .back:hover { text-decoration: underline; }
 /* Covers stand on a board that runs the full width, even under a short row. */
 .library ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 36px 28px; overflow: hidden; margin: 0 -16px; padding: 0 16px 8px; }
@@ -159,6 +160,9 @@ article > header p, article .status { margin-left: 0; }
 .cap .b { font-weight: 600; }
 figure + .cap { margin: -12px 0 28px; }
 .hang { padding-left: 1.4em; text-indent: -1.4em; margin-bottom: 8px; }
+.verse .text { white-space: pre-line; }
+.mid { text-align: center; color: var(--soft); }
+.gap { padding-top: 26px; }
 .opening blockquote .text { white-space: pre-line; }
 .by { margin-top: 14px; }
 h1.lead { font-size: 30px; margin-bottom: 20px; }
@@ -247,7 +251,10 @@ textarea::placeholder { color: var(--soft); }
 .word .term { border-bottom-color: transparent; cursor: pointer; }
 .word .term:hover { border-bottom-color: var(--blue); }
 .more { display: block; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); white-space: pre-line; font-size: .94em; }
-.pop.term-pop { width: 320px; padding: 12px 14px; }
+.pop.term-pop { width: 320px; max-height: 60vh; overflow-y: auto; padding: 12px 14px; }
+/* A note's number is small, so it answers to clicks a little outside itself. */
+.sup .term { padding: 8px 4px; margin: 0 -2px; border: 0; color: var(--blue); cursor: pointer; }
+.sup .term:hover { text-decoration: underline; }
 .about-term { margin-bottom: 10px !important; }
 .cards { display: flex; flex-direction: column; align-items: start; gap: 12px; margin: 0 0 32px; padding: 22px 26px 24px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); }
 .cards p { margin: 0; }

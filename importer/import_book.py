@@ -2,9 +2,9 @@
 # requires-python = ">=3.11"
 # dependencies = ["pymupdf", "pyobjc-framework-Vision; sys_platform == 'darwin'"]
 # ///
-"""Work out which book a PDF is, then import it.
+"""Work out which book a PDF or EPUB is, then import it.
 
-Usage: uv run importer/import_book.py <book.pdf, or folder of books or OCR text> <books-dir>
+Usage: uv run importer/import_book.py <book.pdf or .epub, or folder of books or OCR text> <books-dir>
 """
 import sys
 from pathlib import Path
@@ -13,16 +13,20 @@ import pymupdf
 def main():
     if len(sys.argv) != 3: sys.exit(__doc__)
     pdf, shelf = sys.argv[1], Path(sys.argv[2])
+    import import_dostoyevsky
+    if import_dostoyevsky.find(pdf):
+        for book in import_dostoyevsky.run(pdf, shelf): report(book)
+        return
     if Path(pdf).is_dir():
         import import_berlin
         if import_berlin.find(pdf):
             for book in import_berlin.run(pdf, shelf): report(book)
             return
-        if not any("oromo newspaper reader" in p.parent.name.lower() for p in Path(pdf).glob("*/markdown.md")): sys.exit("Superbooks doesn't know this folder. It can import a folder of Isaiah Berlin's books, or the Oromo Newspaper Reader's three parts as Mistral OCR saves them.")
+        if not any("oromo newspaper reader" in p.parent.name.lower() for p in Path(pdf).glob("*/markdown.md")): sys.exit("Superbooks doesn't know this folder. It can import a folder of Isaiah Berlin's or Dostoyevsky's books, or the Oromo Newspaper Reader's three parts as Mistral OCR saves them.")
         import import_oromo
         return report(import_oromo.Importer(pdf, shelf / "oromo").run())
     try: doc = pymupdf.open(pdf)
-    except Exception: sys.exit(f"Couldn't open {pdf} as a PDF.")
+    except Exception: sys.exit(f"Couldn't open {pdf} as a book.")
     opening = " ".join(" ".join(doc[i].get_text() for i in range(min(12, len(doc)))).split()).lower()
 
     if "the power of logic" in opening and len(doc) == 675: import import_logic as importer; name = "logic"

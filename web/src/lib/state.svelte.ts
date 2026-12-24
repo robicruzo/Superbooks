@@ -110,6 +110,9 @@ class App {
 }
 
 function parse() { return location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent); }
+/** The address of a folder, which may be inside others. */
+export const folderPath = (folder: string) => `#/folder/${folder.split("/").map(encodeURIComponent).join("/")}`;
+
 export const go = (path: string) => { location.hash = `#/${path}`; };
 
 async function get<T>(url: string): Promise<T> {

@@ -46,7 +46,7 @@
   {:else if b.t === "attrib"}
     <p class="attrib" data-id={b.id}><Inline id={b.id} runs={b.r} {fixed} /></p>
   {:else}
-    <p class={{ item: b.mk, good: b.check, line: b.ln, foot: b.fn, hang: b.hang }} style:--in={b.in ?? 0} data-id={b.id}>
+    <p class={{ item: b.mk, good: b.check, line: b.ln, foot: b.fn, hang: b.hang, verse: b.verse, mid: b.mid, gap: b.gap }} style:--in={b.in ?? 0} data-id={b.id}>
       {#if b.check}<span class="check" role="img" aria-label="Better version">✓</span>{/if}
       {#if b.mk}<span class={["mk", { b: b.mb, wide: b.mk.length > 2 }]}>{#if b.st}<span class="star" title="Answered in the key">*</span>{/if}{b.mk === "-" ? "–" : b.mk}</span>{/if}
       <Inline id={b.id} runs={b.r} {fixed} />

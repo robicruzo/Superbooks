@@ -8,6 +8,8 @@ export interface TextBlock extends Base {
   mk?: string; mb?: 1; in?: number; check?: 1; exm?: 1;
   /** ln: a further line of the item above. fn: footnote. st: starred, so the key answers it. ref: numbered, but not a question. */
   ln?: 1; fn?: 1; st?: 1; ref?: 1;
+  /** verse: line breaks are kept. mid: a centered ornament. gap: a break in the story comes before it. */
+  verse?: 1; mid?: 1; gap?: 1;
   /** Lines after the first are indented, as in a bibliography. */
   hang?: 1;
 }
@@ -63,7 +65,7 @@ export interface Book {
   links?: true;
   /** Offer a graph pad under each question, and marking where the book has no answer. */
   graphs?: true;
-  /** The folder of the library it's kept in. */
+  /** The folder of the library it's kept in. "Fiction/Russian Literature" is a folder inside another. */
   folder?: string;
   /** The section to open first. */
   start?: string;
