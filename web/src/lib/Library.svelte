@@ -22,27 +22,20 @@
     {#each folders as { name, held } (name)}
       <li>
         <a href="#/folder/{encodeURIComponent(name)}">
-          <span class="stack">{#each held.slice(0, 3) as b (b.id)}<img src="/api/fig/{b.id}/cover.png" alt="" width="104" />{/each}</span>
-          <span class="about">
-            <strong>{name}</strong>
-            <span class="where">{held.length} {held.length === 1 ? "book" : "books"}</span>
-            <span class="button">Open folder</span>
-          </span>
+          <span class="cover stack">{#each held.slice(0, 3) as b (b.id)}<img src="/api/fig/{b.id}/cover.png" alt="" />{/each}</span>
+          <strong>{name}</strong>
+          <span>Folder, {held.length} {held.length === 1 ? "book" : "books"}</span>
         </a>
       </li>
     {/each}
     {#each books as b (b.id)}
       <li>
-        <a href="#/{b.id}">
-          <img src="/api/fig/{b.id}/cover.png" alt="" width="150" />
-          <span class="about">
-            <strong>{b.title}</strong>
-            <span>{b.author}</span>
-            <span>{b.edition}</span>
-            <span class="where">
-              {#if b.reference}Reference{:else if b.done === b.sections}Finished{:else if b.last}{b.done} of {b.sections} sections complete{:else}{b.sections} sections{/if}
-            </span>
-            <span class="button">{b.reference ? "Open" : b.last ? "Continue reading" : "Start reading"}</span>
+        <a href="#/{b.id}" title={[b.title, b.edition].filter(Boolean).join("\n")}>
+          <span class="cover"><img src="/api/fig/{b.id}/cover.png" alt="" /></span>
+          <strong>{b.title.split(":")[0]}</strong>
+          {#if b.author !== folder}<span>{b.author}</span>{/if}
+          <span>
+            {#if b.reference}Reference{:else if b.done === b.sections}Finished{:else if b.last}{b.done} of {b.sections} sections complete{:else}{b.sections} sections{/if}
           </span>
         </a>
       </li>
