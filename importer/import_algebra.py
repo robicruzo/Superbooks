@@ -625,6 +625,7 @@ class Importer(Joiner):
 
     def run(self):
         self.heads, self.notes, self.marked, self.shown = {}, [], [], []
+        self.doc[0].get_pixmap(dpi=280).save(self.out / "fig" / "cover.png")     # a small page, so finer than usual
         def chapter(id, title, page, label="", part=None, first=None):
             self.chapters.append({"id": id, "label": label, "title": title, "part": part, "epigraph": None, "sections": []}); self.section(first or title, page)
         chapter("preface", "Preface", 6); self.text(6, 9)
