@@ -23,6 +23,8 @@ def main():
         return
     import import_overy
     if import_overy.find(pdf): return report(import_overy.Importer(pdf, shelf).run())
+    import import_knowhow
+    if import_knowhow.find(pdf): return report(import_knowhow.Importer(pdf, shelf).run())
     if Path(pdf).is_dir():
         import import_berlin
         if import_berlin.find(pdf):

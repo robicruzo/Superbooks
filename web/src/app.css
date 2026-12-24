@@ -118,7 +118,7 @@ article p { margin: 0 0 16px; margin-left: calc(var(--in, 0) * 22px); text-wrap:
 article > header p, article .status { margin-left: 0; }
 .item { display: flex; }
 .item .mk { flex: 0 0 22px; }
-.item .mk.wide { flex-basis: 32px; }
+.item .mk.wide { flex-basis: 32px; min-width: max-content; padding-right: 6px; }
 .item + .item { margin-top: -6px; }
 .line { margin-top: -10px; padding-left: 10px; }
 .item .star { color: var(--blue); margin-left: -9px; }

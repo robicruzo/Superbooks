@@ -23,7 +23,8 @@ superbooks import <pdf>    add a book: "Style" (13th edition), "The Power of Log
                            "Working with Concepts",
                            "How to Think About Abstract Algebra"
                            or "Strangers in the Land"
-superbooks import <epub>   add Richard Overy's "Blood and Ruins"
+superbooks import <epub>   add Richard Overy's "Blood and Ruins", or Carter and Poston's
+                           "A Critical Introduction to Knowledge-How"
 superbooks import <folder> add the "Oromo Newspaper Reader" from its OCR text,
                            or a folder of Isaiah Berlin's, Dostoyevsky's
                            or Albert O. Hirschman's books
