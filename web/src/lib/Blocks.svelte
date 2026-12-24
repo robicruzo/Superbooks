@@ -36,7 +36,7 @@
   {:else if b.t === "table"}
     <div class="table" data-id={b.id}><table><tbody>
       {#each b.rows as row, r}<tr>
-        {#if b.d}<td class="scope" style:--deep={Math.max(...b.d)}>{#each { length: b.d[r]! } as _, k}<i class={{ from: (b.d[r - 1] ?? 0) <= k, to: (b.d[r + 1] ?? 0) <= k }} style:--k={k}></i>{/each}</td>{/if}{#each row as cell, c}<td>{#if cell.length}<Inline id="{b.id}.r{r}.c{c}" runs={cell} {fixed} />{/if}</td>{/each}</tr>{/each}
+        {#if b.d}<td class="scope" style:--deep={Math.max(...b.d)}>{#each { length: b.d[r]! } as _, k}<i class={{ from: (b.d[r - 1] ?? 0) <= k, to: (b.d[r + 1] ?? 0) <= k }} style:--k={k}></i>{/each}</td>{/if}{#each row as cell, c}<td colspan={c === row.length - 1 && !b.d ? Math.max(1, ...b.rows.map((x) => x.length - c)) : 1}>{#if cell.length}<Inline id="{b.id}.r{r}.c{c}" runs={cell} {fixed} />{/if}</td>{/each}</tr>{/each}
     </tbody></table></div>
   {:else if b.t === "plate"}
     <Plate {b} {fixed} />

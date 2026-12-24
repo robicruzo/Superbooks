@@ -21,6 +21,8 @@ def main():
     if import_hirschman.find(pdf):
         for book in import_hirschman.run(pdf, shelf): report(book)
         return
+    import import_overy
+    if import_overy.find(pdf): return report(import_overy.Importer(pdf, shelf).run())
     if Path(pdf).is_dir():
         import import_berlin
         if import_berlin.find(pdf):
