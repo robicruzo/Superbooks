@@ -44,10 +44,10 @@ export function serve(port: number, home = defaultHome()) {
     for (const id of existsSync(shelf) ? readdirSync(shelf).sort() : []) {
       const b = await load(id);
       if (!b) continue;
-      const ids = new Set(b.chapters.flatMap((c) => c.sections.map((s) => s.id)));
+      const ids = new Set(b.chapters.flatMap((c) => c.sections.filter((s) => !s.extra).map((s) => s.id)));
       const saved = store.saved(id);
       out.push({ id, title: b.title, author: b.author, edition: b.edition, sections: ids.size,
-        done: saved.done.filter((s) => ids.has(s)).length, last: saved.last, reference: b.reference });
+        done: saved.done.filter((s) => ids.has(s)).length, last: saved.last, reference: b.reference, folder: b.folder });
     }
     return out;
   }

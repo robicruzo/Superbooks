@@ -11,10 +11,11 @@ const p = (id: string, text: string) => ({ t: "p", id, page: 1, r: [[text, ""]] 
 beforeAll(() => {
   mkdirSync(join(home, "books", "demo"), { recursive: true });
   writeFileSync(join(home, "books", "demo", "book.json"), JSON.stringify({
-    id: "demo", title: "Demo", author: "A", edition: "1", pageOffset: 0, answers: {}, answersIntro: [],
+    id: "demo", title: "Demo", folder: "Shelf", author: "A", edition: "1", pageOffset: 0, answers: {}, answersIntro: [],
     chapters: [{ id: "one", label: "Lesson 1", title: "First", part: null, epigraph: null, sections: [
       { id: "one.1", title: "Start", page: 1, blocks: [p("one.1.1", "Hello there"), p("one.1.2", "Second line"),
-        { t: "box", id: "one.1.3", page: 1, kind: "exercise", ex: "1.1", title: "Exercise 1.1", blocks: [] }] }] }],
+        { t: "box", id: "one.1.3", page: 1, kind: "exercise", ex: "1.1", title: "Exercise 1.1", blocks: [] }] }] },
+      { id: "index", label: "", title: "Index", part: null, epigraph: null, sections: [{ id: "index.1", title: "Index", page: 2, extra: 1, blocks: [] }] }],
   }));
   app = serve(0, home); base = `http://127.0.0.1:${app.server.port}`;
 });
@@ -43,7 +44,7 @@ test("saves and returns everything a reader writes", async () => {
   expect(s.marks).toEqual({ "1.1:2": "missed" });
   expect(s.done).toEqual(["one.1"]);
   const [b] = await (await fetch(`${base}/api/books`)).json() as any;
-  expect(b).toMatchObject({ sections: 1, done: 1, last: "one.1" });
+  expect(b).toMatchObject({ sections: 1, done: 1, last: "one.1", folder: "Shelf" });
 });
 
 test("exports Markdown in book order", async () => {

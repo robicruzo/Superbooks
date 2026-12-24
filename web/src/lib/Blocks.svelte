@@ -29,7 +29,7 @@
       <section class="box {b.kind}" data-id={b.id}>{#if b.title}<h3>{b.title}</h3>{/if}<Self blocks={b.blocks} {fixed} /></section>
     {/if}
   {:else if b.t === "fig"}
-    <figure class={{ photo: b.photo }} data-id={b.id}><img src="/api/fig/{app.book!.id}/{b.src}" alt="Diagram: {b.alt}" style:width="{b.w * 1.62}px" style:aspect-ratio="{b.w} / {b.h}" loading="lazy" /></figure>
+    <figure class={{ photo: b.photo }} data-id={b.id}><img src="/api/fig/{app.book!.id}/{b.src}" alt="{b.photo ? "" : "Diagram: "}{b.alt}" style:width="{b.w * 1.62}px" style:aspect-ratio="{b.w} / {b.h}" loading="lazy" /></figure>
   {:else if b.t === "table"}
     <div class="table" data-id={b.id}><table><tbody>
       {#each b.rows as row, r}<tr>

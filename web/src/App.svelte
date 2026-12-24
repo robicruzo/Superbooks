@@ -10,7 +10,8 @@
 
   let menu = $state(false);
   let searching = $state(false);
-  const [bookId, page, block] = $derived([app.route[0], app.route[1], app.route[2]]);
+  const folder = $derived(app.route[0] === "folder" ? app.route[1] : undefined);
+  const [bookId, page, block] = $derived(app.route[0] === "folder" ? [] : [app.route[0], app.route[1], app.route[2]]);
 
   $effect(() => {
     app.error = "";
@@ -29,7 +30,7 @@
   $effect(() => { void app.route; menu = false; });
   $effect(() => {
     const name = section?.title ?? (chapter ? `Notes on ${chapter.title}` : page === "notes" ? "All notes" : page === "missed" ? (app.book?.graphs ? "Come back to these" : "Missed items") : "");
-    document.title = app.book && name ? `${name} · ${app.book.title.split(":")[0]}` : "Superbooks";
+    document.title = app.book && name ? `${name} · ${app.book.title.split(":")[0]}` : folder ? `${folder} · Superbooks` : "Superbooks";
   });
 
   function keys(e: KeyboardEvent) {
@@ -51,7 +52,7 @@
 {#if app.error}
   <main class="message"><p>{app.error}</p><a href="#/">Go to your library</a></main>
 {:else if !bookId}
-  <Library />
+  {#key folder}<Library {folder} />{/key}
 {:else if ready}
   <div class={["shell", { menu }]}>
     <Sidebar current={page ?? ""} onsearch={() => (searching = true)} />

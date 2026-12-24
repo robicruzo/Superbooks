@@ -30,6 +30,8 @@ export type Block = TextBlock | TableBlock | PlateBlock | FigBlock | BoxBlock;
 
 export interface Section {
   id: string; title: string; page: number; blocks: Block[]; sub?: 1;
+  /** An index: not something to complete. */
+  extra?: 1;
   /** Terms to study as flashcards: keys of the book's `terms`. */
   cards?: string[];
   /** The heading the flashcards follow, when they don't open the section. */
@@ -61,6 +63,8 @@ export interface Book {
   links?: true;
   /** Offer a graph pad under each question, and marking where the book has no answer. */
   graphs?: true;
+  /** The folder of the library it's kept in. */
+  folder?: string;
   /** The section to open first. */
   start?: string;
 }
@@ -84,5 +88,5 @@ export interface Saved {
   last: string | null;
 }
 export interface BookSummary {
-  id: string; title: string; author: string; edition: string; sections: number; done: number; last: string | null; reference?: true;
+  id: string; title: string; author: string; edition: string; sections: number; done: number; last: string | null; reference?: true; folder?: string;
 }

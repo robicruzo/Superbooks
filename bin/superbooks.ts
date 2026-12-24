@@ -21,7 +21,8 @@ superbooks import <pdf>    add a book: "Style" (13th edition), "The Power of Log
                            "The Oxford Handbook of Ethiopian Languages",
                            "Modern Principles of Economics" (3rd)
                            or "Working with Concepts"
-superbooks import <folder> add the "Oromo Newspaper Reader" from its OCR text
+superbooks import <folder> add the "Oromo Newspaper Reader" from its OCR text,
+                           or a folder of Isaiah Berlin's books
 
 Notes and books are kept in ${defaultHome()}`);
   process.exit();

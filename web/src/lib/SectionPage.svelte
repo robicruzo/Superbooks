@@ -127,7 +127,7 @@
         <blockquote><Inline id="epigraph" runs={e.q} fixed /><cite><Inline id="epigraph" runs={e.by} fixed /></cite></blockquote>
       {/each}
     </header>
-    {#if app.book!.reference && section.title !== chapter.title}<h1 class="lead">{section.title}</h1>{/if}
+    {#if (app.book!.reference || app.book!.folder) && section.title !== chapter.title}<h1 class="lead">{section.title}</h1>{/if}
   {:else}
     <header>
       <p>{chapter.label ? `${chapter.label}, ` : ""}{chapter.title}</p>
@@ -140,7 +140,7 @@
   <Blocks blocks={section.blocks.slice(cut)} />
 
   <footer class="turn">
-    {#if !app.book!.reference}<div class="finish">
+    {#if !app.book!.reference && !section.extra}<div class="finish">
       {#if isDone}
         <span>You completed this section.</span><button class="quiet" onclick={() => app.setDone(section.id, false)}>Mark as not done</button>
       {:else}

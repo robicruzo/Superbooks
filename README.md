@@ -19,13 +19,14 @@ bun install && bun link
 superbooks import "path/to/book.pdf"
 ```
 
-Superbooks can import six books, and works out which one you gave it:
+Superbooks can import these books, and works out which one you gave it:
 
 - *Style: Lessons in Clarity and Grace*, 13th edition
 - *The Power of Logic*, 5th edition
 - *The Oxford Handbook of Ethiopian Languages*, 2023
 - *Modern Principles of Economics*, 3rd edition (needs a Mac: some lines are stored as pictures, and macOS reads them)
 - *Working with Concepts: Foundational Essays by David Collier*, 2026
+- Isaiah Berlin's works, ten of them. Give it the folder that holds them: `superbooks import berlin`
 - *Oromo Newspaper Reader, Grammar Sketch, and Lexicon*, 1996. Give it the folder that holds the three parts as Mistral OCR saved them: `superbooks import "Oromo newspaper reader"`
 
 Another book needs its own importer that writes the same `book.json` (see `server/types.ts`), plus a line in `importer/import_book.py`.
@@ -66,6 +67,12 @@ After you reveal a suggested answer in *The Power of Logic*, mark the item right
 - Write your translation under the reading, then choose **Show the book's translation** and mark yours right or missed. **Missed items** in the sidebar collects the ones to redo. Selections 29 to 32 go paragraph by paragraph.
 - Each reading's vocabulary is also a deck of flashcards.
 - Codes like `G§12.4` and `R05` are links to the grammar and the readings. Letters in «guillemets» are the editors' corrections to the newspaper's spelling.
+
+## Isaiah Berlin
+
+His books share a folder in the library. Each essay is a chapter, with its footnotes under the paragraphs that cite them. Page numbers in an index are links, and so are references such as `99/4` (note 4 on page 99) and "see 47 above".
+
+It needs the PDFs of *Against the Current*, *Concepts and Categories*, *Freedom and Its Betrayal*, *The Hedgehog and the Fox*, *Karl Marx*, *Personal Impressions*, *The Power of Ideas*, *The Roots of Romanticism* and *The Soviet Mind*, and the EPUB of *The Crooked Timber of Humanity*. A `.jpg` beside a PDF, with the same name, becomes its cover.
 
 ## Reference books
 

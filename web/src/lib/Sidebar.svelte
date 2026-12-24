@@ -14,13 +14,13 @@
   });
   const count = (c: Chapter) => c.sections.filter((s) => app.done.has(s.id)).length;
   const heads = $derived((app.section(current)?.blocks ?? []).filter((b): b is TextBlock => b.t === "h2"));
-  const total = $derived(app.sections.length);
+  const total = $derived(app.sections.filter((s) => !s.extra).length);
   const done = $derived(app.sections.filter((s) => app.done.has(s.id)).length);
 </script>
 
 <aside>
   <header>
-    <a class="back" href="#/">Library</a>
+    <a class="back" href={book.folder ? `#/folder/${encodeURIComponent(book.folder)}` : "#/"}>{book.folder ?? "Library"}</a>
     <p class="book">{book.title.split(":")[0]}</p>
     {#if !book.reference}<progress max={total} value={done} aria-label="Sections complete"></progress>
     <p class="count">{done} of {total} sections complete</p>{/if}
@@ -32,14 +32,14 @@
       {#if i > 0 && c.part !== book.chapters[i - 1]!.part}
         <p class="part">{c.part ?? "Reference"}</p>
       {/if}
-      <a class={["chapter", { open: c === here }]} href="#/{book.id}/{c.sections[0]!.id}">
+      <a class={["chapter", { open: c === here }]} aria-current={c.sections.length === 1 && c.sections[0]!.id === current && !book.reference && c.sections[0]!.title === c.title ? "page" : undefined} href="#/{book.id}/{c.sections[0]!.id}">
         <span class="num">{c.label.replace(/^(Lesson|Chapter|Appendix|Selection) /, "")}</span>
         <span>{c.title}</span>
         {#if count(c) === c.sections.length}<Tick />{:else if count(c)}<span class="n">{count(c)}/{c.sections.length}</span>{/if}
       </a>
       {#if c === here}
         <ul>
-          {#each c.sections as s, j (s.id)}
+          {#each !book.reference && c.sections.length === 1 && c.sections[0]!.title === c.title ? [] : c.sections as s, j (s.id)}
             <li class={{ nested: s.sub }}>
               <a href="#/{book.id}/{s.id}" aria-current={s.id === current ? "page" : undefined}>
                 <span>{j === 0 && s.title === c.title && c.sections.length > 1 ? "Opening" : s.title}</span>
