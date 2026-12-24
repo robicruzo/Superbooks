@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pymupdf", "pyobjc-framework-Vision; sys_platform == 'darwin'"]
+# dependencies = ["pymupdf", "pyobjc-framework-Vision; sys_platform == 'darwin'", "numpy"]
 # ///
 """Work out which book a PDF or EPUB is, then import it.
 
@@ -39,6 +39,7 @@ def main():
     elif len(doc) == 946 and "modern principles of economics" in (doc.metadata.get("title") or "").lower(): import import_economics as importer; name = "economics"      # its text is scrambled
     elif "working with concepts" in opening and len(doc) == 528: import import_concepts as importer; name = "concepts"
     elif "how to think about abstract algebra" in opening and len(doc) == 307: import import_algebra as importer; name = "algebra"
+    elif len(doc) == 460 and "strangers in the land" in (doc.metadata.get("title") or "").lower(): import import_higham as importer; name = "higham"
     else: sys.exit("Superbooks doesn't know this book yet. Each book needs its own importer, because every PDF is laid out differently.")
 
     book = importer.Importer(pdf, shelf / name).run()

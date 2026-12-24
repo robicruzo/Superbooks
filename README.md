@@ -29,6 +29,7 @@ Superbooks can import these books, and works out which one you gave it:
 - *How to Think About Abstract Algebra*, 2021
 - Dostoyevsky's *Crime and Punishment* (tr. Oliver Ready) and *The Gambler and Other Stories* (tr. Ronald Meyer), from Penguin's EPUBs, and *The Brothers Karamazov* (tr. Michael R. Katz), from Liveright's. Give it any of the files, or a folder that holds them: `superbooks import "Dostoyevsky, Fyodor"`
 - Albert O. Hirschman's *Exit, Voice, and Loyalty* and *The Rhetoric of Reaction*, from Harvard's EPUBs. Give it either file, or a folder that holds them
+- John Higham's *Strangers in the Land*, second edition, from the Internet Archive's scan (the 460-page PDF, not a text file made from it). The pages are pictures, so the Mac reads them again. That takes about five minutes the first time, and needs a Mac
 - Isaiah Berlin's works, ten of them. Give it the folder that holds them: `superbooks import berlin`
 - *Oromo Newspaper Reader, Grammar Sketch, and Lexicon*, 1996. Give it the folder that holds the three parts as Mistral OCR saved them: `superbooks import "Oromo newspaper reader"`
 
@@ -84,6 +85,12 @@ Dostoyevsky's books are in the library under Fiction, then Russian Literature. C
 ## Albert O. Hirschman
 
 His books share a folder in the library. Click a note's number to read the note where you are. Footnotes are also listed at the end of their section; the numbered notes of *The Rhetoric of Reaction* are also a chapter at the back, as in the book. Page numbers in an index are links, and so are chapters, figures and appendixes in the text.
+
+## Strangers in the Land
+
+Click a note's number to read the note where you are. The notes are also a chapter at the back, where each number leads to its place in the text, and the index's page numbers lead to their pages. The eight pages of pictures are together under Illustrations.
+
+The text was read from a scan. It has been checked against the scan's older text and, where the two disagreed, many places were checked by eye, but a few misread letters or numbers may remain. Check a date or a page number against the PDF before you quote it.
 
 ## Isaiah Berlin
 
