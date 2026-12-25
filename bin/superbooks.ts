@@ -38,8 +38,8 @@ superbooks import <epub>   add Richard Overy's "Blood and Ruins", or Carter and 
                            the complete works of Orwell, Hemingway, Camus or Kafka,
                            or an introduction to economics:
                            "Economics Without Illusions", "Economics: The User's
-                           Guide", "Good Economics for Hard Times" or
-                           "The Worldly Philosophers"
+                           Guide", "Good Economics for Hard Times",
+                           "The Worldly Philosophers" or "Economics in One Lesson"
 superbooks import <folder> add the "Oromo Newspaper Reader" from its OCR text,
                            or a folder of Isaiah Berlin's, Dostoyevsky's
                            or Albert O. Hirschman's books

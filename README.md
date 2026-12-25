@@ -44,7 +44,7 @@ Superbooks can import these books, and works out which one you gave it:
 - Donella Meadows's *Thinking in Systems*, from Chelsea Green's EPUB
 - Dietrich Dörner's *The Logic of Failure*, from an EPUB that is an uncorrected scan
 - Nassim Nicholas Taleb's *Skin in the Game*, from Allen Lane's EPUB
-- Five introductions to economics, in a folder called Economics: *Economics Without Illusions* by Joseph Heath, *Economics: The User's Guide* by Ha-Joon Chang, *Good Economics for Hard Times* by Abhijit V. Banerjee and Esther Duflo and *The Worldly Philosophers* by Robert L. Heilbroner, from EPUBs, and *The Market System* by Charles E. Lindblom, from a PDF
+- Six introductions to economics, in a folder called Economics: *Economics Without Illusions* by Joseph Heath, *Economics: The User's Guide* by Ha-Joon Chang, *Good Economics for Hard Times* by Abhijit V. Banerjee and Esther Duflo, *The Worldly Philosophers* by Robert L. Heilbroner and *Economics in One Lesson* by Henry Hazlitt, from EPUBs, and *The Market System* by Charles E. Lindblom, from a PDF
 - Isaiah Berlin's works, ten of them. Give it the folder that holds them: `superbooks import berlin`
 - *Oromo Newspaper Reader, Grammar Sketch, and Lexicon*, 1996. Give it the folder that holds the three parts as Mistral OCR saved them: `superbooks import "Oromo newspaper reader"`
 
@@ -84,7 +84,7 @@ After you reveal a suggested answer in *The Power of Logic*, mark the item right
 
 ## The Economics folder
 
-- Tables that the EPUBs print as pictures are real tables here, in Heath's and Chang's books.
+- Tables that the EPUBs print as pictures are real tables here, in Heath's, Chang's and Hazlitt's books.
 - Chang's EPUB repeats one half of its second table of schools, so the Institutionalist and Behaviouralist columns are missing. A line under the table says so.
 - Heilbroner's notes have no numbers. Most link to the passage they quote, or to its page. A few that name neither have no link.
 - Lindblom's index links to the passages by page.
