@@ -46,6 +46,10 @@ class Reader(HTMLParser):
     def __init__(self, file, page):
         super().__init__(); self.file, self.page, self.out, self.on, self.stack, self.ids, self.table = file, page, [], None, [], [], None
 
+    number = staticmethod(number)
+
+    def mark(self, tag, k): return "i" if tag == "em" else "b" if tag in ("strong", "th") or k == "strong" else "sup" if tag == "sup" else "sc" if k in ("small-caps", "smallcaps", "calibre10") else None
+
     def add(self, tag, k, **more):
         p = {"tag": tag, "k": k, "c": [], "ids": self.ids, "page": self.page, "file": self.file, "within": [x[2] for x in self.stack if x[0] in ("div", "blockquote")], **more}
         self.ids = []; self.out.append(p); return p
@@ -61,10 +65,10 @@ class Reader(HTMLParser):
         elif tag in TAGS and self.table is None: self.on = self.add(tag, k)
         if a.get("id"):
             if m := re.match(self.PAGE, a["id"]):
-                self.page = number(m[1])
+                self.page = self.number(m[1])
                 if self.on and "page" in self.on and not text_of(self.on["c"]).strip(): self.on["page"] = self.page
             (self.on if self.on else {"ids": self.ids})["ids"].append(f"{self.file}#{a['id']}")
-        mark = "i" if tag == "em" else "b" if tag in ("strong", "th") or k == "strong" else "sup" if tag == "sup" else "sc" if k in ("small-caps", "smallcaps", "calibre10") else None
+        mark = self.mark(tag, k)
         if tag == "a" and a.get("href") and not a["href"].startswith("http"):
             to, _, at = a["href"].partition("#"); mark = f"@{PurePosixPath(to).stem or self.file}#{at}"
         if tag == "br" and self.on: self.on["c"].append((" ", ()))
@@ -92,7 +96,7 @@ class Reader(HTMLParser):
 
 class Book:
     """What the five share: chapters, sections, blocks, notes and links."""
-    folder = root = images = ""; mend = {}
+    root = images = ""; mend = {}; shelf, offset, begins = FOLDER, OFFSET, "Introduction"
 
     def __init__(self, src, shelf):
         self.src, self.out = src, Path(shelf) / self.id
@@ -112,9 +116,9 @@ class Book:
         self.z = zipfile.ZipFile(self.src) if str(self.src).lower().endswith(".epub") else None
         self.build(); self.link(); self.cover()
         self.problems += [("not found", a) for a in self.mend if a not in self.mended]
-        start = next(c for c in self.chapters if c["label"] or c["title"] == "Introduction")["sections"][0]["id"]
-        book = {"id": self.id, "title": self.title, "author": self.author, "edition": self.edition, "folder": FOLDER, "linked": True, "answers": {}, "answersIntro": [],
-                "terms": self.terms, "chapters": self.chapters, "pageOffset": OFFSET, "start": start}
+        start = next(c for c in self.chapters if c["label"] or c["title"] == self.begins)["sections"][0]["id"]
+        book = {"id": self.id, "title": self.title, "author": self.author, "edition": self.edition, "folder": self.shelf, "linked": True, "answers": {}, "answersIntro": [],
+                "terms": self.terms, "chapters": self.chapters, "pageOffset": self.offset, "start": start}
         (self.out / "book.json").write_text(json.dumps(book, ensure_ascii=False, separators=(",", ":")))
         return {**book, "problems": self.problems}
 

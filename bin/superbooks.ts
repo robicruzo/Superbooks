@@ -2,6 +2,7 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { defaultHome, serve } from "../server/index";
+import { autostart } from "./autostart";
 
 const root = join(import.meta.dir, "..");
 const args = process.argv.slice(2);
@@ -17,6 +18,8 @@ function run(cmd: string[], quiet = false) {
 if (args[0] === "--help" || args[0] === "-h") {
   console.log(`superbooks                 start the reader and print its link
 superbooks --port 5000     use a different port
+superbooks autostart on    keep the reader running in the background, from login on
+                           (again after an update restarts it; "off" stops it)
 superbooks import <pdf>    add a book: "Style" (13th edition), "The Power of Logic" (5th),
                            "The Oxford Handbook of Ethiopian Languages",
                            "Modern Principles of Economics" (3rd),
@@ -25,8 +28,9 @@ superbooks import <pdf>    add a book: "Style" (13th edition), "The Power of Log
                            "Strangers in the Land"
                            or Charles E. Lindblom's "The Market System"
 superbooks import <epub>   add Richard Overy's "Blood and Ruins", or Carter and Poston's
-                           "A Critical Introduction to Knowledge-How", Orwell's
-                           or Hemingway's complete works, or an introduction to economics:
+                           "A Critical Introduction to Knowledge-How",
+                           "Imagined Communities", the complete works of Orwell,
+                           Hemingway, Camus or Kafka, or an introduction to economics:
                            "Economics Without Illusions", "Economics: The User's
                            Guide", "Good Economics for Hard Times" or
                            "The Worldly Philosophers"
@@ -43,6 +47,8 @@ if (args[0] === "import") {
   run(["uv", "run", "importer/import_book.py", resolve(args[1]), join(defaultHome(), "books")]);
   process.exit();
 }
+
+if (args[0] === "autostart") { await autostart(args[1], defaultHome(), join(root, "bin", "superbooks.ts")); process.exit(); }
 
 if (!existsSync(join(root, "node_modules"))) { console.log("Installing…"); run(["bun", "install"], true); }
 if (!existsSync(join(root, "dist", "index.html"))) { console.log("Building the reader…"); run(["bun", "run", "build"], true); }

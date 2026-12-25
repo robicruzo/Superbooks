@@ -34,6 +34,9 @@ Superbooks can import these books, and works out which one you gave it:
 - J. Adam Carter and Ted Poston's *A Critical Introduction to Knowledge-How*, from Bloomsbury's EPUB
 - George Orwell's complete works, from Delphi Classics' EPUB. The one file becomes eleven books in a folder of their own: the six novels, the three memoirs, the poems, and the essays
 - Ernest Hemingway's complete works, from Delphi Classics' EPUB, as seventeen books in a folder of their own: the seven novels, four books of stories, *The Fifth Column*, the poems, *Death in the Afternoon*, *Green Hills of Africa*, *A Moveable Feast* and the journalism
+- Albert Camus's collected works, from Delphi Classics' EPUB, as eleven books in a folder of their own: the three novels, the stories, the plays, the essays, *The Myth of Sisyphus* and *The Rebel*
+- Franz Kafka, from an EPUB that joins four editions, as four books in a folder of their own: *The Trial*, *The Castle*, *Amerika* and *The Complete Stories*
+- *Imagined Communities* by Benedict Anderson, revised edition, 2006, from its EPUB
 - Five introductions to economics, in a folder called Economics: *Economics Without Illusions* by Joseph Heath, *Economics: The User's Guide* by Ha-Joon Chang, *Good Economics for Hard Times* by Abhijit V. Banerjee and Esther Duflo and *The Worldly Philosophers* by Robert L. Heilbroner, from EPUBs, and *The Market System* by Charles E. Lindblom, from a PDF
 - Isaiah Berlin's works, ten of them. Give it the folder that holds them: `superbooks import berlin`
 - *Oromo Newspaper Reader, Grammar Sketch, and Lexicon*, 1996. Give it the folder that holds the three parts as Mistral OCR saved them: `superbooks import "Oromo newspaper reader"`
@@ -41,6 +44,8 @@ Superbooks can import these books, and works out which one you gave it:
 Another book needs its own importer that writes the same `book.json` (see `server/types.ts`), plus a line in `importer/import_book.py`.
 
 ## Where things are kept
+
+On a Mac, `superbooks autostart on` keeps the reader running in the background, so http://localhost:4321 works without a terminal, also after a restart. `superbooks autostart off` undoes it. After an update to the app itself, run `superbooks autostart on` again to restart it. New books only need a page reload.
 
 Books and notes live in `~/.superbooks`, outside this repository. `superbooks.db` holds everything you write, so back up that file. To get your notes as Markdown, open **All notes** and choose **Export as Markdown**.
 
@@ -89,6 +94,22 @@ After you reveal a suggested answer in *The Power of Logic*, mark the item right
 - *In Our Time*, *Men Without Women* and *Winner Take Nothing* are books of their own. *Other Stories* has the rest. "Out of Season" and "My Old Man" first came out in *Three Stories and Ten Poems*, but they're in *In Our Time* here, since the text is the same.
 - The importer corrects about a hundred misprints from the scans. They're listed at the top of `importer/import_hemingway.py`.
 - Most covers are the first editions pictured in the EPUB. Three stood at an angle and are straightened. The covers of *Other Stories*, *Poems* and *Journalism* are new.
+
+## Albert Camus
+
+- The four plays of 1948–58 share a book, since Camus's preface is about all of them. *The Myth of Sisyphus* has the essays that were first translated with it.
+- *The Plague* has thirty chapters. The EPUB counts one more, but its "Chapter 26" has no text.
+- The misprints that the importer corrects are listed at the top of `importer/import_camus.py`.
+- Six covers are the ones pictured in the EPUB. The other five are drawn to match the plain French ones.
+
+## Franz Kafka
+
+- Every story is a chapter. In *The Trial*, an asterisk opens the editor's explanatory note.
+- The EPUB has no cover for *The Castle*, and another book's for *The Complete Stories*. Those two are drawn.
+
+## Imagined Communities
+
+- The EPUB leaves out the acknowledgements, bibliography and index, so the book doesn't have them either.
 
 ## Abstract algebra
 

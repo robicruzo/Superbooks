@@ -33,6 +33,11 @@ def main():
     if import_hemingway.find(pdf):
         for book in import_hemingway.run(pdf, shelf): report(book)
         return
+    import import_camus, import_imagined, import_kafka
+    if (books := next((m for m in (import_camus, import_kafka) if m.find(pdf)), None)):
+        for book in books.run(pdf, shelf): report(book)
+        return
+    if import_imagined.find(pdf): return report(import_imagined.Imagined(pdf, shelf).run())
     import import_econbooks
     if book := import_econbooks.find(pdf): return report(book(pdf, shelf).run())
     if Path(pdf).is_dir():
