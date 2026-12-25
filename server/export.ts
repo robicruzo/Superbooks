@@ -14,7 +14,7 @@ export function exportMarkdown(book: Book, saved: Saved): string {
   for (const ch of book.chapters) {
     const part: string[] = [];
     const note = saved.notes[ch.id]?.trim();
-    if (note) part.push(`### ${ch.label.match(/^(Lesson|Selection) /)?.[1] ?? "Chapter"} notes`, "", note, "");
+    if (note) part.push(`### ${ch.label.match(/^(Lesson|Essay|Selection) /)?.[1] ?? "Chapter"} notes`, "", note, "");
 
     for (const sec of ch.sections) {
       const order = new Map<string, number>();

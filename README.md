@@ -39,6 +39,8 @@ Superbooks can import these books, and works out which one you gave it:
 - *Imagined Communities* by Benedict Anderson, revised edition, 2006, from its EPUB
 - Max Weber's *Politics as a Vocation*, translated by H. H. Gerth and C. Wright Mills, from the Internet Archive's EPUB
 - James C. Scott's *Seeing Like a State*, Yale's Veritas edition of 2020, from its EPUB
+- Anthony Weston's *A Rulebook for Arguments*, Hackett's fifth edition, from its EPUB
+- Stephen Toulmin's *The Uses of Argument*, Cambridge's updated edition of 2003, from an EPUB made out of a PDF
 - Five introductions to economics, in a folder called Economics: *Economics Without Illusions* by Joseph Heath, *Economics: The User's Guide* by Ha-Joon Chang, *Good Economics for Hard Times* by Abhijit V. Banerjee and Esther Duflo and *The Worldly Philosophers* by Robert L. Heilbroner, from EPUBs, and *The Market System* by Charles E. Lindblom, from a PDF
 - Isaiah Berlin's works, ten of them. Give it the folder that holds them: `superbooks import berlin`
 - *Oromo Newspaper Reader, Grammar Sketch, and Lexicon*, 1996. Give it the folder that holds the three parts as Mistral OCR saved them: `superbooks import "Oromo newspaper reader"`
@@ -122,6 +124,21 @@ After you reveal a suggested answer in *The Power of Logic*, mark the item right
 ## Seeing Like a State
 
 Click a note's number to read the note where you are. The notes are also a chapter at the back, where each number leads to its place in the text. The index's page numbers lead to their pages, and an entry such as `380n45` leads to that note. About twenty-five plain misprints in the EPUB are corrected; the list is in `importer/import_scott.py`.
+
+## A Rulebook for Arguments
+
+Each of the fifty rules is a section. Where the text names another rule, chapter or appendix, click the name to go there. The publisher's list of its other books is left out.
+
+## The Uses of Argument
+
+The EPUB came from a PDF, and the conversion damaged it. `importer/import_toulmin.py` repairs it:
+
+- Paragraphs that were cut in two are joined, and footnotes that had run into the text open from their numbers.
+- The diagrams had dissolved into loose words. `importer/toulmin_figures.py` draws them again from those words.
+- The index's two columns had been shuffled together. They are sorted back, and the page numbers lead to their pages.
+- The Greek epigraph has its accents again, and about thirty misprints are corrected. `SLIPS` and `FIXES` in the importer list every change.
+
+There were no page images to compare with, so the diagrams follow the words and may be laid out differently from the printed book. The raised and lowered figures in the regatta theorem in Essay IV, on page 184, are restored by their sense.
 
 ## Abstract algebra
 

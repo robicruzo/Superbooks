@@ -13,7 +13,7 @@
     nav.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
   });
   /** The number beside a chapter's title. A label such as "Prologue" is too wide for that column. */
-  const number = (c: Chapter) => c.label.replace(/^(Lesson|Chapter|Appendix|Selection) /, "").match(/^.{0,4}$/)?.[0] ?? "";
+  const number = (c: Chapter) => c.label.replace(/^(Lesson|Chapter|Essay|Appendix|Selection) /, "").match(/^.{0,4}$/)?.[0] ?? "";
   const count = (c: Chapter) => c.sections.filter((s) => app.done.has(s.id)).length;
   const heads = $derived((app.section(current)?.blocks ?? []).filter((b): b is TextBlock => b.t === "h2"));
   const total = $derived(app.sections.filter((s) => !s.extra).length);
@@ -53,7 +53,7 @@
             </li>
           {/each}
           <li class="mine">
-            <a href="#/{book.id}/{c.id}.notes" aria-current={current === `${c.id}.notes` ? "page" : undefined}>My notes on this {c.label.match(/^(Lesson|Selection) /)?.[1]!.toLowerCase() ?? "chapter"}</a>
+            <a href="#/{book.id}/{c.id}.notes" aria-current={current === `${c.id}.notes` ? "page" : undefined}>My notes on this {c.label.match(/^(Lesson|Essay|Selection) /)?.[1]!.toLowerCase() ?? "chapter"}</a>
           </li>
         </ul>
       {/if}
