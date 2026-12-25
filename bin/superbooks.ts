@@ -30,6 +30,7 @@ superbooks import <pdf>    add a book: "Style" (13th edition), "The Power of Log
 superbooks import <epub>   add Richard Overy's "Blood and Ruins", or Carter and Poston's
                            "A Critical Introduction to Knowledge-How",
                            "Imagined Communities", Weber's "Politics as a Vocation",
+                           James C. Scott's "Seeing Like a State",
                            the complete works of Orwell, Hemingway, Camus or Kafka,
                            or an introduction to economics:
                            "Economics Without Illusions", "Economics: The User's
