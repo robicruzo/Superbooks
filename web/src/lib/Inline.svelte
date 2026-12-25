@@ -19,11 +19,12 @@
     return to ? `#/${book.id}/${to}` : null;
   }
 
-  /** A letter no font has, or a fraction, drawn at the size of the text: "pic:name:WxH:drop", in printer's points for 10-point type. */
+  /** A letter no font has, or a fraction, drawn at the size of the text: "pic:name:WxH:drop", in printer's points for 10-point type.
+   *  A long formula shrinks to the page on a phone. */
   function picture(mark: string) {
     const [, name, size, drop] = mark.split(":");
     const [w, h] = size!.split("x").map(Number);
-    return `background-image: url(/api/fig/${app.book!.id}/${name}.png); width: ${w! / 10}em; height: ${h! / 10}em; vertical-align: ${-Number(drop ?? 0) / 10}em`;
+    return `background-image: url(/api/fig/${app.book!.id}/${name}.png); ${w! > 150 ? `width: min(${w! / 10}em, 100%); aspect-ratio: ${w} / ${h}` : `width: ${w! / 10}em; height: ${h! / 10}em`}; vertical-align: ${-Number(drop ?? 0) / 10}em`;
   }
   const look = (marks: string) => marks.replace(/\b(term|to):\S+/g, "").trim();
   const term = (marks: string) => (app.book!.terms ? marks.match(/term:(\S+)/)?.[1] : undefined);

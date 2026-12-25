@@ -109,8 +109,11 @@ class Book:
             t = self.z.read(f"{self.root}{f}").decode()
             for a, b in self.mend.items():
                 if a in t: self.mended.add(a); t = t.replace(a, b)
+            t = self.clean(t, f)
             r = self.reader(PurePosixPath(self.root + f).stem, self.page); r.feed(t[t.find("<body"):]); r.close(); self.page = r.page; out += r.out
         return [p for p in out if p["tag"] in ("img", "table") or text_of(p["c"]).strip()]
+
+    def clean(self, t, f): return t         # what a book changes in a file's markup before it's read
 
     def run(self):
         self.z = zipfile.ZipFile(self.src) if str(self.src).lower().endswith(".epub") else None

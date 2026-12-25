@@ -41,6 +41,9 @@ Superbooks can import these books, and works out which one you gave it:
 - James C. Scott's *Seeing Like a State*, Yale's Veritas edition of 2020, from its EPUB
 - Anthony Weston's *A Rulebook for Arguments*, Hackett's fifth edition, from its EPUB
 - Stephen Toulmin's *The Uses of Argument*, Cambridge's updated edition of 2003, from an EPUB made out of a PDF
+- Donella Meadows's *Thinking in Systems*, from Chelsea Green's EPUB
+- Dietrich Dörner's *The Logic of Failure*, from an EPUB that is an uncorrected scan
+- Nassim Nicholas Taleb's *Skin in the Game*, from Allen Lane's EPUB
 - Five introductions to economics, in a folder called Economics: *Economics Without Illusions* by Joseph Heath, *Economics: The User's Guide* by Ha-Joon Chang, *Good Economics for Hard Times* by Abhijit V. Banerjee and Esther Duflo and *The Worldly Philosophers* by Robert L. Heilbroner, from EPUBs, and *The Market System* by Charles E. Lindblom, from a PDF
 - Isaiah Berlin's works, ten of them. Give it the folder that holds them: `superbooks import berlin`
 - *Oromo Newspaper Reader, Grammar Sketch, and Lexicon*, 1996. Give it the folder that holds the three parts as Mistral OCR saved them: `superbooks import "Oromo newspaper reader"`
@@ -139,6 +142,22 @@ The EPUB came from a PDF, and the conversion damaged it. `importer/import_toulmi
 - The Greek epigraph has its accents again, and about thirty misprints are corrected. `SLIPS` and `FIXES` in the importer list every change.
 
 There were no page images to compare with, so the diagrams follow the words and may be laid out differently from the printed book. The raised and lowered figures in the regatta theorem in Essay IV, on page 184, are restored by their sense.
+
+## Thinking in Systems
+
+A word in the glossary shows its definition when you click it. The traps in Chapter 5, each with its way out, stand in boxes, and so do the exercises and asides.
+
+## The Logic of Failure
+
+The EPUB is a scan that nobody had corrected. `importer/import_dorner.py` repairs it from tables you can read there:
+
+- The numbers of the notes were nearly all lost. They are put back where the notes fit the text, so a few may be a sentence away from their printed place.
+- Misread words, lost umlauts, dashes and hyphens, and the formulas are restored by their sense.
+- The index was only pictures. `importer/read_picture.swift` reads them with macOS's text recognition, which needs Xcode's command line tools. The scan has no page numbers, so the index's numbers are not links.
+
+## Skin in the Game
+
+Footnotes, endnotes and the glossary open where you are. The formulas in the technical appendix are the publisher's pictures, set at the size of the text; on a phone the long ones shrink to fit.
 
 ## Abstract algebra
 

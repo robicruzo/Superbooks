@@ -33,7 +33,7 @@ def main():
     if import_hemingway.find(pdf):
         for book in import_hemingway.run(pdf, shelf): report(book)
         return
-    import import_camus, import_imagined, import_kafka, import_scott, import_toulmin, import_weber, import_weston
+    import import_camus, import_dorner, import_imagined, import_kafka, import_meadows, import_scott, import_taleb, import_toulmin, import_weber, import_weston
     if (books := next((m for m in (import_camus, import_kafka) if m.find(pdf)), None)):
         for book in books.run(pdf, shelf): report(book)
         return
@@ -42,6 +42,9 @@ def main():
     if import_scott.find(pdf): return report(import_scott.Scott(pdf, shelf).run())
     if import_weston.find(pdf): return report(import_weston.Weston(pdf, shelf).run())
     if import_toulmin.find(pdf): return report(import_toulmin.Toulmin(pdf, shelf).run())
+    if import_meadows.find(pdf): return report(import_meadows.Meadows(pdf, shelf).run())
+    if import_dorner.find(pdf): return report(import_dorner.Dorner(pdf, shelf).run())
+    if import_taleb.find(pdf): return report(import_taleb.Taleb(pdf, shelf).run())
     import import_econbooks
     if book := import_econbooks.find(pdf): return report(book(pdf, shelf).run())
     if Path(pdf).is_dir():
