@@ -32,6 +32,7 @@ Superbooks can import these books, and works out which one you gave it:
 - John Higham's *Strangers in the Land*, second edition, from the Internet Archive's scan (the 460-page PDF, not a text file made from it). The pages are pictures, so the Mac reads them again. That takes about five minutes the first time, and needs a Mac
 - Richard Overy's *Blood and Ruins*, from Penguin's EPUB
 - J. Adam Carter and Ted Poston's *A Critical Introduction to Knowledge-How*, from Bloomsbury's EPUB
+- George Orwell's complete works, from Delphi Classics' EPUB. The one file becomes eleven books in a folder of their own: the six novels, the three memoirs, the poems, and the essays
 - Isaiah Berlin's works, ten of them. Give it the folder that holds them: `superbooks import berlin`
 - *Oromo Newspaper Reader, Grammar Sketch, and Lexicon*, 1996. Give it the folder that holds the three parts as Mistral OCR saved them: `superbooks import "Oromo newspaper reader"`
 
@@ -66,6 +67,13 @@ After you reveal a suggested answer in *The Power of Logic*, mark the item right
 - **Draw a graph** under any question opens a pad with labeled axes. Add lines, curves and points, then drag them or move them with the arrow keys. Graphs are saved with your answers. The Markdown export describes them in words.
 - Click an underlined term to see its definition.
 - Each chapter's Key Concepts page has its terms as flashcards.
+
+## George Orwell
+
+- The EPUB comes from plain-text editions that typed italics in capitals. The importer sets them in italics again ("the *Gem* and *Magnet*"), and leaves signs and slogans as they are. `importer/orwell_capitals.py` lists the titles and the real capitals.
+- *Charles Dickens*, *Inside the Whale* and *Looking Back on the Spanish War* lost their headings in the EPUB and ran on from other essays. Here each is its own chapter.
+- Click a note's number to read it. The notes are also at the end of each section.
+- The EPUB shows some first editions only at an angle, so those covers are drawn again. The covers of *Poems* and *Essays* are new.
 
 ## Abstract algebra
 

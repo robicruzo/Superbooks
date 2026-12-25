@@ -25,6 +25,10 @@ def main():
     if import_overy.find(pdf): return report(import_overy.Importer(pdf, shelf).run())
     import import_knowhow
     if import_knowhow.find(pdf): return report(import_knowhow.Importer(pdf, shelf).run())
+    import import_orwell
+    if import_orwell.find(pdf):
+        for book in import_orwell.run(pdf, shelf): report(book)
+        return
     if Path(pdf).is_dir():
         import import_berlin
         if import_berlin.find(pdf):
