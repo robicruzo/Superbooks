@@ -26,7 +26,7 @@ superbooks import <pdf>    add a book: "Style" (13th edition), "The Power of Log
                            or Charles E. Lindblom's "The Market System"
 superbooks import <epub>   add Richard Overy's "Blood and Ruins", or Carter and Poston's
                            "A Critical Introduction to Knowledge-How", Orwell's
-                           complete works, or an introduction to economics:
+                           or Hemingway's complete works, or an introduction to economics:
                            "Economics Without Illusions", "Economics: The User's
                            Guide", "Good Economics for Hard Times" or
                            "The Worldly Philosophers"

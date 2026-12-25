@@ -33,6 +33,7 @@ Superbooks can import these books, and works out which one you gave it:
 - Richard Overy's *Blood and Ruins*, from Penguin's EPUB
 - J. Adam Carter and Ted Poston's *A Critical Introduction to Knowledge-How*, from Bloomsbury's EPUB
 - George Orwell's complete works, from Delphi Classics' EPUB. The one file becomes eleven books in a folder of their own: the six novels, the three memoirs, the poems, and the essays
+- Ernest Hemingway's complete works, from Delphi Classics' EPUB, as seventeen books in a folder of their own: the seven novels, four books of stories, *The Fifth Column*, the poems, *Death in the Afternoon*, *Green Hills of Africa*, *A Moveable Feast* and the journalism
 - Five introductions to economics, in a folder called Economics: *Economics Without Illusions* by Joseph Heath, *Economics: The User's Guide* by Ha-Joon Chang, *Good Economics for Hard Times* by Abhijit V. Banerjee and Esther Duflo and *The Worldly Philosophers* by Robert L. Heilbroner, from EPUBs, and *The Market System* by Charles E. Lindblom, from a PDF
 - Isaiah Berlin's works, ten of them. Give it the folder that holds them: `superbooks import berlin`
 - *Oromo Newspaper Reader, Grammar Sketch, and Lexicon*, 1996. Give it the folder that holds the three parts as Mistral OCR saved them: `superbooks import "Oromo newspaper reader"`
@@ -82,6 +83,12 @@ After you reveal a suggested answer in *The Power of Logic*, mark the item right
 - *Charles Dickens*, *Inside the Whale* and *Looking Back on the Spanish War* lost their headings in the EPUB and ran on from other essays. Here each is its own chapter.
 - Click a note's number to read it. The notes are also at the end of each section.
 - The EPUB shows some first editions only at an angle, so those covers are drawn again. The covers of *Poems* and *Essays* are new.
+
+## Ernest Hemingway
+
+- *In Our Time*, *Men Without Women* and *Winner Take Nothing* are books of their own. *Other Stories* has the rest. "Out of Season" and "My Old Man" first came out in *Three Stories and Ten Poems*, but they're in *In Our Time* here, since the text is the same.
+- The importer corrects about a hundred misprints from the scans. They're listed at the top of `importer/import_hemingway.py`.
+- Most covers are the first editions pictured in the EPUB. Three stood at an angle and are straightened. The covers of *Other Stories*, *Poems* and *Journalism* are new.
 
 ## Abstract algebra
 
