@@ -41,7 +41,7 @@
           <strong>{b.title.split(":")[0]}</strong>
           {#if b.author !== trail.at(-1)}<span>{b.author}</span>{/if}
           <span>
-            {#if b.reference}Reference{:else if b.done === b.sections}Finished{:else if b.last}{b.done} of {b.sections} sections complete{:else}{b.sections} sections{/if}
+            {#if b.reference}Reference{:else if b.done === b.sections}Finished{:else if b.last}{b.done} of {b.sections} sections complete{:else}{b.sections} section{b.sections === 1 ? "" : "s"}{/if}
           </span>
         </a>
       </li>

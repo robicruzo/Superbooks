@@ -37,6 +37,7 @@ Superbooks can import these books, and works out which one you gave it:
 - Albert Camus's collected works, from Delphi Classics' EPUB, as eleven books in a folder of their own: the three novels, the stories, the plays, the essays, *The Myth of Sisyphus* and *The Rebel*
 - Franz Kafka, from an EPUB that joins four editions, as four books in a folder of their own: *The Trial*, *The Castle*, *Amerika* and *The Complete Stories*
 - *Imagined Communities* by Benedict Anderson, revised edition, 2006, from its EPUB
+- Max Weber's *Politics as a Vocation*, translated by H. H. Gerth and C. Wright Mills, from the Internet Archive's EPUB
 - Five introductions to economics, in a folder called Economics: *Economics Without Illusions* by Joseph Heath, *Economics: The User's Guide* by Ha-Joon Chang, *Good Economics for Hard Times* by Abhijit V. Banerjee and Esther Duflo and *The Worldly Philosophers* by Robert L. Heilbroner, from EPUBs, and *The Market System* by Charles E. Lindblom, from a PDF
 - Isaiah Berlin's works, ten of them. Give it the folder that holds them: `superbooks import berlin`
 - *Oromo Newspaper Reader, Grammar Sketch, and Lexicon*, 1996. Give it the folder that holds the three parts as Mistral OCR saved them: `superbooks import "Oromo newspaper reader"`
@@ -110,6 +111,12 @@ After you reveal a suggested answer in *The Power of Logic*, mark the item right
 ## Imagined Communities
 
 - The EPUB leaves out the acknowledgements, bibliography and index, so the book doesn't have them either.
+
+## Politics as a Vocation
+
+- The Internet Archive's EPUB is an uncorrected scan: "the" is often "die", and words run together at the end of each line. `importer/weber_words.txt` lists the misread words, and the top of `importer/import_weber.py` the places that depend on the sentence.
+- The lecture has no headings, so it's one long section. The scan lost the italics.
+- The cover is drawn, since the EPUB's is a bare title page.
 
 ## Abstract algebra
 
