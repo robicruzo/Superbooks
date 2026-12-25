@@ -22,10 +22,14 @@ superbooks import <pdf>    add a book: "Style" (13th edition), "The Power of Log
                            "Modern Principles of Economics" (3rd),
                            "Working with Concepts",
                            "How to Think About Abstract Algebra"
-                           or "Strangers in the Land"
+                           "Strangers in the Land"
+                           or Charles E. Lindblom's "The Market System"
 superbooks import <epub>   add Richard Overy's "Blood and Ruins", or Carter and Poston's
-                           "A Critical Introduction to Knowledge-How", or Orwell's
-                           complete works
+                           "A Critical Introduction to Knowledge-How", Orwell's
+                           complete works, or an introduction to economics:
+                           "Economics Without Illusions", "Economics: The User's
+                           Guide", "Good Economics for Hard Times" or
+                           "The Worldly Philosophers"
 superbooks import <folder> add the "Oromo Newspaper Reader" from its OCR text,
                            or a folder of Isaiah Berlin's, Dostoyevsky's
                            or Albert O. Hirschman's books

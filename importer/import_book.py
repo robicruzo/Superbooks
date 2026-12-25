@@ -29,6 +29,8 @@ def main():
     if import_orwell.find(pdf):
         for book in import_orwell.run(pdf, shelf): report(book)
         return
+    import import_econbooks
+    if book := import_econbooks.find(pdf): return report(book(pdf, shelf).run())
     if Path(pdf).is_dir():
         import import_berlin
         if import_berlin.find(pdf):

@@ -33,6 +33,7 @@ Superbooks can import these books, and works out which one you gave it:
 - Richard Overy's *Blood and Ruins*, from Penguin's EPUB
 - J. Adam Carter and Ted Poston's *A Critical Introduction to Knowledge-How*, from Bloomsbury's EPUB
 - George Orwell's complete works, from Delphi Classics' EPUB. The one file becomes eleven books in a folder of their own: the six novels, the three memoirs, the poems, and the essays
+- Five introductions to economics, in a folder called Economics: *Economics Without Illusions* by Joseph Heath, *Economics: The User's Guide* by Ha-Joon Chang, *Good Economics for Hard Times* by Abhijit V. Banerjee and Esther Duflo and *The Worldly Philosophers* by Robert L. Heilbroner, from EPUBs, and *The Market System* by Charles E. Lindblom, from a PDF
 - Isaiah Berlin's works, ten of them. Give it the folder that holds them: `superbooks import berlin`
 - *Oromo Newspaper Reader, Grammar Sketch, and Lexicon*, 1996. Give it the folder that holds the three parts as Mistral OCR saved them: `superbooks import "Oromo newspaper reader"`
 
@@ -60,13 +61,20 @@ In the chapters on symbolic logic, buttons under each answer insert symbols. You
 
 After you reveal a suggested answer in *The Power of Logic*, mark the item right or missed. **Missed items** in the sidebar collects the ones to redo.
 
-## Economics
+## Modern Principles of Economics
 
 *Modern Principles of Economics* answers its Check Yourself questions, and you mark those right or missed. It has no answers to the problems at the end of each chapter. Write yours, then choose **Confident** or **Come back to this**; **Come back to** in the sidebar collects what you've set aside.
 
 - **Draw a graph** under any question opens a pad with labeled axes. Add lines, curves and points, then drag them or move them with the arrow keys. Graphs are saved with your answers. The Markdown export describes them in words.
 - Click an underlined term to see its definition.
 - Each chapter's Key Concepts page has its terms as flashcards.
+
+## The Economics folder
+
+- Tables that the EPUBs print as pictures are real tables here, in Heath's and Chang's books.
+- Chang's EPUB repeats one half of its second table of schools, so the Institutionalist and Behaviouralist columns are missing. A line under the table says so.
+- Heilbroner's notes have no numbers. Most link to the passage they quote, or to its page. A few that name neither have no link.
+- Lindblom's index links to the passages by page.
 
 ## George Orwell
 

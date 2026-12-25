@@ -12,6 +12,8 @@
     void current;
     nav.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
   });
+  /** The number beside a chapter's title. A label such as "Prologue" is too wide for that column. */
+  const number = (c: Chapter) => c.label.replace(/^(Lesson|Chapter|Appendix|Selection) /, "").match(/^.{0,4}$/)?.[0] ?? "";
   const count = (c: Chapter) => c.sections.filter((s) => app.done.has(s.id)).length;
   const heads = $derived((app.section(current)?.blocks ?? []).filter((b): b is TextBlock => b.t === "h2"));
   const total = $derived(app.sections.filter((s) => !s.extra).length);
@@ -33,7 +35,7 @@
         <p class="part">{c.part ?? "Reference"}</p>
       {/if}
       <a class={["chapter", { open: c === here }]} aria-current={c.sections.length === 1 && c.sections[0]!.id === current && !book.reference && c.sections[0]!.title === c.title ? "page" : undefined} href="#/{book.id}/{c.sections[0]!.id}">
-        <span class="num">{c.label.replace(/^(Lesson|Chapter|Appendix|Selection) /, "")}</span>
+        <span class="num">{number(c)}</span>
         <span>{c.title}</span>
         {#if count(c) === c.sections.length}<Tick />{:else if count(c)}<span class="n">{count(c)}/{c.sections.length}</span>{/if}
       </a>
