@@ -155,7 +155,9 @@ class Eden(Novel):
                 for p in ps[:-1]: self.put("p", plain(titled(text_of(p["c"]))) if p is ps[0] else p["c"])
                 self.put("attrib", plain(titled(text_of(ps[-1]["c"])))); continue
             head = text_of(ps[0]["c"])
-            if head.startswith("PART"): part = titled(head); continue
+            if head.startswith("PART"):
+                if head != "PART FIVE": part = titled(head)      # the novel has four parts; the scan starts a fifth at chapter 46
+                continue
             self.chapter(head, part); fresh = True
             for p in ps[1:]:
                 t = text_of(p["c"])
