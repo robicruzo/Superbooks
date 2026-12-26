@@ -34,6 +34,8 @@ Superbooks can import these books, and works out which one you gave it:
 - J. Adam Carter and Ted Poston's *A Critical Introduction to Knowledge-How*, from Bloomsbury's EPUB
 - George Orwell's complete works, from Delphi Classics' EPUB. The one file becomes eleven books in a folder of their own: the six novels, the three memoirs, the poems, and the essays
 - Ernest Hemingway's complete works, from Delphi Classics' EPUB, as seventeen books in a folder of their own: the seven novels, four books of stories, *The Fifth Column*, the poems, *Death in the Afternoon*, *Green Hills of Africa*, *A Moveable Feast* and the journalism
+- Jane Austen's complete works, from Delphi Classics' EPUB, as fourteen books in a folder of their own: the six novels, *Lady Susan*, *The Watsons*, *Sanditon*, the juvenilia, the letters, ten essays on her, her nephew's *Memoir* and the family's *Life and Letters*
+- John Steinbeck's *East of Eden*, Alexandre Dumas's *The Count of Monte Cristo* (tr. Robin Buss, Penguin Classics) with its introduction and notes, and Victor Hugo's *Les Misérables* (tr. Isabel F. Hapgood, Project Gutenberg) with its illustrations and notes, each from its EPUB
 - Albert Camus's collected works, from Delphi Classics' EPUB, as eleven books in a folder of their own: the three novels, the stories, the plays, the essays, *The Myth of Sisyphus* and *The Rebel*
 - Franz Kafka, from an EPUB that joins four editions, as four books in a folder of their own: *The Trial*, *The Castle*, *Amerika* and *The Complete Stories*
 - *Imagined Communities* by Benedict Anderson, revised edition, 2006, from its EPUB
