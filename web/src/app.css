@@ -390,7 +390,11 @@ textarea.page { font: 18px/1.6 var(--serif); padding: 16px 18px; min-height: 240
 .focusing.slides article :has(.slide) { margin-block: 0; padding-block: 0; }
 .focusing.slides .slide { margin-top: 0; margin-bottom: 14px; }
 .focusing.slides article > .slide:last-of-type { margin-bottom: 0; }
-.slides .pace { min-height: 0; }
+.slides .pace { min-height: 0; transition: opacity .25s; }
+.slides .keys-list { transition: opacity .25s; }
+.slides .pace.still .keys-list { opacity: 0; pointer-events: none; }
+.slides .pace.still:not(:has(strong)) { opacity: 0; pointer-events: none; }
+.slides:has(.pace.still) { cursor: none; }
 .slides .pace:not(:has(p, form)) { display: none; }
 .part-of { position: fixed; right: 26px; bottom: 20px; z-index: 10; color: var(--soft); font: 20px/1 var(--sans); font-variant-numeric: tabular-nums; }
 ::highlight(now) { color: var(--ink); }

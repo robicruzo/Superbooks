@@ -15,6 +15,18 @@
   /** Words on a slide. At the size of the slides, that's about ten lines. */
   const MOST = 100;
   const slides = untrack(() => app.slides);
+  /** On the slides, the keys are listed only while the mouse moves, and for two seconds after. */
+  let stirred = $state(false);
+  let rest: ReturnType<typeof setTimeout> | undefined;
+  let spot = "";
+  function stir(e: MouseEvent) {
+    const here = `${e.screenX},${e.screenY}`, moved = !!spot && here !== spot;      // a slide changing under a still mouse isn't a movement
+    spot = here;
+    if (!slides || !moved) return;
+    stirred = true;
+    clearTimeout(rest);
+    rest = setTimeout(() => (stirred = false), 2000);
+  }
   let size = $state(Number(localStorage.getItem("slide-size")) || 1);
 
   const chapter = untrack(() => app.chapterOf(section.id)!);
@@ -237,7 +249,7 @@
     const watch = new ResizeObserver(fit);
     if (slides) watch.observe(article);
     return () => {
-      cancelAnimationFrame(frame); watch.disconnect(); dark();
+      cancelAnimationFrame(frame); clearTimeout(rest); watch.disconnect(); dark();
       if (!slides) return;
       const at = now;
       for (const el of article.querySelectorAll(".slide")) el.classList.remove("slide");
@@ -259,11 +271,11 @@
   const attend = (el: HTMLElement) => el.focus({ preventScroll: true });
 </script>
 
-<svelte:window onkeydown={keys} onclick={click} onresize={fit} />
+<svelte:window onkeydown={keys} onclick={click} onresize={fit} onmousemove={stir} />
 
 {#snippet choice()}<button onclick={turnStops}><kbd>P</kbd> {stops ? "don’t stop after paragraphs" : "stop after paragraphs"}</button>{/snippet}
 
-<div class="pace">
+<div class={["pace", { still: slides && !stirred && !writing }]}>
   {#if writing}
     <form onsubmit={(e) => { e.preventDefault(); keep(); }}>
       <input bind:value={line} {@attach attend} aria-label="Its point, in your words" placeholder="Its point, in your words" onkeydown={(e) => { if (e.key === "Escape") { e.stopPropagation(); writing = false; } }} />
@@ -271,13 +283,13 @@
     </form>
   {:else if now?.kind === "back"}
     <p><strong>What was the point?</strong></p>
-    <p><kbd>Space</kbd> go on <kbd>↑</kbd> read it again <kbd>N</kbd> write it down {@render choice()}</p>
+    <p class="keys-list"><kbd>Space</kbd> go on <kbd>↑</kbd> read it again <kbd>N</kbd> write it down {@render choice()}</p>
   {:else if now?.kind === "end"}
     <p><strong>That’s the end of this {app.book!.article ? "article" : "section"}.</strong></p>
-    <p><kbd>Space</kbd> {app.book!.article ? "move it to the archive" : last ? "finish" : "go on to the next one"} <kbd>Esc</kbd> stop here</p>
+    <p class="keys-list"><kbd>Space</kbd> {app.book!.article ? "move it to the archive" : last ? "finish" : "go on to the next one"} <kbd>Esc</kbd> stop here</p>
   {:else if now}
     {#if !slides}<p>{now.kind === "whole" ? "\u00a0" : now.left ? `${now.left} more ${now.left === 1 ? "sentence" : "sentences"} in this paragraph` : "Last sentence of this paragraph"}</p>{/if}
-    {#if moves < 4}<p><kbd>Space</kbd> next <kbd>←</kbd> back <kbd>↑</kbd> start of the paragraph {@render choice()} {#if slides}<kbd>+</kbd><kbd>-</kbd> size{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? "smaller text" : "bigger text"}</button>{/if} <kbd>Esc</kbd> leave</p>{/if}
+    {#if slides || moves < 4}<p class="keys-list"><kbd>Space</kbd> next <kbd>←</kbd> back <kbd>↑</kbd> start of the paragraph {@render choice()} {#if slides}<kbd>+</kbd><kbd>-</kbd> size{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? "smaller text" : "bigger text"}</button>{/if} <kbd>Esc</kbd> leave</p>{/if}
   {/if}
 </div>
 {#if now?.slide && now.slide.of > 1}<p class="part-of" aria-label="Part {now.slide.n} of {now.slide.of} of this paragraph">{now.slide.n}/{now.slide.of}</p>{/if}
