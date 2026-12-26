@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import type { Highlight, Section, Span } from "../../../server/types";
   import AddWord from "./AddWord.svelte";
   import Blocks from "./Blocks.svelte";
@@ -7,6 +7,7 @@
   import Definition from "./Definition.svelte";
   import Focus from "./Focus.svelte";
   import Inline from "./Inline.svelte";
+  import { askable, draftKey, heading, withAnswer } from "./recall";
   import { app, COLORS, go } from "./state.svelte";
   import { credits, picture, selectedSpans } from "./text";
 
@@ -133,7 +134,20 @@
     return () => watch.disconnect();
   });
 
+  // What the section was about, in the reader's words. Until it's in the notes, it's kept as a draft.
+  const asks = $derived(askable(app.book!, section));
+  const draft = untrack(() => draftKey(app.book!, section));
+  let gist = $state(localStorage.getItem(draft) ?? ""), kept = $state(false);
+  $effect(() => { if (gist.trim()) { localStorage.setItem(draft, gist); kept = false; } else localStorage.removeItem(draft); });
+  function keepGist() {
+    if (!gist.trim()) return;
+    app.setNote(chapter.id, withAnswer(app.saved.notes[chapter.id] ?? "", heading(chapter, section), gist));
+    localStorage.removeItem(draft);
+    gist = ""; kept = true;
+  }
+
   function finish() {
+    keepGist();
     if (!app.book!.reference && !section.extra) app.setDone(section.id, true);
     if (app.book!.article) go("articles");
     if (next) go(`${app.book!.id}/${next.id}`);
@@ -168,6 +182,17 @@
   <Blocks blocks={section.blocks.slice(cut)} />
 
   <footer class="turn">
+    {#if asks}<div class="recall">
+      {#if app.recall}
+        <label for="gist">What was this {app.book!.article ? "article" : "section"} about?</label>
+        <textarea id="gist" class="grow" rows="3" placeholder="From memory, in a sentence or two" bind:value={gist}></textarea>
+        <p>
+          {#if gist.trim() && isDone}<button class="button" onclick={() => { keepGist(); }}>Save to notes</button>{/if}
+          <span role="status">{kept && !gist ? "Saved to your notes." : isDone ? "" : `Goes into your notes on this ${app.book!.article ? "article" : "chapter"} when you continue. Leave it empty to skip.`}</span>
+          <button class="quiet" onclick={() => app.setRecall(false)}>Stop asking in {app.book!.article ? "articles" : "this book"}</button>
+        </p>
+      {:else}<button class="quiet" onclick={() => app.setRecall(true)}>Ask me what each {app.book!.article ? "article" : "section"} was about</button>{/if}
+    </div>{/if}
     {#if !app.book!.reference && !section.extra}<div class="finish">
       {#if isDone}
         <span>{app.book!.article ? "This is in your archive." : "You completed this section."}</span><button class="quiet" onclick={() => app.setDone(section.id, false)}>{app.book!.article ? "Move it back to your list" : "Mark as not done"}</button>
@@ -207,4 +232,4 @@
     </div>
   {/if}
 </article>
-{#if app.focusing}{#key app.slides}<Focus {article} {section} {block} {arriving} last={!next} onend={finish} />{/key}{/if}
+{#if app.focusing}{#key app.slides}<Focus {article} {section} {block} {arriving} last={!next} {asks} bind:gist onend={finish} />{/key}{/if}

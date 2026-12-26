@@ -1,5 +1,6 @@
 import type { ArticleSummary, Book, BookSummary, Chapter, Graph, Highlight, Mark, Reading, Saved, Section, Span } from "../../../server/types";
 import type { Word } from "../../../server/words";
+import { recallKey } from "./recall";
 
 export const COLORS = ["yellow", "blue", "green", "orange"] as const;
 
@@ -29,6 +30,8 @@ class App {
   trail = $state(localStorage.getItem("trail") === "on");      // with bars only over the sentences still to come
   slide = $state.raw<{ id: string; s: number; e: number } | null>(null);      // the part of a long paragraph that's on the screen
   goal = $state<Goal | null>(goal());
+  recall = $state(false);      // asks what each section of this book was about
+  recalling = $state(false);      // and is asking now, with the text out of sight
   passed = new Set<string>();      // paragraphs counted towards it
   from: string | null = null;      // the paragraph at the top of the page when the slides began
 
@@ -57,6 +60,7 @@ class App {
     await flush();
     const [book, saved] = await Promise.all([get<Book>(`/api/books/${id}`), get<Saved>(`/api/saved/${id}`)]);
     this.saved = saved; this.book = book;
+    this.recall = localStorage.getItem(recallKey(book)) === "on";
   }
   async loadShelf() {
     await flush();
@@ -193,6 +197,10 @@ class App {
   setGoal(goal: Pick<Goal, "unit" | "of"> | null) {
     this.goal = goal && { unit: goal.unit, of: goal.of, done: 0, met: false };
     if (goal) localStorage.setItem("goal", `${goal.of} ${goal.unit}`); else localStorage.removeItem("goal");
+  }
+  setRecall(on: boolean) {
+    this.recall = on;
+    if (on) localStorage.setItem(recallKey(this.book!), "on"); else localStorage.removeItem(recallKey(this.book!));
   }
   setTheme(theme: string) {
     this.theme = theme;

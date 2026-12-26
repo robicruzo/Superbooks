@@ -5,7 +5,7 @@
   import { app } from "./state.svelte";
   import { masked, nodes } from "./text";
 
-  let { article, section, block, arriving, last, onend }: { article: HTMLElement; section: Section; block?: string; arriving: boolean; last: boolean; onend: () => void } = $props();
+  let { article, section, block, arriving, last, asks, gist = $bindable(), onend }: { article: HTMLElement; section: Section; block?: string; arriving: boolean; last: boolean; asks: boolean; gist: string; onend: () => void } = $props();
 
   /** One press of the key: a sentence, something seen whole, a paragraph looked back on, or the section's end. */
   interface Step { kind: "sentence" | "whole" | "back" | "end"; id: string; s: number; e: number; els: HTMLElement[]; left: number; p: HTMLElement; slide?: Slide }
@@ -35,6 +35,7 @@
   let moves = $state(0);
   let writing = $state(false);
   let line = $state("");
+  let asked = false;      // once is enough, if it was waved away
   let choosing = $state(false);      // a goal
   const GOALS = [{ of: 5, unit: "paragraphs" }, { of: 10, unit: "paragraphs" }, { of: 5, unit: "minutes" }, { of: 15, unit: "minutes" }] as const;
   const left = $derived(app.goal?.unit === "minutes" ? Math.ceil((app.goal.of * 60 - app.goal.done) / 60) : 0);
@@ -196,7 +197,9 @@
       if (by < 0) return;
     } else if (by > 0 && met(all[i + 1])) return;
     if (by > 0 && now?.kind === "end") { localStorage.removeItem(key); if (last) app.present(false); onend(); return; }
-    show(i < 0 ? all[0] : all[i + by]);
+    const to = i < 0 ? all[0] : all[i + by];
+    show(to);
+    if (by > 0 && to?.kind === "end" && asks && app.recall && !asked) app.recalling = true;
   }
   /** To the start of this paragraph, or from there to the start of the one before. */
   function again() {
@@ -206,6 +209,15 @@
     let to = all.findIndex((x) => x.id === now?.id);
     if (to === i && i > 0) to = all.findIndex((x) => x.id === all[i - 1]!.id);
     show(all[Math.max(to, 0)]);
+  }
+
+  /** On to the next section, which also keeps the answer, if there is one. */
+  function answer() { app.recalling = false; move(1); }
+  function wave() { asked = true; app.recalling = false; }
+  function turnRecall() {
+    app.setRecall(!app.recall);
+    app.recalling = app.recall;
+    (document.activeElement as HTMLElement | null)?.blur();
   }
 
   function turnStops() {
@@ -252,6 +264,7 @@
   function keys(e: KeyboardEvent) {
     const on = e.target as HTMLElement;
     if (e.metaKey || e.ctrlKey || e.altKey || on.closest("textarea, input, select, dialog")) return;
+    if (app.recalling) { if (e.key === "Escape") wave(); return; }
     if (choosing) {
       if (e.key === " " && on.closest("button")) return;
       e.preventDefault();
@@ -267,7 +280,7 @@
     if (e.key === " " && on.closest("button, a, [data-term]")) return;
     const act = e.key === "ArrowRight" || e.key === " " && !e.shiftKey ? () => move(1) : e.key === "ArrowLeft" || e.key === " " ? () => move(-1) : e.key === "ArrowUp" ? again
       : e.key === "n" && (now?.kind === "back" || !stops && now?.kind === "sentence" && !now.left) ? () => { writing = true; }
-      : e.key === "g" ? () => { choosing = true; } : e.key === "p" ? turnStops : e.key === "s" ? () => app.present(!slides)
+      : e.key === "a" && asks && now?.kind === "end" ? turnRecall : e.key === "g" ? () => { choosing = true; } : e.key === "p" ? turnStops : e.key === "s" ? () => app.present(!slides)
       : slides ? (e.key === "r" ? redact : e.key === "t" && app.redacted ? turnTrail : e.key === "+" || e.key === "=" ? () => resize(0.05) : e.key === "-" ? () => resize(-0.05) : undefined) : e.key === "b" ? turnBig : undefined;
     if (act) { e.preventDefault(); if (now) act(); }      // not before the place has been found
   }
@@ -275,7 +288,7 @@
   /** Clicking a sentence goes to it. */
   function click(e: MouseEvent) {
     const on = e.target as HTMLElement;
-    if (!article.contains(on) || on.closest("a, button, textarea, input, [data-term], [data-h], .pop") || !getSelection()?.isCollapsed) return;
+    if (app.recalling || !article.contains(on) || on.closest("a, button, textarea, input, [data-term], [data-h], .pop") || !getSelection()?.isCollapsed) return;
     const all = steps(), at = document.caretRangeFromPoint?.(e.clientX, e.clientY);
     const to = all.find((x) => x.kind === "sentence" ? at && range(x).isPointInRange(at.startContainer, at.startOffset) : x.kind === "whole" && x.els.some((el) => el.contains(on)));
     if (!to) return;
@@ -300,7 +313,7 @@
     const watch = new ResizeObserver(fit);
     if (slides) watch.observe(article);
     return () => {
-      cancelAnimationFrame(frame); clearInterval(clock); clearTimeout(rest); watch.disconnect(); dark();
+      cancelAnimationFrame(frame); clearInterval(clock); app.recalling = false; clearTimeout(rest); watch.disconnect(); dark();
       if (!slides) return;
       const at = now;
       for (const el of article.querySelectorAll(".slide")) el.classList.remove("slide");
@@ -328,12 +341,19 @@
 
 {#snippet aim()}<button onclick={() => (choosing = true)}><kbd>G</kbd> {app.goal ? "change the goal" : "set a goal"}</button>{/snippet}
 
-{#if app.goal && !app.goal.met}
+{#if app.goal && !app.goal.met && !app.recalling}
   <p class="goal">{app.goal.unit === "paragraphs" ? `${app.goal.done} of ${app.goal.of} paragraphs` : left > 1 ? `${left} minutes left` : left === 1 ? "Last minute" : "Time’s up after this paragraph"}</p>
 {/if}
 
-<div class={["pace", { still: slides && !stirred && !writing && !choosing }]}>
-  {#if choosing}
+<div class={["pace", { still: slides && !stirred && !writing && !choosing && !app.recalling }]}>
+  {#if app.recalling}
+    <form onsubmit={(e) => { e.preventDefault(); answer(); }}>
+      <label for="recall">What was this {app.book!.article ? "article" : "section"} about?</label>
+      <textarea id="recall" rows="4" bind:value={gist} {@attach attend} placeholder="From memory, in a sentence or two"
+        onkeydown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); answer(); } else if (e.key === "Escape") { e.stopPropagation(); wave(); } }}></textarea>
+      <span><kbd>Return</kbd> {gist.trim() ? "save it to your notes and go on" : "skip"} <kbd>Esc</kbd> back to the text <button type="button" onclick={turnRecall}>stop asking in {app.book!.article ? "articles" : "this book"}</button></span>
+    </form>
+  {:else if choosing}
     <p><strong>How much do you want to read?</strong></p>
     <p class="goals">{#each GOALS as g, i}<button onclick={() => choose(g)}><kbd>{i + 1}</kbd> {g.of} {g.unit}</button> {/each}<button onclick={() => choose(null)}><kbd>0</kbd> no goal</button></p>
   {:else if app.goal?.met}
@@ -349,7 +369,7 @@
     <p class="keys-list"><kbd>Space</kbd> go on <kbd>↑</kbd> read it again <kbd>N</kbd> write it down {@render choice()}</p>
   {:else if now?.kind === "end"}
     <p><strong>That’s the end of this {app.book!.article ? "article" : "section"}.</strong></p>
-    <p class="keys-list"><kbd>Space</kbd> {app.book!.article ? "move it to the archive" : last ? "finish" : "go on to the next one"} <kbd>Esc</kbd> stop here</p>
+    <p class="keys-list"><kbd>Space</kbd> {app.book!.article ? "move it to the archive" : last ? "finish" : "go on to the next one"} <kbd>Esc</kbd> stop here{#if asks} <button onclick={turnRecall}><kbd>A</kbd> {app.recall ? `stop asking about ${app.book!.article ? "articles" : "sections"}` : `ask me what each ${app.book!.article ? "article" : "section"} was about`}</button>{/if}</p>
   {:else if now}
     {#if !slides}<p>{now.kind === "whole" ? "\u00a0" : now.left ? `${now.left} more ${now.left === 1 ? "sentence" : "sentences"} in this paragraph` : "Last sentence of this paragraph"}</p>{/if}
     {#if slides || moves < 4}<p class="keys-list"><kbd>Space</kbd> next <kbd>←</kbd> back <kbd>↑</kbd> start of the paragraph {@render choice()} {@render aim()} {#if slides}<button onclick={redact}><kbd>R</kbd> {app.redacted ? "show the other sentences" : "cover the other sentences"}</button>{#if app.redacted} <button onclick={turnTrail}><kbd>T</kbd> {app.trail ? "cover what you’ve read too" : "uncover what you’ve read"}</button>{/if} <kbd>+</kbd><kbd>-</kbd> size{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? "smaller text" : "bigger text"}</button>{/if} <kbd>Esc</kbd> leave</p>{/if}

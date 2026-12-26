@@ -81,6 +81,12 @@ With a goal, the top corner counts towards it, and reading stops at the end of a
 
 Each section remembers the sentence you stopped at. That place and your choices with `P`, `B` and `G` are kept in your browser, not in `superbooks.db`.
 
+## Saying what a section was about
+
+At the end of a section, choose **Ask me what each section was about**, or press `A` there when reading by sentence. From then on, each section of that book ends with the question. Your answer goes into the chapter's notes under the section's title when you go on. Leave it empty to skip.
+
+By sentence and on slides, the text is hidden while you answer. `Return` saves and goes on, `Shift` `Return` starts a new line, and `Esc` brings the text back. Sections under 200 words, indexes and reference books don't ask. The choice is kept in your browser for each book, with one for all articles.
+
 ## Reading as slides
 
 Press `S` in any section, or choose **Read as slides** in the sidebar. The page fills the screen and shows one paragraph at a time, in large text. The keys are the ones above, except `B`. `+` and `-` change the size of the text. `Esc` or `S` takes you back to the page, where you left off. Move the mouse to see the keys listed; they hide when it’s still.
