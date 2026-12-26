@@ -18,6 +18,7 @@ class App {
   big = $state(localStorage.getItem("big") !== "off");      // with larger text there
   slides = $state(false);      // the same, full screen, with one paragraph at a time
   redacted = $state(localStorage.getItem("redacted") === "on");      // with bars there in place of the sentences that aren't lit
+  trail = $state(localStorage.getItem("trail") === "on");      // with bars only over the sentences still to come
   slide = $state.raw<{ id: string; s: number; e: number } | null>(null);      // the part of a long paragraph that's on the screen
   from: string | null = null;      // the paragraph at the top of the page when the slides began
 

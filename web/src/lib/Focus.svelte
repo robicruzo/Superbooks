@@ -111,6 +111,8 @@
 
   function dark() {
     CSS.highlights?.delete("now");
+    CSS.highlights?.delete("read");
+    for (const el of article.querySelectorAll(".read")) el.classList.remove("read");
     for (const el of article.querySelectorAll(".now")) el.classList.remove("now");
   }
   function light(step: Step) {
@@ -119,7 +121,9 @@
     if (step.kind === "sentence" && CSS.highlights) {
       // With the space on either side, so that a bar next to it doesn't touch the words.
       CSS.highlights.set("now", new Highlight(slides ? range({ ...step, s: Math.max(0, step.s - 1), e: Math.min(masked(step.els[0]!).length, step.e + 1) }) : r));
-      for (const pic of step.els[0]!.querySelectorAll(".pic")) if (r.intersectsNode(pic)) pic.classList.add("now");
+      const before = slides && step.s > 0 ? range({ ...step, s: 0, e: step.s }) : undefined;
+      if (before) CSS.highlights.set("read", new Highlight(before));
+      for (const pic of step.els[0]!.querySelectorAll(slides ? ".pic, .sup" : ".pic")) if (r.intersectsNode(pic)) pic.classList.add("now"); else if (before?.intersectsNode(pic)) pic.classList.add("read");
     } else for (const el of step.els) el.classList.add("now");
     for (const el of step.slide?.els ?? []) if (el !== step.p) el.classList.add("now");
     return r;
@@ -196,6 +200,12 @@
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
+  function turnTrail() {
+    app.trail = !app.trail;
+    if (app.trail) localStorage.setItem("trail", "on"); else localStorage.removeItem("trail");
+    (document.activeElement as HTMLElement | null)?.blur();
+  }
+
   async function turnBig() {
     app.big = !app.big;
     if (app.big) localStorage.removeItem("big"); else localStorage.setItem("big", "off");
@@ -228,7 +238,7 @@
     const act = e.key === "ArrowRight" || e.key === " " && !e.shiftKey ? () => move(1) : e.key === "ArrowLeft" || e.key === " " ? () => move(-1) : e.key === "ArrowUp" ? again
       : e.key === "n" && (now?.kind === "back" || !stops && now?.kind === "sentence" && !now.left) ? () => { writing = true; }
       : e.key === "p" ? turnStops : e.key === "s" ? () => app.present(!slides)
-      : slides ? (e.key === "r" ? redact : e.key === "+" || e.key === "=" ? () => resize(0.05) : e.key === "-" ? () => resize(-0.05) : undefined) : e.key === "b" ? turnBig : undefined;
+      : slides ? (e.key === "r" ? redact : e.key === "t" && app.redacted ? turnTrail : e.key === "+" || e.key === "=" ? () => resize(0.05) : e.key === "-" ? () => resize(-0.05) : undefined) : e.key === "b" ? turnBig : undefined;
     if (act) { e.preventDefault(); if (now) act(); }      // not before the place has been found
   }
 
@@ -296,7 +306,7 @@
     <p class="keys-list"><kbd>Space</kbd> {app.book!.article ? "move it to the archive" : last ? "finish" : "go on to the next one"} <kbd>Esc</kbd> stop here</p>
   {:else if now}
     {#if !slides}<p>{now.kind === "whole" ? "\u00a0" : now.left ? `${now.left} more ${now.left === 1 ? "sentence" : "sentences"} in this paragraph` : "Last sentence of this paragraph"}</p>{/if}
-    {#if slides || moves < 4}<p class="keys-list"><kbd>Space</kbd> next <kbd>←</kbd> back <kbd>↑</kbd> start of the paragraph {@render choice()} {#if slides}<button onclick={redact}><kbd>R</kbd> {app.redacted ? "show the other sentences" : "cover the other sentences"}</button> <kbd>+</kbd><kbd>-</kbd> size{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? "smaller text" : "bigger text"}</button>{/if} <kbd>Esc</kbd> leave</p>{/if}
+    {#if slides || moves < 4}<p class="keys-list"><kbd>Space</kbd> next <kbd>←</kbd> back <kbd>↑</kbd> start of the paragraph {@render choice()} {#if slides}<button onclick={redact}><kbd>R</kbd> {app.redacted ? "show the other sentences" : "cover the other sentences"}</button>{#if app.redacted} <button onclick={turnTrail}><kbd>T</kbd> {app.trail ? "cover what you’ve read too" : "uncover what you’ve read"}</button>{/if} <kbd>+</kbd><kbd>-</kbd> size{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? "smaller text" : "bigger text"}</button>{/if} <kbd>Esc</kbd> leave</p>{/if}
   {/if}
 </div>
 {#if now?.slide && now.slide.of > 1}<p class="part-of" aria-label="Part {now.slide.n} of {now.slide.of} of this paragraph">{now.slide.n}/{now.slide.of}</p>{/if}

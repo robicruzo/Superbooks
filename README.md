@@ -76,7 +76,7 @@ Each section remembers the sentence you stopped at. That place and your choices 
 
 Press `S` in any section, or choose **Read as slides** in the sidebar. The page fills the screen and shows one paragraph at a time, in large text. The keys are the ones above, except `B`. `+` and `-` change the size of the text. `Esc` or `S` takes you back to the page, where you left off. Move the mouse to see the keys listed; they hide when it’s still.
 
-`R` covers the sentences that aren’t lit with bars, so that only the one you’re on can be read. Press it again to uncover them. The choice is remembered.
+`R` covers the sentences that aren’t lit with bars, so that only the one you’re on can be read. Press it again to uncover them. While they’re covered, `T` uncovers the ones you’ve already read, which go back to faint text, and leaves the bars over what’s still to come. Both choices are remembered.
 
 A paragraph of more than 100 words is split between sentences, and the corner shows which part you're on (1/2). Headings stay with the paragraph after them, and pictures and tables with their captions. If a table is too tall for the screen, `Space` moves down it first.
 
