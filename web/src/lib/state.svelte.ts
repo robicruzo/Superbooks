@@ -12,6 +12,7 @@ class App {
   saving = $state(false);
   theme = $state(localStorage.getItem("theme") ?? "auto");
   editing = $state<string | null>(null);
+  focusing = $state(false);      // one sentence lit at a time
 
   sections = $derived(this.book?.chapters.flatMap((c) => c.sections) ?? []);
   done = $derived(new Set(this.saved.done));

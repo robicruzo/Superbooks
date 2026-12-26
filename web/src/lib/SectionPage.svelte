@@ -4,6 +4,7 @@
   import Blocks from "./Blocks.svelte";
   import Cards from "./Cards.svelte";
   import Definition from "./Definition.svelte";
+  import Focus from "./Focus.svelte";
   import Inline from "./Inline.svelte";
   import { app, COLORS, go } from "./state.svelte";
   import { selectedSpans } from "./text";
@@ -14,9 +15,10 @@
   const index = $derived(app.sections.indexOf(section));
   const [prev, next] = $derived([app.sections[index - 1], app.sections[index + 1]]);
   const cut = $derived(section.cardsAt ? section.blocks.findIndex((b) => b.id === section.cardsAt) + 1 : 0);
+  const arriving = app.focusing;      // from the section before, rather than by turning it on here
   const isDone = $derived(app.done.has(section.id));
 
-  let article: HTMLElement;
+  let article = $state<HTMLElement>(undefined!);
   let picked = $state<{ spans: Span[]; x: number; y: number } | null>(null);
   let spot = $state<{ x: number; y: number } | null>(null);
   let tops = $state<Record<string, number>>({});
@@ -108,7 +110,7 @@
   });
 
   function finish() {
-    app.setDone(section.id, true);
+    if (!app.book!.reference && !section.extra) app.setDone(section.id, true);
     if (next) go(`${app.book!.id}/${next.id}`);
   }
 </script>
@@ -176,3 +178,4 @@
     </div>
   {/if}
 </article>
+{#if app.focusing}<Focus {article} {section} {block} {arriving} last={!next} onend={finish} />{/if}

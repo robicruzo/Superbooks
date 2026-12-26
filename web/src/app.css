@@ -350,16 +350,35 @@ textarea.page { font: 18px/1.6 var(--serif); padding: 16px 18px; min-height: 240
 .search small.yours { color: var(--plum); }
 .search b { font-weight: 700; color: var(--plum); }
 
+/* One sentence at a time: the page goes faint, and what you're reading stays lit */
+.find + .find { margin-top: 8px; }
+.shell.focusing { --faint: color-mix(in srgb, var(--ink) 24%, var(--paper)); display: block; }
+.focusing aside, .focusing .contents, .focusing .margin { display: none; }
+.focusing > main { padding: 45vh 24px 60vh; }
+.focusing article :not(.now, .now *, .pic, textarea, .pop, .pop *) { color: var(--faint) !important; border-color: color-mix(in srgb, currentColor 40%, transparent) !important; }
+.focusing article :is(.hl, .char, .act, .green):not(.now *) { background: color-mix(in srgb, var(--hl, var(--faint)) 45%, transparent); }
+.focusing article :is(figure img, .plate, .pic, .check):not(.now, .now *) { opacity: .22; }
+.focusing article .button:not(.now *) { background: none; }
+.focusing article .box:not(.now) { background: none; }
+::highlight(now) { color: var(--ink); }
+.pic::highlight(now) { color: transparent; }
+.pace { position: fixed; inset: auto 0 0; z-index: 9; min-height: 84px; padding: 14px 20px 18px; background: var(--paper); color: var(--soft); text-align: center; font: 15px/1.5 var(--sans); }
+.pace p { margin: 0; }
+.pace strong { font-weight: 500; color: var(--ink); }
+.pace kbd { margin: 0 3px 0 12px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 4px; font: inherit; font-size: 14px; color: var(--ink); }
+.pace form { display: grid; gap: 6px; max-width: 620px; margin: 0 auto; }
+.pace input { padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); font: 17px/1.4 var(--serif); color: var(--ink); }
+
 /* Room for margin notes */
 @media (min-width: 1240px) {
-  .shell > main { padding-right: 300px; }
+  .shell:not(.focusing) > main { padding-right: 300px; }
   .margin { display: block; position: absolute; top: 0; left: calc(100% + 32px); width: 228px; }
   .margin button { position: absolute; left: 0; width: 100%; padding: 2px 0 2px 12px; border: 0; border-left: 2px solid var(--edge); background: none; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; font: 14.5px/1.45 var(--sans); color: var(--soft); }
   .margin button:hover, .margin .active { color: var(--ink); }
 }
 @media (max-width: 900px) {
   .shell { display: block; }
-  .shell > main { padding: 20px 22px 80px; }
+  .shell:not(.focusing) > main { padding: 20px 22px 80px; }
   .contents { display: inline-block; margin-bottom: 24px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 6px; background: none; font: 15px var(--sans); }
   aside { position: fixed; z-index: 20; width: min(310px, 86vw); visibility: hidden; transform: translateX(-100%); transition: transform .2s, visibility .2s; }
   .menu aside { visibility: visible; transform: none; }

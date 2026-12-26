@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Section } from "../server/types";
+import { NOTE, sentences } from "../web/src/lib/sentences";
 import { HEADING_REF, INDEX_REF, pieces, PLACE_REF, texts } from "../web/src/lib/text";
 
 const links = (text: string, re: RegExp) => pieces("x", [[text, ""]], [], re).filter((p) => p.ref).map((p) => p.ref);
@@ -22,4 +23,17 @@ test("text inside a plate can be searched and highlighted line by line", () => {
 
 test("finds figures, tables and chapters in a textbook", () => {
   expect(links("Figure 3.6, Figure A5.1 and Table 14.2; see Chapter 4. In 2014, 3.6 million", PLACE_REF)).toEqual(["Figure 3.6", "Figure A5.1", "Table 14.2", "Chapter 4"]);
+});
+
+const cut = (text: string) => sentences(text).map(([s, e]) => text.slice(s, e));
+
+test("cuts a paragraph into sentences", () => {
+  expect(cut("A young hoodlum, say, heaves a brick. The shopkeeper runs out furious! Why? “It is gone.” He sighs.")).toEqual(["A young hoodlum, say, heaves a brick.", "The shopkeeper runs out furious!", "Why?", "“It is gone.”", "He sighs."]);
+  expect(cut(`It improved.${NOTE} Since then it fell. . . . There is more.`)).toEqual([`It improved.${NOTE}`, "Since then it fell. . . .", "There is more."]);
+  expect(cut("ሰላም ነው። እሺ።")).toEqual(["ሰላም ነው።", "እሺ።"]);
+});
+
+test("isn’t fooled by short forms, initials and numbers", () => {
+  for (const one of ["Dr. Smith met J. K. Galbraith in the U.S. Senate.", "See p. 96, vol. 2, and Fig. 3 for 2.5 percent.", "Gains (e.g. Wages) grew, etc.", "1. Prices rose.", "PHILIP. Come in, won’t you?", "“Really?” he said.", "It ends without a stop"]) expect(cut(one)).toEqual([one]);
+  expect(cut("He left the U.S. The rest stayed. It was a work of art. She knew. After World War I. Then peace.")).toEqual(["He left the U.S.", "The rest stayed.", "It was a work of art.", "She knew.", "After World War I.", "Then peace."]);
 });

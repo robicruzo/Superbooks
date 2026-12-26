@@ -37,6 +37,8 @@
     const typing = (e.target as HTMLElement).closest("textarea, input, dialog");
     if (ready && (e.key === "k" && (e.metaKey || e.ctrlKey) || (e.key === "/" && !typing))) { e.preventDefault(); searching = true; return; }
     if (typing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !section) return;
+    if (app.focusing) return;      // the arrows move by sentence there
+    if (e.key === "f") { e.preventDefault(); app.focusing = true; return; }
     const i = app.sections.indexOf(section);
     const to = e.key === "ArrowRight" ? app.sections[i + 1] : e.key === "ArrowLeft" ? app.sections[i - 1] : undefined;
     if (to) go(`${bookId}/${to.id}`);
@@ -54,8 +56,8 @@
 {:else if !bookId}
   {#key folder}<Library {folder} />{/key}
 {:else if ready}
-  <div class={["shell", { menu }]}>
-    <Sidebar current={page ?? ""} onsearch={() => (searching = true)} />
+  <div class={["shell", { menu, focusing: app.focusing && section }]}>
+    <Sidebar current={page ?? ""} onsearch={() => (searching = true)} onfocus={section ? () => { menu = false; app.focusing = true; } : undefined} />
     <button class="scrim" aria-label="Close contents" onclick={() => (menu = false)}></button>
     <main>
       <button class="contents" onclick={() => (menu = true)}>Contents</button>

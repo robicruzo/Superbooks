@@ -50,6 +50,22 @@ Superbooks can import these books, and works out which one you gave it:
 
 Another book needs its own importer that writes the same `book.json` (see `server/types.ts`), plus a line in `importer/import_book.py`.
 
+## Reading one sentence at a time
+
+Press `F` in any section, or choose **Read one sentence at a time** in the sidebar. The sentence you're on stays lit and the rest of the page goes faint.
+
+| Key | Does |
+| --- | --- |
+| `Space` or `→` | Next sentence |
+| `←` | Previous sentence |
+| `↑` | Start of the paragraph, then the paragraph before |
+| `N` | At the end of a paragraph, write down its point in the chapter's notes |
+| `Esc` | Leave |
+
+After a paragraph of some length, all of it lights up, so you can check that you got its point. Click any sentence to go to it. Figures, tables, formulas and verse each count as one step. Footnotes are skipped; click a note's number to read it.
+
+Each section remembers the sentence you stopped at. That place is kept in your browser, not in `superbooks.db`.
+
 ## Where things are kept
 
 On a Mac, `superbooks autostart on` keeps the reader running in the background, so http://localhost:4321 works without a terminal, also after a restart. `superbooks autostart off` undoes it. After an update to the app itself, run `superbooks autostart on` again to restart it. New books only need a page reload.
