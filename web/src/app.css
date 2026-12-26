@@ -48,6 +48,23 @@ button { cursor: pointer; }
 .library .back { display: inline-block; margin-bottom: 10px; font: 15px/1.5 var(--sans); text-decoration: none; }
 .library .back + .back::before { content: "/"; margin: 0 8px; color: var(--soft); }
 .library .back:hover { text-decoration: underline; }
+.arrange { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; min-height: 38px; margin: -16px 0 24px; font: 15px/1.5 var(--sans); }
+.arrange input { flex: 0 1 320px; min-width: 0; }
+.library .empty { width: 124px; height: 174px; border: 1.5px dashed var(--line); border-radius: 4px; }
+.choose { max-width: 720px; }
+.arrange > .quiet:first-child { margin-left: -6px; }
+.arrange input, .choose > input { padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); font: 15px/1.45 var(--sans); }
+.choose > input { width: 100%; }
+.choose > p { margin-bottom: 12px; }
+.choose input { accent-color: var(--plum); }
+.choose .list { max-height: 58vh; overflow-y: auto; margin: 12px 0 16px; border: 1px solid var(--line); border-radius: 8px; }
+.choose label { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 0 12px; padding: 9px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.choose label:last-child { border-bottom: 0; }
+.choose label:hover { background: var(--side); }
+.choose label strong { margin: 0; }
+.choose label span { grid-column: 2; color: var(--soft); font: 14px/1.45 var(--sans); }
+.choose .list p { margin: 0; padding: 14px; }
+.choose .arrange { margin: 0; }
 /* Covers stand on a board that runs the full width, even under a short row. */
 .library ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 36px 28px; overflow: hidden; margin: 0 -16px; padding: 0 16px 8px; }
 .library li { position: relative; }

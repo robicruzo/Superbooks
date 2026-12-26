@@ -49,15 +49,49 @@ export function serve(port: number, home = defaultHome()) {
     return book;
   }
 
+  const folderOf = (b: Book, moved = store.shelved()) => (moved.get(b.id) ?? b.folder) || undefined;
+
+  /** Every folder, with the ones that hold it. */
+  const allFolders = (books: BookSummary[]) => [...new Set([...store.folders(), ...books.map((b) => b.folder ?? "")].filter(Boolean)
+    .flatMap((f) => f.split("/").map((_, i, parts) => parts.slice(0, i + 1).join("/"))))].sort();
+
+  /** Makes, renames or deletes a folder, or moves books. Deleting one moves what it holds up a level. */
+  async function arrange(body: any): Promise<Response> {
+    const books = await summaries(), folders = allFolders(books);
+    const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+    const named = (n: unknown): n is string => typeof n === "string" && n === n.trim() && n.length > 0 && n.length <= 80 && !n.includes("/");
+    const at = body?.folder;
+    const join = (up: string, name: string) => (up ? `${up}/${name}` : name);
+    if (body?.do === "move") {
+      const to = Object.entries(body.books ?? {}) as [string, string][];
+      if (!to.every(([id, f]) => books.some((b) => b.id === id) && (f === "" || folders.includes(f)))) return json({ error: "Bad request" }, 400);
+      store.arrange(to, folders);      // so a folder stays when its last book leaves
+    } else if (body?.do === "make") {
+      if (!named(body.name) || (at !== "" && !folders.includes(at))) return json({ error: "Bad request" }, 400);
+      const path = join(at, body.name);
+      if (folders.some((f) => same(f, path))) return json({ error: "Taken" }, 409);
+      store.arrange([], [...folders, path]);
+    } else if (body?.do === "rename" || body?.do === "delete") {
+      if (!folders.includes(at) || (body.do === "rename" && !named(body.name))) return json({ error: "Bad request" }, 400);
+      const up = at.split("/").slice(0, -1).join("/"), path = body.do === "rename" ? join(up, body.name) : up;
+      if (body.do === "rename" && folders.some((f) => f !== at && same(f, path))) return json({ error: "Taken" }, 409);
+      const within = (f = "") => f === at || f.startsWith(`${at}/`);
+      const moved = (f: string) => (f === at ? path : join(path, f.slice(at.length + 1)));
+      store.arrange(books.filter((b) => within(b.folder)).map((b) => [b.id, moved(b.folder!)]), folders.map((f) => (within(f) ? moved(f) : f)));
+    } else return json({ error: "Bad request" }, 400);
+    const now = await summaries();
+    return json({ books: now, folders: allFolders(now) });
+  }
+
   async function summaries(): Promise<BookSummary[]> {
-    const out: BookSummary[] = [];
+    const out: BookSummary[] = [], moved = store.shelved();
     for (const id of existsSync(shelf) ? readdirSync(shelf).sort() : []) {
       const b = await load(id);
       if (!b) continue;
       const ids = new Set(b.chapters.flatMap((c) => c.sections.filter((s) => !s.extra).map((s) => s.id)));
       const saved = store.saved(id);
       out.push({ id, title: b.title, author: b.author, edition: b.edition, sections: ids.size,
-        done: saved.done.filter((s) => ids.has(s)).length, last: saved.last, reference: b.reference, folder: b.folder });
+        done: saved.done.filter((s) => ids.has(s)).length, last: saved.last, reference: b.reference, folder: folderOf(b, moved) });
     }
     return out;
   }
@@ -80,6 +114,10 @@ export function serve(port: number, home = defaultHome()) {
     const [kind, id = "", item = ""] = path;
     if (kind === "ping") return json({ app: "superbooks" });
     if (kind === "books" && !id) return json(await summaries());
+    if (kind === "folders" && !id) {
+      if (req.method === "GET") return json(allFolders(await summaries()));
+      if (req.method === "PUT") return arrange(await req.json().catch(() => null));
+    }
     if (kind === "define" && req.method === "GET") return json(isText(id) && id.length < 100 ? define(id) : null);
     if (kind === "words") {
       if (req.method === "GET") return json(store.words());
@@ -118,7 +156,7 @@ export function serve(port: number, home = defaultHome()) {
     if (!book) return json({ error: "No such book" }, 404);
 
     if (req.method === "GET") {
-      if (kind === "books") return json(book);
+      if (kind === "books") return json({ ...book, folder: folderOf(book) });
       if (kind === "saved") return json(store.saved(id));
       if (kind === "fig" && /^[\w-]+\.png$/.test(item)) {
         const f = Bun.file(join(shelf, id, "fig", item));

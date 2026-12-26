@@ -68,6 +68,14 @@ After a paragraph of some length, all of it lights up, so you can check that you
 
 Each section remembers the sentence you stopped at. That place and your choices with `P` and `B` are kept in your browser, not in `superbooks.db`.
 
+## Folders
+
+Choose **New folder** in the library, name it, and tick the books to put in it. Open a folder to add or remove books, rename it, delete it, or make another folder inside it.
+
+- A book is in one folder at a time, so adding it to a folder moves it there.
+- Deleting a folder never deletes books. What it holds moves up a level.
+- Folders that came with an import work the same way. Your arrangement is kept in `superbooks.db`, so importing a book again doesn't undo it.
+
 ## Vocab
 
 Select a word or short phrase while reading and choose **Add to vocab**. On a Mac, its meanings come from the Mac's own dictionary; pick one or write your own. The word is saved with its sentence and a link back to it. **Vocab**, at the top right of the library, has the whole list.

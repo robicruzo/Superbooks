@@ -23,6 +23,8 @@ export class Store {
       CREATE TABLE IF NOT EXISTS graphs (book TEXT, item TEXT, body TEXT, updated INTEGER, PRIMARY KEY (book, item));
       CREATE TABLE IF NOT EXISTS done (book TEXT, section TEXT, at INTEGER, PRIMARY KEY (book, section));
       CREATE TABLE IF NOT EXISTS last (book TEXT PRIMARY KEY, section TEXT);
+      CREATE TABLE IF NOT EXISTS folders (path TEXT PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS shelved (book TEXT PRIMARY KEY, folder TEXT); -- "" is the library itself
       CREATE TABLE IF NOT EXISTS words (id TEXT PRIMARY KEY, body TEXT, created INTEGER);
     `);
   }
@@ -68,6 +70,17 @@ export class Store {
   }
   setLast(book: string, section: string) {
     this.db.query("INSERT OR REPLACE INTO last VALUES (?, ?)").run(book, section);
+  }
+  /** Folders made or changed by hand, and the books moved by hand. The rest are where their import put them. */
+  folders(): string[] { return (this.db.query("SELECT path FROM folders").all() as Row[]).map((r) => r.path); }
+  shelved(): Map<string, string> { return new Map((this.db.query("SELECT book, folder FROM shelved").all() as Row[]).map((r) => [r.book, r.folder])); }
+  /** Moves books, and replaces the list of folders. */
+  arrange(moves: [book: string, folder: string][], folders: string[]) {
+    this.db.transaction(() => {
+      for (const [book, folder] of moves) this.db.query("INSERT OR REPLACE INTO shelved VALUES (?, ?)").run(book, folder);
+      this.db.query("DELETE FROM folders").run();
+      for (const f of new Set(folders)) if (f) this.db.query("INSERT INTO folders VALUES (?)").run(f);
+    })();
   }
   words(): Word[] {
     return (this.db.query("SELECT body FROM words ORDER BY created DESC").all() as Row[]).map((r) => JSON.parse(r.body));

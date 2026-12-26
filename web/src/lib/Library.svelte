@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { BookSummary } from "../../../server/types";
+  import { untrack } from "svelte";
+  import ChooseBooks from "./ChooseBooks.svelte";
   import { app, folderPath } from "./state.svelte";
 
   let { folder }: { folder?: string } = $props();
@@ -9,27 +11,77 @@
   // The folders directly in this one, or in the library.
   const folders = $derived.by(() => {
     const under = folder ? `${folder}/` : "";
-    const names = (app.shelf ?? []).filter((b) => b.folder?.startsWith(under)).map((b) => b.folder!.slice(under.length).split("/")[0]!);
-    return [...new Set(names)].sort().map((name) => ({ name, path: under + name, held: inside(under + name) }));
+    const names = app.folders.filter((f) => f.startsWith(under) && !f.slice(under.length).includes("/")).map((f) => f.slice(under.length));
+    return names.sort((a, b) => a.localeCompare(b)).map((name) => ({ name, path: under + name, held: inside(under + name) }));
   });
   const trail = $derived(folder?.split("/") ?? []);
+  const above = $derived(trail.slice(0, -1).join("/"));
+  const exists = $derived(!folder || app.folders.includes(folder));
+
+  // A new folder opens on the list of books to put in it.
+  let doing = $state<"" | "make" | "rename" | "delete" | "choose">(untrack(() => folder && app.folders.includes(folder) && !inside(folder).length && !app.folders.some((f) => f.startsWith(`${folder}/`)) ? "choose" : ""));
+  let name = $state(""), problem = $state(""), busy = $state(false);
+  function start(what: typeof doing) { doing = what; problem = ""; name = what === "rename" ? trail.at(-1)! : ""; }
+  async function change() {
+    const to = name.trim();
+    if (busy || (doing !== "delete" && !to)) return;
+    if (doing !== "delete" && to.includes("/")) { problem = "A folder’s name can’t have a slash in it."; return; }
+    busy = true;
+    const was = doing, path = was === "delete" ? above : [was === "make" ? folder : above, to].filter(Boolean).join("/");
+    problem = await app.arrange(was === "delete" ? { do: "delete", folder: folder! } : { do: was as "make" | "rename", folder: folder ?? "", name: to });
+    busy = false;
+    if (problem) return;
+    doing = "";
+    location.hash = path ? folderPath(path) : "#/";
+  }
+  const ready = (el: HTMLInputElement) => { el.focus(); el.select(); };
 </script>
 
 <main class="library">
   <div class="places"><a href="#/articles">Articles</a><a href="#/vocab">Vocab</a></div>
   {#if folder}<a class="back" href="#/">Library</a>{#each trail.slice(0, -1) as name, i}<a class="back" href={folderPath(trail.slice(0, i + 1).join("/"))}>{name}</a>{/each}{/if}
   <h1>{trail.at(-1) ?? "Your library"}</h1>
+  {#if app.shelf?.length && exists}
+    {#if doing === "make" || doing === "rename"}
+      <form class="arrange" onsubmit={(e) => { e.preventDefault(); void change(); }}>
+        <input type="text" aria-label="Folder name" placeholder="Folder name" maxlength="80" bind:value={name} onkeydown={(e) => { if (e.key === "Escape") doing = ""; }} {@attach ready} />
+        <button class="button" disabled={busy || !name.trim()}>{doing === "make" ? "Create" : "Rename"}</button>
+        <button type="button" class="quiet" onclick={() => (doing = "")}>Cancel</button>
+      </form>
+    {:else if doing === "delete"}
+      <div class="arrange">
+        <span>Delete this folder?{inside(folder!).length || folders.length ? ` What’s in it moves to ${above ? trail.at(-2) : "your library"}.` : ""}</span>
+        <button class="quiet" disabled={busy} onclick={change}>Delete</button>
+        <button class="quiet" onclick={() => (doing = "")}>Keep</button>
+      </div>
+    {:else if doing !== "choose"}
+      <div class="arrange">
+        {#if folder}<button class="quiet" onclick={() => start("choose")}>Add or remove books</button>{/if}
+        <button class="quiet" onclick={() => start("make")}>New folder</button>
+        {#if folder}
+          <button class="quiet" onclick={() => start("rename")}>Rename</button>
+          <button class="quiet" onclick={() => start("delete")}>Delete folder</button>
+        {/if}
+      </div>
+    {/if}
+    {#if problem}<p role="alert">{problem}</p>{/if}
+  {/if}
   {#if app.shelf?.length === 0}
     <p>No books yet. Import one from your terminal:</p>
     <pre>superbooks import path/to/book.pdf</pre>
-  {:else if app.shelf && folder && !books.length && !folders.length}
+  {:else if app.shelf && !exists}
     <p>There’s no folder with this name.</p>
+  {:else if folder && doing === "choose"}
+    <ChooseBooks {folder} {above} onclose={() => (doing = "")} />
+  {:else if app.shelf && folder && !books.length && !folders.length}
+    <p>This folder is empty.</p>
   {/if}
+  {#if doing !== "choose"}
   <ul>
     {#each folders as { name, path, held } (path)}
       <li>
         <a href={folderPath(path)}>
-          <span class="cover stack">{#each held.slice(0, 3) as b (b.id)}<img src="/api/fig/{b.id}/cover.png" alt="" />{/each}</span>
+          <span class="cover stack">{#each held.slice(0, 3) as b (b.id)}<img src="/api/fig/{b.id}/cover.png" alt="" />{:else}<span class="empty"></span>{/each}</span>
           <strong>{name}</strong>
           <span>Folder, {held.length} {held.length === 1 ? "book" : "books"}</span>
         </a>
@@ -48,4 +100,5 @@
       </li>
     {/each}
   </ul>
+  {/if}
 </main>

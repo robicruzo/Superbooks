@@ -6,6 +6,7 @@ export const COLORS = ["yellow", "blue", "green", "orange"] as const;
 class App {
   route = $state<string[]>(parse());
   shelf = $state.raw<BookSummary[] | null>(null);
+  folders = $state.raw<string[]>([]);      // "Fiction/Russian Literature" is inside "Fiction"
   book = $state.raw<Book | null>(null);
   saved = $state<Saved>({ highlights: [], notes: {}, answers: {}, graphs: {}, marks: {}, done: [], last: null });
   error = $state("");
@@ -35,7 +36,18 @@ class App {
   async loadShelf() {
     await flush();
     this.book = null;
-    this.shelf = await get<BookSummary[]>("/api/books");
+    [this.shelf, this.folders] = await Promise.all([get<BookSummary[]>("/api/books"), get<string[]>("/api/folders")]);
+  }
+  /** Changes the folders. Returns what went wrong, if anything did. */
+  async arrange(change: { do: "make" | "rename"; folder: string; name: string } | { do: "delete"; folder: string } | { do: "move"; books: Record<string, string> }): Promise<string> {
+    try {
+      const r = await fetch("/api/folders", { method: "PUT", body: JSON.stringify(change) });
+      if (r.status === 409) return "There’s already a folder with this name here.";
+      if (!r.ok) throw new Error();
+      const now = await r.json();
+      this.shelf = now.books; this.folders = now.folders;
+      return "";
+    } catch { return "This couldn’t be saved. Check that Superbooks is running, then try again."; }
   }
 
   async loadArticles() {
