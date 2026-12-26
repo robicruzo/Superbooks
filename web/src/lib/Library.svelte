@@ -2,14 +2,33 @@
   import type { BookSummary } from "../../../server/types";
   import { untrack } from "svelte";
   import ChooseBooks from "./ChooseBooks.svelte";
+  import { findBooks } from "./find";
   import { app, folderPath } from "./state.svelte";
 
   let { folder }: { folder?: string } = $props();
   const plain = (b: BookSummary) => b.title.replace(/^(The|A|An) /, "");
   const inside = (f: string) => (app.shelf ?? []).filter((b) => b.folder === f || b.folder?.startsWith(`${f}/`)).sort((a, b) => plain(a).localeCompare(plain(b)));
-  const books = $derived(folder ? inside(folder).filter((b) => b.folder === folder) : (app.shelf ?? []).filter((b) => !b.folder));
+  // A search looks through the whole library, wherever it's made.
+  let query = $state(""), field = $state<HTMLInputElement>();
+  const found = $derived(query.trim() ? findBooks(app.shelf ?? [], app.folders, query) : null);
+  function seek(e: KeyboardEvent) {
+    if (e.key === "Escape") query = "";
+    else if (e.key === "Enter") {
+      const to = found?.books[0] ? `#/${found.books[0].id}` : found?.folders[0] && folderPath(found.folders[0]);
+      if (to) location.hash = to;
+    } else return;
+    e.preventDefault();
+  }
+  function keys(e: KeyboardEvent) {
+    if (!field || !(e.key === "k" && (e.metaKey || e.ctrlKey) || (e.key === "/" && !(e.target as HTMLElement).closest("input")))) return;
+    e.preventDefault();
+    field.focus(); field.select();
+  }
+
+  const books = $derived(found ? found.books : folder ? inside(folder).filter((b) => b.folder === folder) : (app.shelf ?? []).filter((b) => !b.folder));
   // The folders directly in this one, or in the library.
   const folders = $derived.by(() => {
+    if (found) return found.folders.map((path) => ({ name: path.split("/").at(-1)!, path, held: inside(path) }));
     const under = folder ? `${folder}/` : "";
     const names = app.folders.filter((f) => f.startsWith(under) && !f.slice(under.length).includes("/")).map((f) => f.slice(under.length));
     return names.sort((a, b) => a.localeCompare(b)).map((name) => ({ name, path: under + name, held: inside(under + name) }));
@@ -37,11 +56,18 @@
   const ready = (el: HTMLInputElement) => { el.focus(); el.select(); };
 </script>
 
+<svelte:window onkeydown={keys} />
+
 <main class="library">
   <div class="places"><a href="#/articles">Articles</a><a href="#/vocab">Vocab</a></div>
   {#if folder}<a class="back" href="#/">Library</a>{#each trail.slice(0, -1) as name, i}<a class="back" href={folderPath(trail.slice(0, i + 1).join("/"))}>{name}</a>{/each}{/if}
   <h1>{trail.at(-1) ?? "Your library"}</h1>
-  {#if app.shelf?.length && exists}
+  {#if app.shelf?.length && exists && doing !== "choose"}
+    <div class="seek"><input type="search" placeholder="Search your library" aria-label="Search your library by title or author" bind:value={query} bind:this={field} onkeydown={seek} /></div>
+  {/if}
+  {#if found}
+    <p class="tally" role="status">{books.length || folders.length ? [folders.length && `${folders.length} ${folders.length === 1 ? "folder" : "folders"}`, books.length && `${books.length} ${books.length === 1 ? "book" : "books"}`].filter(Boolean).join(", ") : `Nothing in your library matches “${query.trim()}”.`}</p>
+  {:else if app.shelf?.length && exists}
     {#if doing === "make" || doing === "rename"}
       <form class="arrange" onsubmit={(e) => { e.preventDefault(); void change(); }}>
         <input type="text" aria-label="Folder name" placeholder="Folder name" maxlength="80" bind:value={name} onkeydown={(e) => { if (e.key === "Escape") doing = ""; }} {@attach ready} />
@@ -73,7 +99,7 @@
     <p>There’s no folder with this name.</p>
   {:else if folder && doing === "choose"}
     <ChooseBooks {folder} {above} onclose={() => (doing = "")} />
-  {:else if app.shelf && folder && !books.length && !folders.length}
+  {:else if app.shelf && folder && !found && !books.length && !folders.length}
     <p>This folder is empty.</p>
   {/if}
   {#if doing !== "choose"}
@@ -92,7 +118,8 @@
         <a href="#/{b.id}" title={[b.title, b.edition].filter(Boolean).join("\n")}>
           <span class="cover"><img src="/api/fig/{b.id}/cover.png" alt="" /></span>
           <strong>{b.title.split(":")[0]}</strong>
-          {#if b.author !== trail.at(-1)}<span>{b.author}</span>{/if}
+          {#if found || b.author !== trail.at(-1)}<span>{b.author}</span>{/if}
+          {#if found && b.folder && b.folder.split("/").at(-1) !== b.author}<span>In {b.folder.split("/").join(" / ")}</span>{/if}
           <span>
             {#if b.reference}Reference{:else if b.done === b.sections}Finished{:else if b.last}{b.done} of {b.sections} sections complete{:else}{b.sections} section{b.sections === 1 ? "" : "s"}{/if}
           </span>

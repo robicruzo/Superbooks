@@ -115,11 +115,19 @@ Select a word or short phrase while reading and choose **Add to vocab**. On a Ma
 - Focus mode, highlights, notes and **Add to vocab** work as they do in books.
 - Finishing an article moves it to the **Archive**, which you can search. Deleting one also deletes your highlights and notes on it. Words you saved from it stay in Vocab.
 
+## Writing notes
+
+Each chapter has a notes page that takes Markdown and formats it as you type. A line shows its symbols only while your cursor is on it.
+
+- `# ` starts a heading, `- ` or `1. ` a list, `- [ ] ` a checkbox, and `> ` a quote. `Tab` indents a list item.
+- `⌘B` is bold and `⌘I` italics. Paste a link over selected words to link them.
+- Tables and pictures stay as plain Markdown.
+
 ## Where things are kept
 
 On a Mac, `superbooks autostart on` keeps the reader running in the background, so http://localhost:4321 works without a terminal, also after a restart. `superbooks autostart off` undoes it. After an update to the app itself, run `superbooks autostart on` again to restart it. New books only need a page reload.
 
-Books and notes live in `~/.superbooks`, outside this repository. `superbooks.db` holds everything you write and `articles` holds your articles, so back up both. To get your notes as Markdown, open **All notes** and choose **Export as Markdown**.
+Books and notes live in `~/.superbooks`, outside this repository. `superbooks.db` holds everything you write and `articles` holds your articles, so back up both. To get your notes as Markdown, open **All notes**, or one chapter's notes, and choose **Export as Markdown**.
 
 Importing a book again keeps your notes. Highlights find their words again if the text moved within its paragraph.
 
@@ -282,7 +290,7 @@ The handbook and *Working with Concepts* have no exercises and don't track what 
 
 | Key | Does |
 | --- | --- |
-| `/` or `⌘K` | Search the book, your notes and your answers |
+| `/` or `⌘K` | Search the book, your notes and your answers. In the library, find a book or folder by title or author, whatever folder it's in |
 | `←` `→` | Previous or next section |
 | `Esc` | Close a note or search |
 

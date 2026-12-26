@@ -39,7 +39,7 @@
   });
 
   function keys(e: KeyboardEvent) {
-    const typing = (e.target as HTMLElement).closest("textarea, input, dialog");
+    const typing = (e.target as HTMLElement).closest("textarea, input, dialog, [contenteditable=true]");
     if (ready && (e.key === "k" && (e.metaKey || e.ctrlKey) || (e.key === "/" && !typing))) { e.preventDefault(); searching = true; return; }
     if (typing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !section) return;
     if (app.focusing) return;      // the arrows move by sentence there

@@ -52,6 +52,8 @@ test("exports Markdown in book order", async () => {
   const at = ["## Lesson 1: First", "My notes", "> Hello", "A greeting", "> Second", "2. second (missed)", "10. tenth"].map((x) => md.indexOf(x));
   expect(at).toEqual([...at].sort((a, b) => a - b));
   expect(at[0]).toBeGreaterThan(-1);
+  expect(await (await fetch(`${base}/api/export/demo/one`)).text()).toContain("My notes");
+  expect((await fetch(`${base}/api/export/demo/none`)).status).toBe(404);
 });
 
 test("deletes highlights and clears completion", async () => {

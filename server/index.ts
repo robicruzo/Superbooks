@@ -162,9 +162,9 @@ export function serve(port: number, home = defaultHome()) {
         const f = Bun.file(join(shelf, id, "fig", item));
         if (await f.exists()) return new Response(f);
       }
-      if (kind === "export") {
-        return new Response(exportMarkdown(book, store.saved(id)), { headers: {
-          "content-type": "text/markdown; charset=utf-8", "content-disposition": `attachment; filename="${id}-notes.md"` } });
+      if (kind === "export" && (!item || book.chapters.some((c) => c.id === item))) {
+        return new Response(exportMarkdown(book, store.saved(id), item), { headers: {
+          "content-type": "text/markdown; charset=utf-8", "content-disposition": `attachment; filename="${id}${item && `-${item}`}-notes.md"` } });
       }
       return json({ error: "Not found" }, 404);
     }

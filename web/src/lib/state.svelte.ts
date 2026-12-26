@@ -128,6 +128,9 @@ class App {
     return at;
   });
 
+  /** Saves what's waiting. False if it couldn't be. */
+  async settle() { await flush(); return !this.unsaved; }
+
   addHighlight(section: string, spans: Span[], color: string): Highlight {
     const h = { id: crypto.randomUUID(), section, spans, color, note: "", created: Date.now() };
     this.saved.highlights.push(h);

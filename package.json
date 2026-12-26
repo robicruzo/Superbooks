@@ -14,6 +14,11 @@
     "test": "bun test"
   },
   "devDependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
     "@mozilla/readability": "0.6.0",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@types/bun": "^1.5.0",
