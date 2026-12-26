@@ -83,11 +83,21 @@ Select a word or short phrase while reading and choose **Add to vocab**. On a Ma
 | `→` / `←` | I knew it / Not yet |
 | `1` to `4` | Choose an answer |
 
+## Articles
+
+**Articles**, at the top right of the library, keeps articles from the web. Choose **Add article** and paste the link. Superbooks fetches the page, and you check the text before saving. Click a line in the preview to leave it out.
+
+- For The Economist, The Atlantic, the Financial Times, The New York Times, Bloomberg and The Wall Street Journal, a box opens for the article's text. In Firefox, turn on Reader View (`⌥⌘R`), select all, copy, and paste it there. The same box opens for any other site that refuses or sends only the start of an article.
+- Superbooks fetches pages without your sign-ins and never reads your browser's.
+- Only the text is kept. Where it recognizes a chart, a line links to the original.
+- Focus mode, highlights, notes and **Add to vocab** work as they do in books.
+- Finishing an article moves it to the **Archive**, which you can search. Deleting one also deletes your highlights and notes on it. Words you saved from it stay in Vocab.
+
 ## Where things are kept
 
 On a Mac, `superbooks autostart on` keeps the reader running in the background, so http://localhost:4321 works without a terminal, also after a restart. `superbooks autostart off` undoes it. After an update to the app itself, run `superbooks autostart on` again to restart it. New books only need a page reload.
 
-Books and notes live in `~/.superbooks`, outside this repository. `superbooks.db` holds everything you write, so back up that file. To get your notes as Markdown, open **All notes** and choose **Export as Markdown**.
+Books and notes live in `~/.superbooks`, outside this repository. `superbooks.db` holds everything you write and `articles` holds your articles, so back up both. To get your notes as Markdown, open **All notes** and choose **Export as Markdown**.
 
 Importing a book again keeps your notes. Highlights find their words again if the text moved within its paragraph.
 

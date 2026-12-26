@@ -110,6 +110,11 @@ export function picture(root: HTMLElement, spans: Span[]): { form: string; sente
   return { form, sentence: part.replaceAll(NOTE, "").replace(/\s+/g, " ").trim() };
 }
 
+/** "The Economist, December 24, 2026, 6 min" */
+export const credits = (a: { site: string; date: string; words: number }) => [a.site,
+  a.date && new Date(`${a.date}T12:00`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }),
+  `${Math.max(1, Math.round(a.words / 230))} min`].filter(Boolean).join(", ");
+
 const fold = (s: string) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-");
 
 /** Two characters, or one that isn't plain A–Z: a single "ʤ" or "ጨ" is worth looking up. */

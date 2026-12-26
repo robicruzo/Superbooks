@@ -3,11 +3,11 @@
   import type { Definition } from "../../../server/entries";
   import { blank, same, today } from "../../../server/words";
   import Meaning from "./Meaning.svelte";
-  import { app } from "./state.svelte";
+  import { app, short } from "./state.svelte";
 
   let { form, sentence, at, x, y, onclose }: { form: string; sentence: string; at: string; x: number; y: number; onclose: () => void } = $props();
 
-  let w = $state(untrack(() => ({ ...blank(form, today()), form, sentence, at, from: app.book!.title.split(":")[0]! })));
+  let w = $state(untrack(() => ({ ...blank(form, today()), form, sentence, at, from: short(app.book!) })));
   let found = $state<Definition | null>();
   let box = $state<HTMLElement>(), button = $state<HTMLButtonElement>();
   let failed = $state(false);

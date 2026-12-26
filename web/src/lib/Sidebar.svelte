@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Chapter, TextBlock } from "../../../server/types";
-  import { app, folderPath } from "./state.svelte";
+  import { app, folderPath, short } from "./state.svelte";
   import Tick from "./Tick.svelte";
 
   let { current, onsearch, onfocus }: { current: string; onsearch: () => void; onfocus?: () => void } = $props();
@@ -22,11 +22,11 @@
 
 <aside>
   <header>
-    <a class="back" href={book.folder ? folderPath(book.folder) : "#/"}>{book.folder?.split("/").at(-1) ?? "Library"}</a>
-    <p class="book">{book.title.split(":")[0]}</p>
-    {#if !book.reference}<progress max={total} value={done} aria-label="Sections complete"></progress>
+    <a class="back" href={book.article ? "#/articles" : book.folder ? folderPath(book.folder) : "#/"}>{book.article ? "Articles" : book.folder?.split("/").at(-1) ?? "Library"}</a>
+    <p class="book">{short(book)}</p>
+    {#if !book.reference && !book.article}<progress max={total} value={done} aria-label="Sections complete"></progress>
     <p class="count">{done} of {total} sections complete</p>{/if}
-    <button class="find" onclick={onsearch}><span>Search book and notes</span><kbd>/</kbd></button>
+    <button class="find" onclick={onsearch}><span>Search {book.article ? "article" : "book"} and notes</span><kbd>/</kbd></button>
     {#if onfocus}<button class="find" onclick={onfocus}><span>Read one sentence at a time</span><kbd>F</kbd></button>{/if}
   </header>
 
@@ -54,7 +54,7 @@
             </li>
           {/each}
           <li class="mine">
-            <a href="#/{book.id}/{c.id}.notes" aria-current={current === `${c.id}.notes` ? "page" : undefined}>My notes on this {c.label.match(/^(Lesson|Essay|Selection) /)?.[1]!.toLowerCase() ?? "chapter"}</a>
+            <a href="#/{book.id}/{c.id}.notes" aria-current={current === `${c.id}.notes` ? "page" : undefined}>My notes on this {c.label.match(/^(Lesson|Essay|Selection) /)?.[1]!.toLowerCase() ?? (book.article ? "article" : "chapter")}</a>
           </li>
         </ul>
       {/if}

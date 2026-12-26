@@ -1,0 +1,64 @@
+import { afterAll, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { serve } from "../server/index";
+import { blank } from "../server/words";
+import { address, dated, junk, paywalled } from "../web/src/lib/clip";
+
+const home = mkdtempSync(join(tmpdir(), "superbooks-articles-"));
+const app = serve(0, home), base = `http://127.0.0.1:${app.server.port}/api`;
+afterAll(async () => { await app.stop(); rmSync(home, { recursive: true }); });
+const put = (path: string, body: unknown, headers = {}) => fetch(base + path, { method: "PUT", body: JSON.stringify(body), headers });
+const draft = { url: "https://example.com/a", title: "Rivers: A Report", author: "A. Writer", site: "Example", date: "2026-12-24",
+  blocks: [{ t: "p", r: [["The river ", ""], ["rose", "i out:https://example.com/r?to:x"]] }, { t: "h2", r: [["Later", ""]] }, { t: "table", rows: [[[["a", ""]], [["b", ""]]]] }] };
+
+test("keeps an article, archives it, finds it and deletes it with its notes", async () => {
+  const { id } = await (await put("/articles", draft)).json() as any;
+  expect(id).toBe("article-rivers-a-report");
+  expect((await (await put("/articles", draft)).json() as any).id).toBe("article-rivers-a-report-2");
+  const book = await (await fetch(`${base}/books/${id}`)).json() as any;
+  expect(book.chapters[0].sections[0].blocks.map((b: any) => b.id)).toEqual(["a.1.1", "a.1.2", "a.1.3"]);
+  expect(book.article.words).toBe(6);
+  expect(await (await fetch(`${base}/books`)).json()).toEqual([]);
+
+  await put(`/done/${id}/a.1`, { done: true });
+  await put(`/notes/${id}/a`, { body: "Mine" });
+  const word = { ...blank("rose"), at: `${id}/a.1/a.1.1`, from: "Rivers" };
+  await put(`/words/${word.id}`, word);
+  const find = async (q: string) => (await (await fetch(`${base}/articles?q=${q}`)).json() as any[]).map((a) => [a.id, a.done]);
+  expect(await find("river%20rose")).toContainEqual([id, true]);
+  expect(await find("nowhere")).toEqual([]);
+
+  expect((await fetch(`${base}/articles/${id}`, { method: "DELETE" })).status).toBe(200);
+  expect(existsSync(join(home, "articles", `${id}.json`))).toBe(false);
+  expect(await find("")).toEqual([["article-rivers-a-report-2", false]]);
+  expect((await fetch(`${base}/saved/${id}`)).status).toBe(404);
+  expect((await (await fetch(`${base}/words`)).json() as any)[0]).toMatchObject({ word: "rose", at: "", from: "Rivers" });
+});
+
+test("refuses drafts that could carry anything but text", async () => {
+  for (const bad of [{ ...draft, title: " " }, { ...draft, url: "javascript:alert(1)" }, { ...draft, blocks: [] },
+    { ...draft, blocks: [{ t: "p", r: [["x", "out:javascript:alert(1)"]] }] }, { ...draft, blocks: [{ t: "fig", src: "x" }] }]) expect((await put("/articles", bad)).status).toBe(400);
+  expect((await put("/articles", draft, { origin: "https://evil.example" })).status).toBe(403);
+  expect((await fetch(`${base}/articles/..%2Fsuperbooks`, { method: "DELETE" })).status).toBe(404);
+  for (const url of ["http://localhost:4321/", "http://127.0.0.1/", "http://192.168.1.1/", "file:///etc/hosts", "nonsense"]) expect(await (await put("/page", { url })).json()).toEqual({ problem: "address" });
+});
+
+test("tidies links, and knows the sites that need a sign-in", () => {
+  expect(address("nytimes.com/2026/12/24/x.html?smid=url-share&utm_source=a#top")).toBe("https://nytimes.com/2026/12/24/x.html");
+  expect(address("https://example.com/?id=4")).toBe("https://example.com/?id=4");
+  expect(address("javascript:alert(1)")).toBeNull();
+  expect(address("two words.com")).toBeNull();
+  expect(paywalled("https://www.ft.com/content/1")).toBe(true);
+  expect(paywalled("https://cooking.nytimes.com/x")).toBe(true);
+  expect(paywalled("https://notft.com/")).toBe(false);
+});
+
+test("reads dates, and tells buttons from sentences", () => {
+  expect(dated("https://x.com/2026/12/24/a")).toBe("2026-12-24");
+  expect(["Dec. 24, 2026", "December 24th 2026", "Published 24 December 2026", "2026-12-24T08:00Z"].map(dated)).toEqual(Array(4).fill("2026-12-24"));
+  expect(dated("May they 2026")).toBe("");
+  expect(["Advertisement", "SKIP ADVERTISEMENT", "5 min read", "Listen to this article", "Share this article", "Share full article 312", "Ann B. Lee/AP", "Ann Lee/Getty Images"].map(junk)).toEqual(Array(8).fill(true));
+  expect(["Listen to them, he said, and you will learn.", "Share prices fell.", "Image is everything in politics.", "He used the and/or rule."].map(junk)).toEqual(Array(4).fill(false));
+});

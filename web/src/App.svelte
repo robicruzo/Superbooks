@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { app, go } from "./lib/state.svelte";
+  import { app, go, short } from "./lib/state.svelte";
+  import Articles from "./lib/Articles.svelte";
   import Library from "./lib/Library.svelte";
   import Missed from "./lib/Missed.svelte";
   import Notes from "./lib/Notes.svelte";
@@ -13,11 +14,12 @@
   let searching = $state(false);
   const folder = $derived(app.route[0] === "folder" ? app.route.slice(1).join("/") : undefined);
   const vocab = $derived(app.route[0] === "vocab");
-  const [bookId, page, block] = $derived(folder !== undefined || vocab ? [] : [app.route[0], app.route[1], app.route[2]]);
+  const articles = $derived(app.route[0] === "articles");
+  const [bookId, page, block] = $derived(folder !== undefined || vocab || articles ? [] : [app.route[0], app.route[1], app.route[2]]);
 
   $effect(() => {
     app.error = "";
-    (vocab ? app.loadWords() : bookId ? app.open(bookId) : app.loadShelf()).catch((e) => { app.error = e instanceof TypeError ? "Superbooks isn’t running. Start it from your terminal, then reload." : e.message; });
+    (articles ? app.loadArticles() : vocab ? app.loadWords() : bookId ? app.open(bookId) : app.loadShelf()).catch((e) => { app.error = e instanceof TypeError ? "Superbooks isn’t running. Start it from your terminal, then reload." : e.message; });
   });
 
   const ready = $derived(app.book && app.book.id === bookId);
@@ -32,7 +34,7 @@
   $effect(() => { void app.route; menu = false; });
   $effect(() => {
     const name = section?.title ?? (chapter ? `Notes on ${chapter.title}` : page === "notes" ? "All notes" : page === "missed" ? (app.book?.graphs ? "Come back to these" : "Missed items") : "");
-    document.title = vocab ? "Vocab · Superbooks" : app.book && name ? `${name} · ${app.book.title.split(":")[0]}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
+    document.title = articles ? "Articles · Superbooks" : vocab ? "Vocab · Superbooks" : app.book && name ? app.book.article && section ? name : `${name} · ${short(app.book)}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
   });
 
   function keys(e: KeyboardEvent) {
@@ -55,6 +57,8 @@
 
 {#if app.error}
   <main class="message"><p>{app.error}</p><a href="#/">Go to your library</a></main>
+{:else if articles}
+  {#key app.route[1]}<Articles page={app.route[1]} />{/key}
 {:else if vocab}
   {#key app.route[1]}<Vocab page={app.route[1]} />{/key}
 {:else if !bookId}

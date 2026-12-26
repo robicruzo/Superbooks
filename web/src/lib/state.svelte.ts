@@ -1,4 +1,4 @@
-import type { Book, BookSummary, Chapter, Graph, Highlight, Mark, Saved, Section, Span } from "../../../server/types";
+import type { ArticleSummary, Book, BookSummary, Chapter, Graph, Highlight, Mark, Saved, Section, Span } from "../../../server/types";
 import type { Word } from "../../../server/words";
 
 export const COLORS = ["yellow", "blue", "green", "orange"] as const;
@@ -16,6 +16,7 @@ class App {
   focusing = $state(false);      // one sentence lit at a time
   big = $state(localStorage.getItem("big") !== "off");      // with larger text there
 
+  articles = $state.raw<ArticleSummary[] | null>(null);      // newest first
   words = $state.raw<Word[] | null>(null);      // the vocab list, newest first
 
   sections = $derived(this.book?.chapters.flatMap((c) => c.sections) ?? []);
@@ -35,6 +36,22 @@ class App {
     await flush();
     this.book = null;
     this.shelf = await get<BookSummary[]>("/api/books");
+  }
+
+  async loadArticles() {
+    await flush();
+    this.articles = await get<ArticleSummary[]>("/api/articles");
+  }
+  /** Finished articles are the archive. */
+  archive(id: string, done: boolean) {
+    this.articles = this.articles!.map((a) => (a.id === id ? { ...a, done } : a));
+    if (this.book?.id === id) this.book = null;      // so its page is read afresh
+    save(`/api/done/${id}/a.1`, { done }, 0);
+  }
+  dropArticle(id: string) {
+    this.articles = this.articles!.filter((a) => a.id !== id);
+    if (this.book?.id === id) this.book = null;
+    save(`/api/articles/${id}`, null, 0);
   }
 
   async loadWords() {
@@ -130,6 +147,8 @@ class App {
 }
 
 function parse() { return location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent); }
+/** A title without its subtitle. An article's colon is part of its headline. */
+export const short = (b: Book) => (b.article ? b.title : b.title.split(":")[0]!);
 /** The address of a folder, which may be inside others. */
 export const folderPath = (folder: string) => `#/folder/${folder.split("/").map(encodeURIComponent).join("/")}`;
 

@@ -16,7 +16,7 @@
 </script>
 
 <main class="library">
-  <a class="to-vocab" href="#/vocab">Vocab</a>
+  <div class="places"><a href="#/articles">Articles</a><a href="#/vocab">Vocab</a></div>
   {#if folder}<a class="back" href="#/">Library</a>{#each trail.slice(0, -1) as name, i}<a class="back" href={folderPath(trail.slice(0, i + 1).join("/"))}>{name}</a>{/each}{/if}
   <h1>{trail.at(-1) ?? "Your library"}</h1>
   {#if app.shelf?.length === 0}

@@ -177,14 +177,14 @@
   {#if writing}
     <form onsubmit={(e) => { e.preventDefault(); keep(); }}>
       <input bind:value={line} {@attach attend} aria-label="Its point, in your words" placeholder="Its point, in your words" onkeydown={(e) => { if (e.key === "Escape") { e.stopPropagation(); writing = false; } }} />
-      <span><kbd>Return</kbd> saves it to this chapter’s notes</span>
+      <span><kbd>Return</kbd> saves it to this {app.book!.article ? "article" : "chapter"}’s notes</span>
     </form>
   {:else if now?.kind === "back"}
     <p><strong>What was the point?</strong></p>
     <p><kbd>Space</kbd> go on <kbd>↑</kbd> read it again <kbd>N</kbd> write it down {@render choice()}</p>
   {:else if now?.kind === "end"}
-    <p><strong>That’s the end of this section.</strong></p>
-    <p><kbd>Space</kbd> {last ? "finish" : "go on to the next one"} <kbd>Esc</kbd> stop here</p>
+    <p><strong>That’s the end of this {app.book!.article ? "article" : "section"}.</strong></p>
+    <p><kbd>Space</kbd> {app.book!.article ? "move it to the archive" : last ? "finish" : "go on to the next one"} <kbd>Esc</kbd> stop here</p>
   {:else if now}
     <p>{now.kind === "whole" ? "\u00a0" : now.left ? `${now.left} more ${now.left === 1 ? "sentence" : "sentences"} in this paragraph` : "Last sentence of this paragraph"}</p>
     {#if moves < 4}<p><kbd>Space</kbd> next <kbd>←</kbd> back <kbd>↑</kbd> start of the paragraph {@render choice()} <button onclick={turnBig}><kbd>B</kbd> {app.big ? "smaller text" : "bigger text"}</button> <kbd>Esc</kbd> leave</p>{/if}

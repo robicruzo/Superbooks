@@ -1,10 +1,12 @@
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, normalize } from "node:path";
+import { Articles, fetchPage } from "./articles";
 import { define } from "./dictionary";
+import { lineText, validDraft } from "./draft";
 import { exportMarkdown } from "./export";
 import { Store } from "./store";
-import type { Book, BookSummary, Graph, Highlight } from "./types";
+import type { ArticleSummary, Book, BookSummary, Graph, Highlight } from "./types";
 import type { Word } from "./words";
 
 export const defaultHome = () => process.env.SUPERBOOKS_HOME ?? join(homedir(), ".superbooks");
@@ -33,11 +35,12 @@ function validWord(w: any): w is Word {
 export function serve(port: number, home = defaultHome()) {
   const store = new Store(home);
   const shelf = join(home, "books");
+  const articles = new Articles(join(home, "articles"));
   const cache = new Map<string, { at: number; book: Book }>();
 
   async function load(id: string): Promise<Book | null> {
     if (!/^[\w-]+$/.test(id)) return null;
-    const file = Bun.file(join(shelf, id, "book.json"));
+    const file = Bun.file(id.startsWith("article-") ? articles.file(id) : join(shelf, id, "book.json"));
     if (!(await file.exists())) return null;
     const hit = cache.get(id);
     if (hit?.at === file.lastModified) return hit.book;
@@ -59,7 +62,21 @@ export function serve(port: number, home = defaultHome()) {
     return out;
   }
 
-  async function api(req: Request, path: string[]): Promise<Response> {
+  /** Newest first. A query looks through the whole text. */
+  async function kept(query: string): Promise<ArticleSummary[]> {
+    const fold = (s: string) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"'), q = fold(query.trim());
+    const out: ArticleSummary[] = [];
+    for (const id of articles.ids()) {
+      const b = await load(id);
+      if (!b?.article) continue;
+      const text = () => fold([b.title, b.author, b.article!.site, ...b.chapters[0]!.sections[0]!.blocks.map((x) => lineText(x as any))].join("\n"));
+      if (q && !text().includes(q)) continue;
+      out.push({ id, title: b.title, author: b.author, ...b.article, done: store.saved(id).done.length > 0 });
+    }
+    return out.sort((a, b) => b.added - a.added);
+  }
+
+  async function api(req: Request, path: string[], params: URLSearchParams): Promise<Response> {
     const [kind, id = "", item = ""] = path;
     if (kind === "ping") return json({ app: "superbooks" });
     if (kind === "books" && !id) return json(await summaries());
@@ -85,6 +102,17 @@ export function serve(port: number, home = defaultHome()) {
       }
       store.putWords(body);
       return json(body);
+    }
+    if (kind === "page" && req.method === "PUT") {
+      const body = await req.json().catch(() => null) as any;
+      return isText(body?.url) ? json(await fetchPage(body.url)) : json({ error: "Bad request" }, 400);
+    }
+    if (kind === "articles") {
+      if (req.method === "GET" && !id) return json(await kept(params.get("q") ?? ""));
+      if (req.method === "DELETE" && articles.ids().includes(id)) { articles.remove(id); cache.delete(id); store.forget(id); return json({ ok: true }); }
+      if (req.method !== "PUT" || id) return json({ error: "Not found" }, 404);
+      const body = await req.json().catch(() => null) as any;
+      return validDraft(body) ? json({ id: await articles.add(body) }) : json({ error: "Bad request" }, 400);
     }
     const book = await load(id);
     if (!book) return json({ error: "No such book" }, 404);
@@ -131,7 +159,7 @@ export function serve(port: number, home = defaultHome()) {
       let parts: string[];
       try { parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent); }
       catch { return new Response("Bad request", { status: 400 }); }
-      if (parts[0] === "api") return api(req, parts.slice(1));
+      if (parts[0] === "api") return api(req, parts.slice(1), url.searchParams);
 
       const wanted = normalize(join(DIST, ...parts));
       const file = Bun.file(wanted.startsWith(DIST + "/") ? wanted : join(DIST, "index.html"));

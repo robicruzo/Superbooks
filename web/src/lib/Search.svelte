@@ -29,7 +29,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog class="search" {@attach open} onclose={onclose} onclick={(e) => { if (e.target === e.currentTarget) onclose(); }}>
   <!-- svelte-ignore a11y_autofocus -->
-  <input type="search" autofocus placeholder={app.book!.reference ? "Search the book and your notes" : "Search the book, your notes and answers"} aria-label="Search" bind:value={query} onkeydown={keys} />
+  <input type="search" autofocus placeholder={app.book!.article ? "Search the article and your notes" : app.book!.reference ? "Search the book and your notes" : "Search the book, your notes and answers"} aria-label="Search" bind:value={query} onkeydown={keys} />
   {#if searchable(query)}
     <p class="count" role="status">{found.total === 0 ? `Nothing matches “${query.trim()}”.` : `${found.total} ${found.total === 1 ? "match" : "matches"}${found.total > found.hits.length ? `, showing the first ${found.hits.length}` : ""}`}</p>
     <ol bind:this={list}>

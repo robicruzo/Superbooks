@@ -8,7 +8,7 @@
   import Focus from "./Focus.svelte";
   import Inline from "./Inline.svelte";
   import { app, COLORS, go } from "./state.svelte";
-  import { picture, selectedSpans } from "./text";
+  import { credits, picture, selectedSpans } from "./text";
 
   let { section, block }: { section: Section; block?: string } = $props();
   const chapter = $derived(app.chapterOf(section.id)!);
@@ -120,6 +120,7 @@
 
   function finish() {
     if (!app.book!.reference && !section.extra) app.setDone(section.id, true);
+    if (app.book!.article) go("articles");
     if (next) go(`${app.book!.id}/${next.id}`);
   }
 </script>
@@ -134,6 +135,7 @@
       {#if chapter.label}<p>{chapter.label}</p>{/if}
       <h1>{chapter.title}</h1>
       {#if chapter.by}<p class="by">{chapter.by}</p>{/if}
+      {#if app.book!.article}<p>{credits(app.book!.article)}{#if app.book!.article.url}. <a class="ref" href={app.book!.article.url} target="_blank" rel="noreferrer">Original</a>{/if}</p>{/if}
       {#each chapter.epigraph ?? [] as e}
         <blockquote><Inline id="epigraph" runs={e.q} fixed /><cite><Inline id="epigraph" runs={e.by} fixed /></cite></blockquote>
       {/each}
@@ -153,9 +155,9 @@
   <footer class="turn">
     {#if !app.book!.reference && !section.extra}<div class="finish">
       {#if isDone}
-        <span>You completed this section.</span><button class="quiet" onclick={() => app.setDone(section.id, false)}>Mark as not done</button>
+        <span>{app.book!.article ? "This is in your archive." : "You completed this section."}</span><button class="quiet" onclick={() => app.setDone(section.id, false)}>{app.book!.article ? "Move it back to your list" : "Mark as not done"}</button>
       {:else}
-        <button class="button" onclick={finish}>{next ? "Complete and continue" : "Complete"}</button>
+        <button class="button" onclick={finish}>{app.book!.article ? "Done, move to archive" : next ? "Complete and continue" : "Complete"}</button>
       {/if}
     </div>{/if}
     <div class="ways">

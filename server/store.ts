@@ -77,5 +77,12 @@ export class Store {
     this.db.transaction(() => { for (const w of words) put.run(w.id, JSON.stringify(w), w.created); })();
   }
   deleteWord(id: string) { this.db.query("DELETE FROM words WHERE id = ?").run(id); }
+  /** Everything written in a book or article. Words saved from it stay, without the way back. */
+  forget(book: string) {
+    this.db.transaction(() => {
+      for (const t of ["highlights", "notes", "answers", "marks", "graphs", "done", "last"]) this.db.query(`DELETE FROM ${t} WHERE book = ?`).run(book);
+      this.putWords(this.words().filter((w) => w.at.startsWith(`${book}/`)).map((w) => ({ ...w, at: "" })));
+    })();
+  }
   close() { this.db.close(); }
 }

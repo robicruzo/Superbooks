@@ -74,7 +74,11 @@ export interface Book {
   folder?: string;
   /** The section to open first. */
   start?: string;
+  /** An article from the web, kept as a book of one section. */
+  article?: { url: string; site: string; date: string; words: number; added: number };
 }
+
+export interface ArticleSummary { id: string; title: string; author: string; url: string; site: string; date: string; words: number; added: number; done: boolean }
 
 /** A stretch of text inside one block: block id, start, end, and the words themselves. */
 export interface Span { b: string; s: number; e: number; q: string }
