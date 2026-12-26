@@ -77,7 +77,7 @@ Press `F` in any section, or choose **Read one sentence at a time** in the sideb
 
 After a paragraph of some length, all of it lights up, so you can check that you got its point. If you'd rather go straight on, press `P`; `N` then works on a paragraph's last sentence. Click any sentence to go to it. Figures, tables, formulas and verse each count as one step. Footnotes are skipped; click a note's number to read it.
 
-With a goal, the top corner counts towards it, and reading stops at the end of a paragraph once you meet it. `Space` then reads as much again and `Esc` stops. The clock runs only while you're reading this way. The goal starts afresh each time you open the app, until you choose **no goal**.
+With a goal, the top corner shows how far you are while you move the mouse, and reading stops at the end of a paragraph once you meet it. `Space` then reads as much again and `Esc` stops. The clock runs only while you're reading this way. The goal starts afresh each time you open the app, until you choose **no goal**.
 
 Each section remembers the sentence you stopped at. That place and your choices with `P`, `B` and `G` are kept in your browser, not in `superbooks.db`.
 

@@ -15,14 +15,14 @@
   /** Words on a slide. At the size of the slides, that's about ten lines. */
   const MOST = 100;
   const slides = untrack(() => app.slides);
-  /** On the slides, the keys are listed only while the mouse moves, and for two seconds after. */
+  /** How far you are towards a goal, and the keys on the slides, show only while the mouse moves, and for two seconds after. */
   let stirred = $state(false);
   let rest: ReturnType<typeof setTimeout> | undefined;
   let spot = "";
   function stir(e: MouseEvent) {
     const here = `${e.screenX},${e.screenY}`, moved = !!spot && here !== spot;      // a slide changing under a still mouse isn't a movement
     spot = here;
-    if (!slides || !moved) return;
+    if (!moved) return;
     stirred = true;
     clearTimeout(rest);
     rest = setTimeout(() => (stirred = false), 2000);
@@ -342,7 +342,7 @@
 {#snippet aim()}<button onclick={() => (choosing = true)}><kbd>G</kbd> {app.goal ? "change the goal" : "set a goal"}</button>{/snippet}
 
 {#if app.goal && !app.goal.met && !app.recalling}
-  <p class="goal">{app.goal.unit === "paragraphs" ? `${app.goal.done} of ${app.goal.of} paragraphs` : left > 1 ? `${left} minutes left` : left === 1 ? "Last minute" : "Time’s up after this paragraph"}</p>
+  <p class={["goal", { still: !stirred }]}>{app.goal.unit === "paragraphs" ? `${app.goal.done} of ${app.goal.of} paragraphs` : left > 1 ? `${left} minutes left` : left === 1 ? "Last minute" : "Time’s up after this paragraph"}</p>
 {/if}
 
 <div class={["pace", { still: slides && !stirred && !writing && !choosing && !app.recalling }]}>

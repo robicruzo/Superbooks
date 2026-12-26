@@ -477,7 +477,8 @@ textarea::placeholder { color: var(--soft); }
 .part-of { position: fixed; right: 26px; bottom: 20px; z-index: 10; color: var(--soft); font: 20px/1 var(--sans); font-variant-numeric: tabular-nums; }
 ::highlight(now) { color: var(--ink); }
 .pic::highlight(now) { color: transparent; }
-.goal { position: fixed; top: 20px; right: 26px; z-index: 10; color: var(--soft); font: 15px/1.4 var(--sans); font-variant-numeric: tabular-nums; }
+.goal.still { opacity: 0; }
+.goal { transition: opacity .25s; position: fixed; top: 20px; right: 26px; z-index: 10; color: var(--soft); font: 15px/1.4 var(--sans); font-variant-numeric: tabular-nums; }
 .pace { position: fixed; inset: auto 0 0; z-index: 9; min-height: 84px; padding: 14px 20px 18px; background: var(--paper); color: var(--soft); text-align: center; font: 15px/1.5 var(--sans); }
 .pace p { margin: 0; }
 .pace strong { font-weight: 500; color: var(--ink); }
