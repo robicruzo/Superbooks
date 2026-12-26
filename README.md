@@ -56,6 +56,10 @@ Superbooks can import these books, and works out which one you gave it:
 
 Another book needs its own importer that writes the same `book.json` (see `server/types.ts`), plus a line in `importer/import_book.py`.
 
+## Picking up where you left off
+
+The top of the library shows the last four books or articles you were reading. Each opens at the paragraph you were on. A book joins the row once you've spent 15 seconds in a section or moved through it by sentence, so a quick look doesn't count, and leaves it when it's finished.
+
 ## Reading one sentence at a time
 
 Press `F` in any section, or choose **Read one sentence at a time** in the sidebar. The sentence you're on stays lit and the rest of the page goes faint.
@@ -68,11 +72,14 @@ Press `F` in any section, or choose **Read one sentence at a time** in the sideb
 | `N` | At the end of a paragraph, write down its point in the chapter's notes |
 | `P` | Turn the stop after each paragraph off or on |
 | `B` | Bigger or normal text |
+| `G` | Set a goal: 5 or 10 paragraphs, or 5 or 15 minutes |
 | `Esc` | Leave |
 
 After a paragraph of some length, all of it lights up, so you can check that you got its point. If you'd rather go straight on, press `P`; `N` then works on a paragraph's last sentence. Click any sentence to go to it. Figures, tables, formulas and verse each count as one step. Footnotes are skipped; click a note's number to read it.
 
-Each section remembers the sentence you stopped at. That place and your choices with `P` and `B` are kept in your browser, not in `superbooks.db`.
+With a goal, the top corner counts towards it, and reading stops at the end of a paragraph once you meet it. `Space` then reads as much again and `Esc` stops. The clock runs only while you're reading this way. The goal starts afresh each time you open the app, until you choose **no goal**.
+
+Each section remembers the sentence you stopped at. That place and your choices with `P`, `B` and `G` are kept in your browser, not in `superbooks.db`.
 
 ## Reading as slides
 

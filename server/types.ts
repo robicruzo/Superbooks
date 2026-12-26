@@ -98,6 +98,8 @@ export interface Saved {
   done: string[];
   last: string | null;
 }
+/** A book or article being read, and the paragraph to go back to. */
+export interface Reading { id: string; title: string; site?: string; section: string; block: string; where: string }
 export interface BookSummary {
   id: string; title: string; author: string; edition: string; sections: number; done: number; last: string | null; reference?: true; folder?: string;
 }

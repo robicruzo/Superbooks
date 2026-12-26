@@ -53,7 +53,7 @@
 
 <svelte:window onkeydown={keys} />
 <!-- Esc leaves the full screen, and the slides with it, unless there's something open that it was meant for. -->
-<svelte:document onfullscreenchange={() => { if (!document.fullscreenElement && app.slides && !document.querySelector(".pace form, .pop")) app.present(false); }} />
+<svelte:document onfullscreenchange={() => { if (!document.fullscreenElement && app.slides && !document.querySelector(".pace form, .goals, .pop")) app.present(false); }} />
 
 {#if app.unsaved}
   <p class="banner" role="alert">Your latest changes aren’t saved yet. Check that Superbooks is still running in your terminal. It will keep trying while this page is open.</p>

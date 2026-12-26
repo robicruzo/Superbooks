@@ -47,6 +47,21 @@ test("saves and returns everything a reader writes", async () => {
   expect(b).toMatchObject({ sections: 1, done: 1, last: "one.1", folder: "Shelf" });
 });
 
+test("keeps the paragraph being read, and lists what isn't finished", async () => {
+  const reading = async () => await (await fetch(`${base}/api/reading`)).json() as any;
+  expect(await reading()).toEqual([]);      // opened, but not read in
+  await put("/api/last/demo/one.1", { block: "one.1.2" });
+  expect(await reading()).toEqual([]);      // complete
+  await put("/api/done/demo/one.1", { done: false });
+  await put("/api/last/demo/one.1", {});      // opened again: the paragraph stays
+  expect(await reading()).toEqual([{ id: "demo", title: "Demo", section: "one.1", block: "one.1.2", where: "Lesson 1, Start" }]);
+  await put("/api/last/demo/index.1", {});
+  expect((await reading())[0]).toMatchObject({ section: "index.1", block: "" });
+  await put("/api/last/demo/one.1", {});
+  await put("/api/done/demo/one.1", { done: true });
+  expect((await put("/api/last/demo/one.1", { block: 5 })).status).toBe(400);
+});
+
 test("exports Markdown in book order", async () => {
   const md = await (await fetch(`${base}/api/export/demo`)).text();
   const at = ["## Lesson 1: First", "My notes", "> Hello", "A greeting", "> Second", "2. second (missed)", "10. tenth"].map((x) => md.indexOf(x));

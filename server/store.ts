@@ -27,6 +27,18 @@ export class Store {
       CREATE TABLE IF NOT EXISTS shelved (book TEXT PRIMARY KEY, folder TEXT); -- "" is the library itself
       CREATE TABLE IF NOT EXISTS words (id TEXT PRIMARY KEY, body TEXT, created INTEGER);
     `);
+    // Where in the section you were, and when. Before this was kept, the last thing written in a book tells when it was read.
+    if (!(this.db.query("PRAGMA table_info(last)").all() as Row[]).some((c) => c.name === "at")) this.db.transaction(() => {
+      this.db.exec(`
+        ALTER TABLE last ADD COLUMN block TEXT;
+        ALTER TABLE last ADD COLUMN at INTEGER;
+        UPDATE last SET at = nullif(max(
+          coalesce((SELECT max(at) FROM done WHERE book = last.book), 0),
+          coalesce((SELECT max(created) FROM highlights WHERE book = last.book), 0),
+          coalesce((SELECT max(updated) FROM notes WHERE book = last.book), 0),
+          coalesce((SELECT max(updated) FROM answers WHERE book = last.book), 0)), 0);
+      `);
+    })();
   }
 
   saved(book: string): Saved {
@@ -68,8 +80,15 @@ export class Store {
     if (done) this.db.query("INSERT OR REPLACE INTO done VALUES (?, ?, ?)").run(book, section, Date.now());
     else this.db.query("DELETE FROM done WHERE book = ? AND section = ?").run(book, section);
   }
-  setLast(book: string, section: string) {
-    this.db.query("INSERT OR REPLACE INTO last VALUES (?, ?)").run(book, section);
+  /** Opening a section keeps only which one it is. Reading in it also keeps the paragraph, or "" for the top, and the time. */
+  setLast(book: string, section: string, block?: string) {
+    if (block === undefined) this.db.query(`INSERT INTO last (book, section) VALUES (?1, ?2)
+      ON CONFLICT (book) DO UPDATE SET block = CASE WHEN section = ?2 THEN block END, section = ?2`).run(book, section);
+    else this.db.query("INSERT OR REPLACE INTO last (book, section, block, at) VALUES (?, ?, ?, ?)").run(book, section, block, Date.now());
+  }
+  /** Every book that has been read in, the latest first. */
+  recent(): { book: string; section: string; block: string | null }[] {
+    return this.db.query("SELECT book, section, block FROM last WHERE at IS NOT NULL ORDER BY at DESC").all() as any;
   }
   /** Folders made or changed by hand, and the books moved by hand. The rest are where their import put them. */
   folders(): string[] { return (this.db.query("SELECT path FROM folders").all() as Row[]).map((r) => r.path); }

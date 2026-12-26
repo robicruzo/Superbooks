@@ -6,7 +6,7 @@ import { define } from "./dictionary";
 import { lineText, validDraft } from "./draft";
 import { exportMarkdown } from "./export";
 import { Store } from "./store";
-import type { ArticleSummary, Book, BookSummary, Graph, Highlight } from "./types";
+import type { ArticleSummary, Book, BookSummary, Graph, Highlight, Reading } from "./types";
 import type { Word } from "./words";
 
 export const defaultHome = () => process.env.SUPERBOOKS_HOME ?? join(homedir(), ".superbooks");
@@ -96,6 +96,21 @@ export function serve(port: number, home = defaultHome()) {
     return out;
   }
 
+  /** What you're in the middle of, the latest first. */
+  async function reading(most = 4): Promise<Reading[]> {
+    const out: Reading[] = [];
+    for (const { book: id, section, block } of store.recent()) {
+      const b = await load(id), c = b?.chapters.find((c) => c.sections.some((s) => s.id === section)), s = c?.sections.find((s) => s.id === section);
+      if (!b || !c || !s) continue;
+      const done = new Set(store.saved(id).done);
+      if (!b.reference && b.chapters.every((c) => c.sections.every((s) => s.extra || done.has(s.id)))) continue;
+      const part = s.title === c.title ? "" : /^(\d+|[IVXLC]+)$/.test(s.title) ? `section ${s.title}` : s.title;
+      out.push({ id, title: b.title, site: b.article && (b.article.site || "Article"), section, block: block ?? "", where: b.article ? "" : [c.label || c.title, part].filter(Boolean).join(", ") });
+      if (out.length === most) break;
+    }
+    return out;
+  }
+
   /** Newest first. A query looks through the whole text. */
   async function kept(query: string): Promise<ArticleSummary[]> {
     const fold = (s: string) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"'), q = fold(query.trim());
@@ -118,6 +133,7 @@ export function serve(port: number, home = defaultHome()) {
       if (req.method === "GET") return json(allFolders(await summaries()));
       if (req.method === "PUT") return arrange(await req.json().catch(() => null));
     }
+    if (kind === "reading" && !id && req.method === "GET") return json(await reading());
     if (kind === "define" && req.method === "GET") return json(isText(id) && id.length < 100 ? define(id) : null);
     if (kind === "words") {
       if (req.method === "GET") return json(store.words());
@@ -178,7 +194,7 @@ export function serve(port: number, home = defaultHome()) {
     else if (kind === "graphs" && (body?.graph === null || validGraph(body?.graph))) store.setGraph(id, item, body.graph);
     else if (kind === "marks" && ["right", "missed", null].includes(body?.mark)) store.setMark(id, item, body.mark);
     else if (kind === "done" && typeof body?.done === "boolean") store.setDone(id, item, body.done);
-    else if (kind === "last") store.setLast(id, item);
+    else if (kind === "last" && (body?.block === undefined || (isText(body.block) && body.block.length < 200))) store.setLast(id, item, body?.block);
     else return json({ error: "Bad request" }, 400);
     return json({ ok: true });
   }

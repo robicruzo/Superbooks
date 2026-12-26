@@ -31,6 +31,21 @@
 
   $effect(() => { app.visit(section.id); });
 
+  // Where you are is kept once you've been here long enough to be reading, not just looking.
+  $effect(() => {
+    let settled: ReturnType<typeof setTimeout> | undefined, reading = false;
+    const keep = () => {
+      if (!reading || app.focusing || document.hidden) return;
+      // The middle of the screen, which is also where the paragraph is put on the way back.
+      const el = scrollY > 100 && [...article.querySelectorAll(".text[data-b]")].find((x) => !x.closest(".pop") && x.getBoundingClientRect().bottom > innerHeight / 2);
+      app.place(section.id, (el && el.closest<HTMLElement>("[data-id]")?.dataset.id) || "");
+    };
+    const moved = () => { clearTimeout(settled); settled = setTimeout(keep, 400); };
+    const begun = setTimeout(() => { reading = true; keep(); }, 15_000);
+    addEventListener("scroll", moved, { passive: true });
+    return () => { clearTimeout(settled); clearTimeout(begun); removeEventListener("scroll", moved); };
+  });
+
   $effect(() => {
     const target = block;
     void tick().then(() => {

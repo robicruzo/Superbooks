@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { BookSummary } from "../../../server/types";
+  import type { BookSummary, Reading } from "../../../server/types";
   import { untrack } from "svelte";
   import ChooseBooks from "./ChooseBooks.svelte";
   import { findBooks } from "./find";
@@ -53,6 +53,11 @@
     doing = "";
     location.hash = path ? folderPath(path) : "#/";
   }
+  /** Focus mode keeps its own place, which is older if you've read on without it since. */
+  function resume(r: Reading) {
+    const key = `place:${r.id}:${r.section}`;
+    if (r.block && !localStorage.getItem(key)?.startsWith(`["${r.block}",`)) localStorage.setItem(key, JSON.stringify([r.block, 0]));
+  }
   const ready = (el: HTMLInputElement) => { el.focus(); el.select(); };
 </script>
 
@@ -64,6 +69,19 @@
   <h1>{trail.at(-1) ?? "Your library"}</h1>
   {#if app.shelf?.length && exists && doing !== "choose"}
     <div class="seek"><input type="search" placeholder="Search your library" aria-label="Search your library by title or author" bind:value={query} bind:this={field} onkeydown={seek} /></div>
+  {/if}
+  {#if !folder && !found && app.reading.length}
+    <section class="resume" aria-labelledby="resume">
+      <h2 id="resume">Pick up where you left off</h2>
+      <div>
+        {#each app.reading as r (r.id)}
+          <a href="#/{r.id}/{r.section}{r.block && `/${r.block}`}" onclick={() => resume(r)}>
+            {#if r.site}<span class="page" aria-hidden="true"></span>{:else}<img src="/api/fig/{r.id}/cover.png" alt="" />{/if}
+            <span><strong>{r.site ? r.title : r.title.split(":")[0]}</strong><small>{r.site ?? r.where}</small></span>
+          </a>
+        {/each}
+      </div>
+    </section>
   {/if}
   {#if found}
     <p class="tally" role="status">{books.length || folders.length ? [folders.length && `${folders.length} ${folders.length === 1 ? "folder" : "folders"}`, books.length && `${books.length} ${books.length === 1 ? "book" : "books"}`].filter(Boolean).join(", ") : `Nothing in your library matches “${query.trim()}”.`}</p>

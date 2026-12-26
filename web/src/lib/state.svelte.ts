@@ -1,11 +1,19 @@
-import type { ArticleSummary, Book, BookSummary, Chapter, Graph, Highlight, Mark, Saved, Section, Span } from "../../../server/types";
+import type { ArticleSummary, Book, BookSummary, Chapter, Graph, Highlight, Mark, Reading, Saved, Section, Span } from "../../../server/types";
 import type { Word } from "../../../server/words";
 
 export const COLORS = ["yellow", "blue", "green", "orange"] as const;
 
+/** How much to read before a stop. "done" counts paragraphs or seconds. */
+export interface Goal { unit: "paragraphs" | "minutes"; of: number; done: number; met: boolean }
+function goal(): Goal | null {
+  const [, of, unit] = localStorage.getItem("goal")?.match(/^(\d+) (paragraphs|minutes)$/) ?? [];
+  return of ? { unit: unit as Goal["unit"], of: Number(of), done: 0, met: false } : null;
+}
+
 class App {
   route = $state<string[]>(parse());
   shelf = $state.raw<BookSummary[] | null>(null);
+  reading = $state.raw<Reading[]>([]);      // what to pick up again, the latest first
   folders = $state.raw<string[]>([]);      // "Fiction/Russian Literature" is inside "Fiction"
   book = $state.raw<Book | null>(null);
   saved = $state<Saved>({ highlights: [], notes: {}, answers: {}, graphs: {}, marks: {}, done: [], last: null });
@@ -20,6 +28,8 @@ class App {
   redacted = $state(localStorage.getItem("redacted") === "on");      // with bars there in place of the sentences that aren't lit
   trail = $state(localStorage.getItem("trail") === "on");      // with bars only over the sentences still to come
   slide = $state.raw<{ id: string; s: number; e: number } | null>(null);      // the part of a long paragraph that's on the screen
+  goal = $state<Goal | null>(goal());
+  passed = new Set<string>();      // paragraphs counted towards it
   from: string | null = null;      // the paragraph at the top of the page when the slides began
 
   present(on: boolean) {
@@ -28,6 +38,7 @@ class App {
       this.from = top?.closest<HTMLElement>("[data-id]")?.dataset.id ?? null;
       document.documentElement.requestFullscreen?.().catch(() => { /* the slides then fill the window */ });
     } else if (document.fullscreenElement) void document.exitFullscreen();
+    if (!on && this.goal?.met) this.setGoal(this.goal);
     this.slides = this.focusing = on;
   }
 
@@ -50,7 +61,7 @@ class App {
   async loadShelf() {
     await flush();
     this.book = null;
-    [this.shelf, this.folders] = await Promise.all([get<BookSummary[]>("/api/books"), get<string[]>("/api/folders")]);
+    [this.shelf, this.folders, this.reading] = await Promise.all([get<BookSummary[]>("/api/books"), get<string[]>("/api/folders"), get<Reading[]>("/api/reading")]);
   }
   /** Changes the folders. Returns what went wrong, if anything did. */
   async arrange(change: { do: "make" | "rename"; folder: string; name: string } | { do: "delete"; folder: string } | { do: "move"; books: Record<string, string> }): Promise<string> {
@@ -167,6 +178,21 @@ class App {
     if (this.saved.last === section) return;
     this.saved.last = section;
     save(`/api/last/${this.book!.id}/${section}`, {}, 0);
+  }
+  /** The paragraph being read, or "" at the top of the section. */
+  place(section: string, block: string) {
+    const at = `${this.book!.id}/${section}/${block}`;
+    if (this.placed === at) return;
+    this.placed = at;
+    this.saved.last = section;
+    save(`/api/last/${this.book!.id}/${section}`, { block });
+  }
+  private placed = "";
+
+  /** Starts a goal afresh, or takes it away. It comes back each time you read by sentence. */
+  setGoal(goal: Pick<Goal, "unit" | "of"> | null) {
+    this.goal = goal && { unit: goal.unit, of: goal.of, done: 0, met: false };
+    if (goal) localStorage.setItem("goal", `${goal.of} ${goal.unit}`); else localStorage.removeItem("goal");
   }
   setTheme(theme: string) {
     this.theme = theme;

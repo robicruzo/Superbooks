@@ -55,6 +55,18 @@ button { cursor: pointer; }
 .seek { margin: -8px 0 28px; }
 .seek input { width: min(420px, 100%); padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); font: 16px/1.45 var(--sans); }
 .seek input::placeholder { color: var(--soft); }
+.resume { margin: 0 0 40px; }
+.resume h2 { margin-bottom: 12px; color: var(--soft); font: 15px/1.5 var(--sans); }
+.resume > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.resume a { display: flex; align-items: center; gap: 14px; max-width: 420px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); text-decoration: none; }
+.resume a:hover { border-color: var(--soft); }
+.resume img, .resume .page { flex: none; width: 46px; height: 68px; object-fit: cover; border-radius: 2px; box-shadow: none; }
+/* An article has no cover, so a page of text stands in for it. */
+.resume .page { border: 1px solid var(--line); background: repeating-linear-gradient(var(--line) 0 2px, transparent 2px 8px) center / 28px 42px no-repeat; }
+.resume a > span:last-child { min-width: 0; }
+.library .resume strong, .resume small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.library .resume strong { font-size: 17px; }
+.resume small { color: var(--soft); font: 14px/1.4 var(--sans); }
 .library .tally { min-height: 38px; margin: -16px 0 24px; padding-top: 6px; color: var(--soft); font: 15px/1.5 var(--sans); }
 .arrange > .quiet:first-child { margin-left: -6px; }
 .arrange input, .choose > input { padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); font: 15px/1.45 var(--sans); }
@@ -446,6 +458,7 @@ textarea::placeholder { color: var(--soft); }
 .part-of { position: fixed; right: 26px; bottom: 20px; z-index: 10; color: var(--soft); font: 20px/1 var(--sans); font-variant-numeric: tabular-nums; }
 ::highlight(now) { color: var(--ink); }
 .pic::highlight(now) { color: transparent; }
+.goal { position: fixed; top: 20px; right: 26px; z-index: 10; color: var(--soft); font: 15px/1.4 var(--sans); font-variant-numeric: tabular-nums; }
 .pace { position: fixed; inset: auto 0 0; z-index: 9; min-height: 84px; padding: 14px 20px 18px; background: var(--paper); color: var(--soft); text-align: center; font: 15px/1.5 var(--sans); }
 .pace p { margin: 0; }
 .pace strong { font-weight: 500; color: var(--ink); }
