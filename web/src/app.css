@@ -352,12 +352,15 @@ textarea.page { font: 18px/1.6 var(--serif); padding: 16px 18px; min-height: 240
 
 /* One sentence at a time: the page goes faint, and what you're reading stays lit */
 .find + .find { margin-top: 8px; }
-.shell.focusing { --faint: color-mix(in srgb, var(--ink) 24%, var(--paper)); display: block; }
+.shell.focusing { --faint: color-mix(in srgb, var(--ink) 13%, var(--paper)); display: block; }
+/* The whole column grows, so lines break where they always do. What opens over it keeps its size and place. */
+.focusing.big article { zoom: 1.15; }
+.focusing.big article .pop { zoom: calc(1 / 1.15); }
 .focusing aside, .focusing .contents, .focusing .margin { display: none; }
 .focusing > main { padding: 45vh 24px 60vh; }
 .focusing article :not(.now, .now *, .pic, textarea, .pop, .pop *) { color: var(--faint) !important; border-color: color-mix(in srgb, currentColor 40%, transparent) !important; }
 .focusing article :is(.hl, .char, .act, .green):not(.now *) { background: color-mix(in srgb, var(--hl, var(--faint)) 45%, transparent); }
-.focusing article :is(figure img, .plate, .pic, .check):not(.now, .now *) { opacity: .22; }
+.focusing article :is(figure img, .plate, .pic, .check):not(.now, .now *) { opacity: .12; }
 .focusing article .button:not(.now *, .pop *) { background: none; }
 .focusing article .box:not(.now) { background: none; }
 ::highlight(now) { color: var(--ink); }

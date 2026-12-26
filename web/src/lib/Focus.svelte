@@ -104,6 +104,15 @@
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
+  async function turnBig() {
+    app.big = !app.big;
+    if (app.big) localStorage.removeItem("big"); else localStorage.setItem("big", "off");
+    moves = 0;
+    (document.activeElement as HTMLElement | null)?.blur();
+    await tick();
+    show(now, false);
+  }
+
   function keep() {
     if (line.trim()) app.setNote(chapter.id, [(app.saved.notes[chapter.id] ?? "").trimEnd(), line.trim()].filter(Boolean).join("\n"));
     line = ""; writing = false;
@@ -120,8 +129,8 @@
     if (e.key === " " && on.closest("button, a, [data-term]")) return;
     const act = e.key === "ArrowRight" || e.key === " " && !e.shiftKey ? () => move(1) : e.key === "ArrowLeft" || e.key === " " ? () => move(-1) : e.key === "ArrowUp" ? again
       : e.key === "n" && (now?.kind === "back" || !stops && now?.kind === "sentence" && !now.left) ? () => { writing = true; }
-      : e.key === "p" ? turnStops : undefined;
-    if (act) { e.preventDefault(); act(); }
+      : e.key === "p" ? turnStops : e.key === "b" ? turnBig : undefined;
+    if (act) { e.preventDefault(); if (now) act(); }      // not before the place has been found
   }
 
   /** Clicking a sentence goes to it. */
@@ -178,6 +187,6 @@
     <p><kbd>Space</kbd> {last ? "finish" : "go on to the next one"} <kbd>Esc</kbd> stop here</p>
   {:else if now}
     <p>{now.kind === "whole" ? "\u00a0" : now.left ? `${now.left} more ${now.left === 1 ? "sentence" : "sentences"} in this paragraph` : "Last sentence of this paragraph"}</p>
-    {#if moves < 4}<p><kbd>Space</kbd> next <kbd>←</kbd> back <kbd>↑</kbd> start of the paragraph {@render choice()} <kbd>Esc</kbd> leave</p>{/if}
+    {#if moves < 4}<p><kbd>Space</kbd> next <kbd>←</kbd> back <kbd>↑</kbd> start of the paragraph {@render choice()} <button onclick={turnBig}><kbd>B</kbd> {app.big ? "smaller text" : "bigger text"}</button> <kbd>Esc</kbd> leave</p>{/if}
   {/if}
 </div>

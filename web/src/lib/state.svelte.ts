@@ -14,6 +14,7 @@ class App {
   theme = $state(localStorage.getItem("theme") ?? "auto");
   editing = $state<string | null>(null);
   focusing = $state(false);      // one sentence lit at a time
+  big = $state(localStorage.getItem("big") !== "off");      // with larger text there
 
   words = $state.raw<Word[] | null>(null);      // the vocab list, newest first
 

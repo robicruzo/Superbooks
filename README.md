@@ -61,11 +61,12 @@ Press `F` in any section, or choose **Read one sentence at a time** in the sideb
 | `↑` | Start of the paragraph, then the paragraph before |
 | `N` | At the end of a paragraph, write down its point in the chapter's notes |
 | `P` | Turn the stop after each paragraph off or on |
+| `B` | Bigger or normal text |
 | `Esc` | Leave |
 
 After a paragraph of some length, all of it lights up, so you can check that you got its point. If you'd rather go straight on, press `P`; `N` then works on a paragraph's last sentence. Click any sentence to go to it. Figures, tables, formulas and verse each count as one step. Footnotes are skipped; click a note's number to read it.
 
-Each section remembers the sentence you stopped at. That place and your choice with `P` are kept in your browser, not in `superbooks.db`.
+Each section remembers the sentence you stopped at. That place and your choices with `P` and `B` are kept in your browser, not in `superbooks.db`.
 
 ## Vocab
 
