@@ -6,6 +6,8 @@ __pycache__/
 # Books and personal notes stay on this machine
 *.pdf
 *.rtf
+/*.txt
+/*.csv
 *.db
 *.db-*
 /berlin/

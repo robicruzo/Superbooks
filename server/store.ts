@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Graph, Highlight, Mark, Saved } from "./types";
+import type { Word } from "./words";
 
 type Row = Record<string, any>;
 
@@ -22,6 +23,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS graphs (book TEXT, item TEXT, body TEXT, updated INTEGER, PRIMARY KEY (book, item));
       CREATE TABLE IF NOT EXISTS done (book TEXT, section TEXT, at INTEGER, PRIMARY KEY (book, section));
       CREATE TABLE IF NOT EXISTS last (book TEXT PRIMARY KEY, section TEXT);
+      CREATE TABLE IF NOT EXISTS words (id TEXT PRIMARY KEY, body TEXT, created INTEGER);
     `);
   }
 
@@ -67,5 +69,13 @@ export class Store {
   setLast(book: string, section: string) {
     this.db.query("INSERT OR REPLACE INTO last VALUES (?, ?)").run(book, section);
   }
+  words(): Word[] {
+    return (this.db.query("SELECT body FROM words ORDER BY created DESC").all() as Row[]).map((r) => JSON.parse(r.body));
+  }
+  putWords(words: Word[]) {
+    const put = this.db.query("INSERT OR REPLACE INTO words VALUES (?, ?, ?)");
+    this.db.transaction(() => { for (const w of words) put.run(w.id, JSON.stringify(w), w.created); })();
+  }
+  deleteWord(id: string) { this.db.query("DELETE FROM words WHERE id = ?").run(id); }
   close() { this.db.close(); }
 }

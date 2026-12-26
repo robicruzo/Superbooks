@@ -1,4 +1,5 @@
 import type { Book, BookSummary, Chapter, Graph, Highlight, Mark, Saved, Section, Span } from "../../../server/types";
+import type { Word } from "../../../server/words";
 
 export const COLORS = ["yellow", "blue", "green", "orange"] as const;
 
@@ -13,6 +14,8 @@ class App {
   theme = $state(localStorage.getItem("theme") ?? "auto");
   editing = $state<string | null>(null);
   focusing = $state(false);      // one sentence lit at a time
+
+  words = $state.raw<Word[] | null>(null);      // the vocab list, newest first
 
   sections = $derived(this.book?.chapters.flatMap((c) => c.sections) ?? []);
   done = $derived(new Set(this.saved.done));
@@ -31,6 +34,21 @@ class App {
     await flush();
     this.book = null;
     this.shelf = await get<BookSummary[]>("/api/books");
+  }
+
+  async loadWords() {
+    await flush();
+    this.words = await get<Word[]>("/api/words");
+  }
+  /** Adds a word, or saves a change to one. */
+  putWord(w: Word) {
+    const at = this.words!.findIndex((x) => x.id === w.id);
+    this.words = at < 0 ? [w, ...this.words!] : this.words!.with(at, w);
+    save(`/api/words/${w.id}`, w, 0);
+  }
+  dropWord(id: string) {
+    this.words = this.words!.filter((w) => w.id !== id);
+    save(`/api/words/${id}`, null, 0);
   }
 
   /** The first block on each PDF page. */

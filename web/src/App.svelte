@@ -5,17 +5,19 @@
   import Notes from "./lib/Notes.svelte";
   import Search from "./lib/Search.svelte";
   import Term from "./lib/Term.svelte";
+  import Vocab from "./lib/Vocab.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
   import SectionPage from "./lib/SectionPage.svelte";
 
   let menu = $state(false);
   let searching = $state(false);
   const folder = $derived(app.route[0] === "folder" ? app.route.slice(1).join("/") : undefined);
-  const [bookId, page, block] = $derived(app.route[0] === "folder" ? [] : [app.route[0], app.route[1], app.route[2]]);
+  const vocab = $derived(app.route[0] === "vocab");
+  const [bookId, page, block] = $derived(folder !== undefined || vocab ? [] : [app.route[0], app.route[1], app.route[2]]);
 
   $effect(() => {
     app.error = "";
-    (bookId ? app.open(bookId) : app.loadShelf()).catch((e) => { app.error = e instanceof TypeError ? "Superbooks isn’t running. Start it from your terminal, then reload." : e.message; });
+    (vocab ? app.loadWords() : bookId ? app.open(bookId) : app.loadShelf()).catch((e) => { app.error = e instanceof TypeError ? "Superbooks isn’t running. Start it from your terminal, then reload." : e.message; });
   });
 
   const ready = $derived(app.book && app.book.id === bookId);
@@ -30,7 +32,7 @@
   $effect(() => { void app.route; menu = false; });
   $effect(() => {
     const name = section?.title ?? (chapter ? `Notes on ${chapter.title}` : page === "notes" ? "All notes" : page === "missed" ? (app.book?.graphs ? "Come back to these" : "Missed items") : "");
-    document.title = app.book && name ? `${name} · ${app.book.title.split(":")[0]}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
+    document.title = vocab ? "Vocab · Superbooks" : app.book && name ? `${name} · ${app.book.title.split(":")[0]}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
   });
 
   function keys(e: KeyboardEvent) {
@@ -53,6 +55,8 @@
 
 {#if app.error}
   <main class="message"><p>{app.error}</p><a href="#/">Go to your library</a></main>
+{:else if vocab}
+  {#key app.route[1]}<Vocab page={app.route[1]} />{/key}
 {:else if !bookId}
   {#key folder}<Library {folder} />{/key}
 {:else if ready}

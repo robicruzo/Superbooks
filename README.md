@@ -67,6 +67,21 @@ After a paragraph of some length, all of it lights up, so you can check that you
 
 Each section remembers the sentence you stopped at. That place and your choice with `P` are kept in your browser, not in `superbooks.db`.
 
+## Vocab
+
+Select a word or short phrase while reading and choose **Add to vocab**. On a Mac, its meanings come from the Mac's own dictionary; pick one or write your own. The word is saved with its sentence and a link back to it. **Vocab**, at the top right of the library, has the whole list.
+
+- **Flashcards** and **Multiple choice** share one schedule. A word comes back after 1 day, then 3 days, 1 week, 2 weeks, 1 month and 3 months. Miss it and it's back the next day. The day changes at 4 in the morning.
+- A sitting has at most 10 words. Imported words start as new and come in five a day; you can ask for more.
+- **Already know it** takes a word out of the schedule and keeps it in the list.
+- **Import** reads CSV files and Anki's **Notes in Plain Text**. You match the columns and see the first words before anything is saved. Words already in the list are left as they are, and missing meanings are looked up.
+
+| Key | Does |
+| --- | --- |
+| `Space` | Show the meaning, or go to the next question |
+| `→` / `←` | I knew it / Not yet |
+| `1` to `4` | Choose an answer |
+
 ## Where things are kept
 
 On a Mac, `superbooks autostart on` keeps the reader running in the background, so http://localhost:4321 works without a terminal, also after a restart. `superbooks autostart off` undoes it. After an update to the app itself, run `superbooks autostart on` again to restart it. New books only need a page reload.

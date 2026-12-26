@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
   import type { Section } from "../../../server/types";
-  import { NOTE, sentences } from "./sentences";
+  import { sentences } from "./sentences";
   import { app } from "./state.svelte";
+  import { masked, nodes } from "./text";
 
   let { article, section, block, arriving, last, onend }: { article: HTMLElement; section: Section; block?: string; arriving: boolean; last: boolean; onend: () => void } = $props();
 
@@ -27,7 +28,7 @@
       const p = el.matches(".text") ? el.parentElement! : el;
       if (seen.has(p)) continue;
       seen.add(p);
-      const id = p.dataset.id ?? "", text = el.matches(".text") ? words(el) : "";
+      const id = p.dataset.id ?? "", text = el.matches(".text") ? masked(el) : "";
       if (el.matches(".text") && !text.trim()) continue;
       const cap = el.matches("figure") && el.nextElementSibling?.matches(".cap") ? [el.nextElementSibling as HTMLElement] : [];
       cap.forEach((c) => seen.add(c));
@@ -40,13 +41,6 @@
     if (turn) out.push({ kind: "end", id: "", s: 0, e: 0, els: [turn], left: 0 });
     return out;
   }
-
-  function* nodes(el: HTMLElement): Generator<Text> {
-    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    while (walk.nextNode()) yield walk.currentNode as Text;
-  }
-  /** A paragraph's text, with the numbers of its notes masked. */
-  const words = (el: HTMLElement) => [...nodes(el)].map((n) => (n.parentElement!.closest(".sup") && n.parentElement!.closest(".term, .ref") ? NOTE.repeat(n.length) : n.data)).join("");
 
   function range(step: Step): Range {
     const r = document.createRange();

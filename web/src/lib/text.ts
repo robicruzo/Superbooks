@@ -1,4 +1,5 @@
 import type { Block, Book, Highlight, Run, Section, Span } from "../../../server/types";
+import { NOTE, sentences } from "./sentences";
 
 export const plain = (runs: Run[]) => runs.map(([t]) => t).join("");
 
@@ -85,6 +86,28 @@ export function selectedSpans(root: HTMLElement): Span[] | null {
     if (e > s) out.push({ b: el.dataset.b!, s, e, q: text.slice(s, e) });
   }
   return out.length ? out : null;
+}
+
+export function* nodes(el: HTMLElement): Generator<Text> {
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) yield walk.currentNode as Text;
+}
+/** A paragraph's text, with the numbers of its notes masked. */
+export const masked = (el: HTMLElement) => [...nodes(el)].map((n) => (n.parentElement!.closest(".sup") && n.parentElement!.closest(".term, .ref") ? NOTE.repeat(n.length) : n.data)).join("");
+
+/** A selected word or short phrase, with the sentence it's in. Null for anything longer. */
+export function picture(root: HTMLElement, spans: Span[]): { form: string; sentence: string } | null {
+  const [span] = spans, form = span!.q.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "");
+  if (spans.length > 1 || !form || form.length > 60 || form.split(/\s+/).length > 4) return null;
+  const el = root.querySelector<HTMLElement>(`[data-b="${CSS.escape(span!.b)}"]`);
+  if (!el) return null;
+  const text = masked(el), [s, e] = sentences(text).find(([, e]) => e > span!.s) ?? [0, text.length];
+  // From a very long sentence, the part around the word.
+  const long = e - s > 420, from = long ? Math.max(s, span!.s - 200) : s, to = long ? Math.min(e, span!.e + 200) : e;
+  let part = text.slice(from, to);
+  if (from > s) part = `…${part.replace(/^\S*\s/, "")}`;
+  if (to < e) part = `${part.replace(/\s\S*$/, "")}…`;
+  return { form, sentence: part.replaceAll(NOTE, "").replace(/\s+/g, " ").trim() };
 }
 
 const fold = (s: string) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-");

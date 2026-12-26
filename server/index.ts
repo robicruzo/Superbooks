@@ -1,9 +1,11 @@
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, normalize } from "node:path";
+import { define } from "./dictionary";
 import { exportMarkdown } from "./export";
 import { Store } from "./store";
 import type { Book, BookSummary, Graph, Highlight } from "./types";
+import type { Word } from "./words";
 
 export const defaultHome = () => process.env.SUPERBOOKS_HOME ?? join(homedir(), ".superbooks");
 const DIST = join(import.meta.dir, "..", "dist");
@@ -21,6 +23,11 @@ function validGraph(g: any): g is Graph {
     && g.items.every((i: any) => ["line", "curve", "point"].includes(i?.t) && isText(i.label) && isText(i.color)
       && Array.isArray(i.p) && i.p.length === { line: 2, curve: 3, point: 1 }[i.t as "line"]
       && i.p.every((q: any) => Array.isArray(q) && q.length === 2 && q.every((n: any) => Number.isFinite(n) && n >= 0 && n <= 100)));
+}
+
+function validWord(w: any): w is Word {
+  return w && ["id", "word", "def", "pos", "say", "sentence", "form", "from", "at"].every((k) => isText(w[k])) && !!w.word.trim() && !!w.id
+    && ["created", "step", "due", "began"].every((k) => Number.isInteger(w[k]) && w[k] >= 0) && typeof w.known === "boolean";
 }
 
 export function serve(port: number, home = defaultHome()) {
@@ -56,6 +63,29 @@ export function serve(port: number, home = defaultHome()) {
     const [kind, id = "", item = ""] = path;
     if (kind === "ping") return json({ app: "superbooks" });
     if (kind === "books" && !id) return json(await summaries());
+    if (kind === "define" && req.method === "GET") return json(isText(id) && id.length < 100 ? define(id) : null);
+    if (kind === "words") {
+      if (req.method === "GET") return json(store.words());
+      if (req.method === "DELETE" && id) { store.deleteWord(id); return json({ ok: true }); }
+      if (req.method !== "PUT") return json({ error: "Not found" }, 404);
+      const body = await req.json().catch(() => null) as any;
+      if (id) {
+        if (!validWord(body) || body.id !== id) return json({ error: "Bad request" }, 400);
+        store.putWords([body]);
+        return json({ ok: true });
+      }
+      // Several at once, from an import. Missing meanings are looked up.
+      if (!Array.isArray(body) || body.length > 200 || !body.every(validWord)) return json({ error: "Bad request" }, 400);
+      for (const w of body) {
+        if (w.def.trim() && w.say) continue;
+        const found = w.word.length < 60 ? define(w.word) : null;
+        if (!found) continue;
+        w.say ||= found.say;
+        if (!w.def.trim()) { w.def = found.senses[0]!.def; w.pos = found.senses[0]!.pos; }
+      }
+      store.putWords(body);
+      return json(body);
+    }
     const book = await load(id);
     if (!book) return json({ error: "No such book" }, 404);
 

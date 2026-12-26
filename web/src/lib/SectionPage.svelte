@@ -1,13 +1,14 @@
 <script lang="ts">
   import { tick } from "svelte";
   import type { Highlight, Section, Span } from "../../../server/types";
+  import AddWord from "./AddWord.svelte";
   import Blocks from "./Blocks.svelte";
   import Cards from "./Cards.svelte";
   import Definition from "./Definition.svelte";
   import Focus from "./Focus.svelte";
   import Inline from "./Inline.svelte";
   import { app, COLORS, go } from "./state.svelte";
-  import { selectedSpans } from "./text";
+  import { picture, selectedSpans } from "./text";
 
   let { section, block }: { section: Section; block?: string } = $props();
   const chapter = $derived(app.chapterOf(section.id)!);
@@ -20,6 +21,8 @@
 
   let article = $state<HTMLElement>(undefined!);
   let picked = $state<{ spans: Span[]; x: number; y: number } | null>(null);
+  let adding = $state<{ form: string; sentence: string; at: string; x: number; y: number } | null>(null);
+  const word = $derived(picked && picture(article, picked.spans));
   let spot = $state<{ x: number; y: number } | null>(null);
   let tops = $state<Record<string, number>>({});
   const noted = $derived(app.saved.highlights.filter((h) => h.section === section.id && h.note.trim()));
@@ -42,14 +45,14 @@
 
   const at = (r: DOMRect) => {
     const a = article.getBoundingClientRect();
-    return { x: Math.min(Math.max(r.left + r.width / 2 - a.left, 130), a.width - 130), y: r.bottom - a.top + 8 };
+    return { x: Math.min(Math.max(r.left + r.width / 2 - a.left, 190), a.width - 190), y: r.bottom - a.top + 8 };
   };
 
   function pick() {
     const spans = selectedSpans(article);
     if (!spans) { picked = null; return; }
     const rects = getSelection()!.getRangeAt(0).getClientRects();
-    app.editing = null;
+    app.editing = adding = null;
     picked = { spans, ...at(rects[rects.length - 1] ?? getSelection()!.getRangeAt(0).getBoundingClientRect()) };
   }
 
@@ -60,6 +63,12 @@
     getSelection()?.removeAllRanges();
     picked = null;
     if (withNote) { spot = where; about = undefined; app.editing = h.id; }
+  }
+
+  function addWord() {
+    adding = { ...word!, at: `${app.book!.id}/${section.id}/${picked!.spans[0]!.b}`, x: picked!.x, y: picked!.y };
+    getSelection()?.removeAllRanges();
+    picked = null;
   }
 
   async function edit(id: string) {
@@ -78,7 +87,7 @@
   }
 
   function away(e: PointerEvent) {
-    if (!(e.target as HTMLElement).closest(".pop, [data-h], .margin")) app.editing = null;
+    if (!(e.target as HTMLElement).closest(".pop, [data-h], .margin")) app.editing = adding = null;
   }
 
   const remember = (h: Highlight, note: string) => { h.note = note; app.saveHighlight(h); };
@@ -115,7 +124,7 @@
   }
 </script>
 
-<svelte:window onpointerdown={away} onkeydown={(e) => { if (e.key === "Escape") { app.editing = null; picked = null; } }} />
+<svelte:window onpointerdown={away} onkeydown={(e) => { if (e.key === "Escape" && (editing || picked || adding)) { app.editing = picked = adding = null; e.stopImmediatePropagation(); } }} />
 <svelte:document onselectionchange={() => { if (getSelection()?.isCollapsed) picked = null; }} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -165,7 +174,10 @@
     <div class="pop bar" role="toolbar" aria-label="Highlight" style:left="{picked.x}px" style:top="{picked.y}px">
       {#each COLORS as c}<button class="swatch {c}" aria-label="Highlight in {c}" title="Highlight in {c}" onpointerdown={(e) => e.preventDefault()} onclick={() => highlight(c)}></button>{/each}
       <button class="quiet" onpointerdown={(e) => e.preventDefault()} onclick={() => highlight("yellow", true)}>Add note</button>
+      {#if word}<button class="quiet" onpointerdown={(e) => e.preventDefault()} onclick={addWord}>Add to vocab</button>{/if}
     </div>
+  {:else if adding}
+    <AddWord {...adding} onclose={() => (adding = null)} />
   {:else if editing && spot}
     <div class="pop" role="dialog" aria-label="Edit highlight" style:left="{spot.x}px" style:top="{spot.y}px">
       {#if about && app.book!.terms?.[about]}<p class="about-term"><Definition slug={about} /></p>{/if}
