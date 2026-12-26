@@ -396,6 +396,14 @@ textarea.page { font: 18px/1.6 var(--serif); padding: 16px 18px; min-height: 240
 .slides .pace.still:not(:has(strong)) { opacity: 0; pointer-events: none; }
 .slides:has(.pace.still) { cursor: none; }
 .slides .pace:not(:has(p, form)) { display: none; }
+/* Bars in place of the words that aren't lit. The lit sentence is drawn over its own stretch of them. */
+.redacted .slide:not(.now, .now *) .text, .redacted .slide.text:not(.now) { background: linear-gradient(transparent 24%, var(--faint) 24% 80%, transparent 80%); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.redacted article :is(.text, .text *, .mk):not(.now, .now *, .pop *) { color: transparent !important; text-decoration-color: transparent; }
+.redacted article :is(.pic, .check):not(.now, .now *) { opacity: 0; }
+.redacted article .pic.now { background-color: var(--paper); }
+.redacted article :is(.hl, .char, .act, .green):not(.now *) { background: color-mix(in srgb, var(--hl, var(--faint)) 45%, var(--paper)); }
+.redacted ::highlight(now) { background-color: var(--paper); }
+.redacted :is(.hl, .char, .act, .green, .pic)::highlight(now), .redacted :is(.hl, .char, .act, .green) *::highlight(now) { background-color: transparent; }
 .part-of { position: fixed; right: 26px; bottom: 20px; z-index: 10; color: var(--soft); font: 20px/1 var(--sans); font-variant-numeric: tabular-nums; }
 ::highlight(now) { color: var(--ink); }
 .pic::highlight(now) { color: transparent; }
