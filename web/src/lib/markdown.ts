@@ -1,9 +1,11 @@
 /** The notes page: Markdown that is formatted as it's typed. A line shows its symbols only while the cursor is on it. */
+import { acceptCompletion, autocompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { deleteMarkupBackward, insertNewlineContinueMarkupCommand, markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { indentUnit, syntaxTree } from "@codemirror/language";
 import { EditorSelection, EditorState, type Range } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, keymap, placeholder, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
+import type { Target } from "../../../server/types";
 
 class Bullet extends WidgetType {
   override eq() { return true; }
@@ -164,15 +166,33 @@ const wrap = (mark: string) => (view: EditorView) => {
   return true;
 };
 
-export function edit(parent: HTMLElement, text: string, label: string, hint = "", changed?: (text: string) => void): EditorView {
+/** After "[[", what the note can link to. The link itself is written the usual Markdown way, so it works wherever Markdown does. */
+const targets = (from: string) => async (c: CompletionContext): Promise<CompletionResult | null> => {
+  const typed = c.matchBefore(/\[\[[^[\]\n]*$/);
+  if (!typed) return null;
+  const abort = new AbortController();
+  c.addEventListener("abort", () => abort.abort());
+  const found: Target[] = await fetch(`/api/targets?${new URLSearchParams({ q: typed.text.slice(2), from })}`, { signal: abort.signal }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+  const names = { note: "Your notes", book: "Books", chapter: "Chapters", passage: "Passages" };
+  return { from: typed.from, filter: false, options: found.map((t): Completion => ({
+    label: t.label, detail: t.where, section: { name: names[t.kind], rank: Object.keys(names).indexOf(t.kind) },
+    apply(view, _, from, to) {
+      const insert = `[${t.label.replace(/[[\]\\]/g, "\\$&")}](${t.to})`;
+      if (view.state.sliceDoc(to, to + 2) === "]]") to += 2;
+      view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, userEvent: "input.complete" });
+    },
+  })) };
+};
+
+export function edit(parent: HTMLElement, text: string, label: string, hint = "", changed?: (text: string) => void, from = ""): EditorView {
   return new EditorView({ parent, state: EditorState.create({ doc: text, extensions: [
     // Without these, a line under a dash would turn into a heading, and an indented one into code.
     markdown({ base: markdownLanguage, completeHTMLTags: false, addKeymap: false, extensions: [{ remove: ["SetextHeading", "IndentedCode", "HTMLBlock"] }] }),
     indentUnit.of("    "), EditorView.lineWrapping, formatted,
     EditorView.contentAttributes.of({ "aria-label": label, spellcheck: "true", autocorrect: "on", autocapitalize: "sentences" }),
     changed ? [
-      history(), placeholder(hint),
-      keymap.of([{ key: "Mod-b", run: wrap("**") }, { key: "Mod-i", run: wrap("*") }, { key: "Enter", run: insertNewlineContinueMarkupCommand({ nonTightLists: false }) }, { key: "Backspace", run: deleteMarkupBackward }, indentWithTab, ...historyKeymap, ...defaultKeymap]),
+      history(), placeholder(hint), autocompletion({ override: [targets(from)], icons: false, maxRenderedOptions: 40 }),
+      keymap.of([{ key: "Mod-b", run: wrap("**") }, { key: "Mod-i", run: wrap("*") }, { key: "Enter", run: insertNewlineContinueMarkupCommand({ nonTightLists: false }) }, { key: "Backspace", run: deleteMarkupBackward }, { key: "Tab", run: acceptCompletion }, indentWithTab, ...historyKeymap, ...defaultKeymap]),
       EditorView.updateListener.of((u) => { if (u.docChanged) changed(u.state.doc.toString()); }),
     ] : [EditorState.readOnly.of(true), EditorView.editable.of(false)],
   ] }) });

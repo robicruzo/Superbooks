@@ -1,0 +1,233 @@
+/** Looks through the text of every book. The index is only a copy, in search.db: delete it and it's made again. */
+import { Database } from "bun:sqlite";
+import { join } from "node:path";
+import type { Store } from "./store";
+import { plain, texts } from "./texts";
+import type { Backlink, Book, Chapter, Found, Passage, Run, Section, Target } from "./types";
+
+const VERSION = 1;
+const ROOM = 2 ** 24;      // a passage's number is its book's number times this, plus its place in the book
+
+/** The numbers of notes stand apart, so they aren't read as part of the word before them. */
+const spaced = (runs: Run[]) => runs.map(([t, m]) => (m.split(" ").includes("sup") ? " ".repeat(t.length) : t)).join("");
+
+/** Everything in a book that can be found, always in the same order. Its index would only repeat the rest. */
+function* passages(book: Book, read = plain): Generator<{ c: Chapter; s: Section; block: string; text: string }> {
+  for (const c of book.chapters) for (const s of c.sections) {
+    if (s.extra) continue;
+    if (s === c.sections[0] && c.title !== s.title) yield { c, s, block: "", text: c.title };
+    yield { c, s, block: "", text: s.title };
+    for (const [block, text] of texts(s, read)) yield { c, s, block, text };
+  }
+}
+
+/** Without capitals or accents, and as long as it was. */
+const fold = (s: string) => s.replace(/[^\x00-\x7f]/g, (c) => c.normalize("NFD")[0]!).toLowerCase();
+
+export interface Query { all: string; phrase: string; words: RegExp; exact: RegExp; each: RegExp[] }
+/** Every word has to be there, in any order. From four letters on, a word also finds longer ones that begin with it.
+    In quotes, the words have to be there as they're written. */
+export function parseQuery(query: string): Query | null {
+  const parts = [...query.normalize("NFC").replace(/[“”]/g, '"').matchAll(/"([^"]*)"?|[^\s"]+/g)].map((m) => {
+    const tokens = fold(m[1] ?? m[0]).match(/[\p{L}\p{N}]+/gu) ?? [];
+    return { tokens, open: m[1] === undefined && (tokens.at(-1)?.length ?? 0) > 3 };
+  }).filter((p) => p.tokens.length);
+  const every = parts.flatMap((p) => p.tokens);
+  if (!every.length || (every.length === 1 && /^[\x00-\x7f]$/.test(every[0]!))) return null;
+  const fts = (tokens: string[], open: boolean) => `"${tokens.join(" ")}"${open ? " *" : ""}`;
+  const re = (tokens: string[], open: boolean) => tokens.join("[^\\p{L}\\p{N}]+") + (open ? "\\p{L}*" : "");
+  const whole = (inner: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${inner})(?!\\p{L})`, "gu");
+  const last = parts.at(-1)!.open;
+  return {
+    all: parts.map((p) => fts(p.tokens, p.open)).join(" AND "), phrase: fts(every, last),
+    words: whole([re(every, last), ...parts.map((p) => re(p.tokens, p.open))].join("|")), exact: whole(re(every, last)),
+    each: parts.map((p) => whole(re(p.tokens, p.open))),
+  };
+}
+
+/** The part of a text with the most of the words close together, with each of them marked. */
+export function excerpt(text: string, q: Query, before = 80, after = 170): [string, boolean][] {
+  const low = fold(text), spots = q.each.map((w) => [...low.matchAll(w)].map((m) => m.index));
+  const near = (i: number) => spots.filter((s) => s.some((x) => x >= i && x < i + after)).length;
+  const first = [...low.matchAll(q.exact)][0] ?? [...low.matchAll(q.words)].map((m) => ({ m, near: near(m.index) })).reduce<{ m: RegExpExecArray; near: number } | null>((best, x) => (best && best.near >= x.near ? best : x), null)?.m;
+  const at = first?.index ?? 0;
+  let from = Math.max(0, at - before), to = Math.min(text.length, at + (first?.[0].length ?? 0) + after);
+  if (from) from = Math.min(at, from + (text.slice(from, at).search(/\s/) + 1));
+  if (to < text.length) to = Math.max(at + (first?.[0].length ?? 0), text.lastIndexOf(" ", to));
+  const out: [string, boolean][] = [];
+  let pos = from;
+  for (const m of low.matchAll(q.words)) {
+    if (m.index < from || m.index + m[0].length > to) continue;
+    if (m.index > pos) out.push([text.slice(pos, m.index), false]);
+    out.push([text.slice(m.index, (pos = m.index + m[0].length)), true]);
+  }
+  if (pos < to) out.push([text.slice(pos, to), false]);
+  if (from) out.unshift(["…", false]);
+  if (to < text.length) out.push(["…", false]);
+  return out;
+}
+
+const short = (b: Book) => (b.article ? b.title : b.title.split(":")[0]!);
+const named = (c: Chapter) => (c.label ? `${c.label}: ${c.title}` : c.title);
+const within = (c: Chapter, s: Section) => `${c.label || c.title}${s.title !== c.title ? `, ${s.title}` : ""}`;
+/** Links into the library, as they're written in a note: book, section or notes page, and block. */
+const LINK = /\]\(#\/([\w-]+)(?:\/([^)/\s]+))?(?:\/[^)\s]*)?\)/g;
+
+export class Finder {
+  private db: Database;
+  private busy: Promise<void> | null = null;
+  private closed = false;
+
+  constructor(home: string, private store: Store, private load: (id: string) => Promise<Book | null>, private files: () => [id: string, file: string][]) {
+    this.db = new Database(join(home, "search.db"), { create: true });
+    const { user_version } = this.db.query("PRAGMA user_version").get() as { user_version: number };
+    if (user_version !== VERSION) this.db.exec("DROP TABLE IF EXISTS passages; DROP TABLE IF EXISTS books;");
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS books (n INTEGER PRIMARY KEY, id TEXT UNIQUE, at INTEGER);
+      CREATE VIRTUAL TABLE IF NOT EXISTS passages USING fts5(text, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2');
+      PRAGMA user_version = ${VERSION};
+    `);
+  }
+
+  /** Reads the books that are new or have changed, one at a time so that pages still load meanwhile. */
+  refresh(): Promise<void> { return (this.busy ??= this.read().finally(() => { this.busy = null; })); }
+  private async read() {
+    const known = new Map((this.db.query("SELECT id, n, at FROM books").all() as { id: string; n: number; at: number }[]).map((b) => [b.id, b]));
+    const drop = (n: number) => {
+      this.db.query("DELETE FROM passages WHERE rowid >= ? AND rowid < ?").run(n * ROOM, (n + 1) * ROOM);
+      this.db.query("DELETE FROM books WHERE n = ?").run(n);
+    };
+    for (const [id, file] of this.files()) {
+      const was = known.get(id), at = Math.floor(Bun.file(file).lastModified);
+      known.delete(id);
+      if (was?.at === at) continue;
+      const book = await this.load(id);
+      if (this.closed) return;
+      if (!book) { if (was) drop(was.n); continue; }
+      this.db.transaction(() => {
+        if (was) drop(was.n);
+        const n = Number(this.db.query("INSERT INTO books (id, at) VALUES (?, ?)").run(id, at).lastInsertRowid);
+        const add = this.db.query("INSERT INTO passages (rowid, text) VALUES (?, ?)");
+        let i = 0;
+        for (const p of passages(book, spaced)) add.run(n * ROOM + i++, p.text);
+      })();
+      await Bun.sleep(1);
+      if (this.closed) return;
+    }
+    for (const { n } of known.values()) this.db.transaction(() => drop(n))();
+  }
+
+  /** The passages with these numbers, in the order they're given. */
+  private pick(book: Book, places: number[], q: Query): (Passage & { whole: string })[] {
+    const want = new Set(places), got = new Map<number, Passage & { whole: string }>();
+    let i = 0;
+    for (const { c, s, block, text } of passages(book)) {
+      if (want.has(i)) got.set(i, { to: `#/${book.id}/${s.id}${block && `/${block}`}`, where: within(c, s), text: excerpt(text, q), whole: text });
+      if (got.size === want.size) break;
+      i++;
+    }
+    return places.flatMap((p) => got.get(p) ?? []);
+  }
+
+  /** Where the words are in one book: first where they stand together, then in the book's order. */
+  private places(n: number, q: Query, most: number): number[] {
+    const get = (match: string) => (this.db.query("SELECT rowid AS r FROM passages WHERE passages MATCH ? AND rowid >= ? AND rowid < ? ORDER BY rowid LIMIT ?")
+      .all(match, n * ROOM, (n + 1) * ROOM, most) as { r: number }[]).map(({ r }) => r - n * ROOM);
+    const together = get(q.phrase);
+    return together.length < most ? [...new Set([...together, ...get(q.all)])].slice(0, most) : together;
+  }
+
+  private counts(q: Query) {
+    const count = (match: string) => new Map((this.db.query(`SELECT rowid / ${ROOM} AS n, count(*) AS c FROM passages WHERE passages MATCH ? GROUP BY 1`).all(match) as { n: number; c: number }[]).map((r) => [r.n, r.c]));
+    const all = count(q.all), together = q.all === q.phrase ? all : count(q.phrase);
+    const ids = new Map((this.db.query("SELECT n, id FROM books").all() as { n: number; id: string }[]).map((b) => [b.n, b.id]));
+    return [...all].map(([n, c]) => ({ n, id: ids.get(n)!, count: c, together: together.get(n) ?? 0 })).sort((a, b) => b.together - a.together || b.count - a.count);
+  }
+
+  /** The books with the most of it first, and three passages from each. With "only", every passage in that book. */
+  async find(query: string, most: number, only = ""): Promise<Found> {
+    const q = parseQuery(query);
+    if (!q) return { notes: [], books: [], all: 0, total: 0 };
+    await this.refresh();
+    const counts = this.counts(q), out: Found = { notes: [], books: [], all: counts.length, total: counts.reduce((sum, b) => sum + b.count, 0) };
+    for (const b of only ? counts.filter((b) => b.id === only) : counts.slice(0, most)) {
+      const book = await this.load(b.id);
+      if (!book) continue;
+      out.books.push({ id: b.id, title: short(book), author: book.author, article: book.article && true, count: b.count,
+        passages: this.pick(book, this.places(b.n, q, only ? 500 : 3), q).map(({ whole, ...p }) => p) });
+    }
+    if (only) return out;
+
+    const add = async (id: string, section: string, text: string, to: string, what: string) => {
+      const low = fold(text);
+      if (!q.each.every((w) => low.search(w) >= 0)) return;
+      const book = await this.load(id), c = book?.chapters.find((c) => section === c.id || section.startsWith(`${c.id}.`));
+      if (book && c) out.notes.push({ to, where: `${what} on ${c.label || c.title}, ${short(book)}`, text: excerpt(text, q) });
+    };
+    for (const n of this.store.notes()) await add(n.book, n.chapter, unlinked(n.body).replace(/\*\*|__|`|^#+ /gm, ""), `#/${n.book}/${n.chapter}.notes`, "Notes");
+    for (const r of this.store.remarks()) await add(r.book, r.section, r.note, `#/${r.book}/${r.section}/${r.block}`, "Note");
+    return out;
+  }
+
+  /** What a link in a note can lead to: your notes, books, chapters, and passages with these words. */
+  async targets(query: string, from: string): Promise<Target[]> {
+    const words = fold(query.normalize("NFC")).match(/[\p{L}\p{N}]+/gu) ?? [];
+    const has = (text: string) => { const t = fold(text); return words.every((w) => t.includes(w)); };
+    const out: Target[] = [];
+    const kind = (k: Target["kind"], most: number) => { const max = out.length + most; return (t: Omit<Target, "kind">) => { if (out.length < max) out.push({ kind: k, ...t }); return out.length < max; }; };
+
+    let add = kind("note", words.length ? 5 : 8);
+    for (const n of this.store.notes()) {
+      if (`${n.book}/${n.chapter}` === from) continue;
+      const book = await this.load(n.book), c = book?.chapters.find((c) => c.id === n.chapter);
+      if (book && c && has(`${named(c)} ${book.title} ${book.author}`) && !add({ to: `#/${n.book}/${n.chapter}.notes`, label: book.article ? `Notes on ${book.title}` : `Notes on ${c.title}, ${short(book)}`, where: book.article ? "Article" : named(c) })) break;
+    }
+    const books = (await Promise.all((words.length ? this.files().map(([id]) => id) : this.store.recent().map((r) => r.book)).map((id) => this.load(id)))).filter((b) => !!b);
+    const ahead = (b: Book) => (words.length && fold(b.title).replace(/^(the|a|an) /, "").startsWith(words[0]!) ? 0 : 1);
+    add = kind("book", 5);
+    for (const b of books.filter((b) => has(`${b.title} ${b.author}`)).sort((x, y) => ahead(x) - ahead(y))) if (!add({ to: `#/${b.id}`, label: short(b), where: b.article?.site || b.author })) break;
+    if (!words.length) return out;
+
+    // The book the note is about comes first.
+    add = kind("chapter", 5);
+    const own = from.split("/")[0], chapters = books.filter((b) => !b.article).sort((x, y) => Number(y.id === own) - Number(x.id === own));
+    look: for (const b of chapters) for (const c of b.chapters) {
+      if (has(`${c.label} ${c.title}`) && !add({ to: `#/${b.id}/${c.sections[0]!.id}`, label: `${c.title}, ${short(b)}`, where: c.label || b.author })) break look;
+    }
+    const q = query.trim().length > 2 ? parseQuery(query) : null;
+    if (!q) return out;
+    await this.refresh();
+    add = kind("passage", 6);
+    for (const { n, id } of this.counts(q).slice(0, 6)) {
+      const book = await this.load(id);
+      for (const p of book ? this.pick(book, this.places(n, q, 2), q) : []) {
+        if (!add({ to: p.to, label: `“${opening(p.whole, q)}”, ${short(book!)}`, where: p.where })) return out;
+      }
+    }
+    return out;
+  }
+
+  /** The notes that link to a chapter, its notes or a passage in it. Without a chapter, to the book as a whole. */
+  async linked(id: string, chapter: string): Promise<Backlink[]> {
+    const out: Backlink[] = [];
+    for (const n of this.store.notes()) {
+      if (n.book === id && n.chapter === chapter) continue;
+      const line = n.body.split("\n").find((l) => [...l.matchAll(LINK)].some(([, b, at = ""]) => b === id && (chapter ? at.startsWith(`${chapter}.`) : !at)));
+      const book = line !== undefined && await this.load(n.book), c = book && book.chapters.find((c) => c.id === n.chapter);
+      if (book && c) out.push({ to: `#/${n.book}/${n.chapter}.notes`, name: book.article ? book.title : named(c), book: book.article ? book.article.site || "Article" : short(book), line: unlinked(line!).replace(/^[\s>#*+-]*(\d+\. )?(\[[ xX]\] )?/, "").replace(/\*\*|__|`/g, "").slice(0, 300) });
+    }
+    return out;
+  }
+
+  async close() { this.closed = true; await this.busy?.catch(() => {}); this.db.close(); }
+}
+
+/** A note as it reads, with each link's words in place of the link. */
+const unlinked = (body: string) => body.replace(/\[((?:\\.|[^\]\\])*)\]\([^)\s]*\)/g, (_, label: string) => label.replace(/\\([[\]\\])/g, "$1"));
+
+/** A few words of a passage, from the ones looked for. */
+function opening(text: string, q: Query): string {
+  const low = fold(text), at = low.search(new RegExp(q.exact.source, "u")), from = Math.max(0, at < 0 ? low.search(new RegExp(q.words.source, "u")) : at);
+  const words = text.slice(from).replace(/[“”[\]]/g, "").split(/\s+/), some = words.slice(0, 9).join(" ");
+  return words.length > 9 ? `${some.replace(/[,;:.]$/, "")}…` : some;
+}

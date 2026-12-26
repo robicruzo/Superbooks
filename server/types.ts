@@ -103,3 +103,11 @@ export interface Reading { id: string; title: string; site?: string; section: st
 export interface BookSummary {
   id: string; title: string; author: string; edition: string; sections: number; done: number; last: string | null; reference?: true; folder?: string;
 }
+/** A passage with the words that were looked for: [text, whether it's one of them]. */
+export interface Passage { to: string; where: string; text: [string, boolean][] }
+/** What a search of every book found. "books" holds the ones with the most, "all" says how many there are. */
+export interface Found { notes: Passage[]; books: { id: string; title: string; author: string; article?: true; count: number; passages: Passage[] }[]; all: number; total: number }
+/** Something a note can link to. */
+export interface Target { to: string; label: string; kind: "note" | "book" | "chapter" | "passage"; where: string }
+/** A note that links here. */
+export interface Backlink { to: string; name: string; book: string; line: string }

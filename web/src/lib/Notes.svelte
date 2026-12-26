@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Chapter, Highlight } from "../../../server/types";
+  import type { Backlink, Chapter, Highlight } from "../../../server/types";
   import Markdown from "./Markdown.svelte";
   import { app } from "./state.svelte";
   import { texts } from "./text";
@@ -25,6 +25,13 @@
     e.preventDefault();
     if (await app.settle()) location.href = file;
   }
+  // Notes elsewhere that link here.
+  let links = $state.raw<Backlink[]>([]);
+  $effect(() => {
+    let gone = false;
+    void app.settle().then(() => fetch(`/api/linked/${book.id}${chapter ? `/${chapter.id}` : ""}`)).then((r) => (r.ok ? r.json() : [])).then((l) => { if (!gone) links = l; }).catch(() => { /* they're extra */ });
+    return () => { gone = true; };
+  });
 </script>
 
 <article class="notes">
@@ -38,7 +45,7 @@
   </header>
 
   {#if chapter}
-    <Markdown text={app.saved.notes[chapter.id] ?? ""} label="Notes on {name(chapter)}" hint="What do you want to remember from this {unit}?" onchange={(t) => app.setNote(chapter.id, t)} />
+    <Markdown text={app.saved.notes[chapter.id] ?? ""} label="Notes on {name(chapter)}" hint="What do you want to remember from this {unit}? Type [[ to link to a book, passage or other notes." from="{book.id}/{chapter.id}" onchange={(t) => app.setNote(chapter.id, t)} />
   {:else if !chapters.length}
     <p class="empty">You haven’t made any notes yet. Select some text while you read to highlight it or attach a note.</p>
   {/if}
@@ -58,4 +65,11 @@
       {/each}
     {/each}
   {/each}
+
+  {#if links.length}
+    <section class="linked">
+      <h2>Linked from</h2>
+      {#each links as l (l.to)}<a href={l.to}><small>{l.name}{l.book && `, ${l.book}`}</small><span>{l.line}</span></a>{/each}
+    </section>
+  {/if}
 </article>

@@ -65,6 +65,15 @@ export class Store {
   putNote(book: string, chapter: string, body: string) {
     this.db.query("INSERT OR REPLACE INTO notes VALUES (?, ?, ?, ?)").run(book, chapter, body, Date.now());
   }
+  /** Every chapter's notes, the latest first. */
+  notes(): { book: string; chapter: string; body: string }[] {
+    return this.db.query("SELECT book, chapter, body FROM notes WHERE trim(body) <> '' ORDER BY updated DESC").all() as any;
+  }
+  /** Every note written on a highlight, the latest first. */
+  remarks(): { book: string; section: string; block: string; note: string }[] {
+    return (this.db.query("SELECT book, section, spans, note FROM highlights WHERE trim(note) <> '' ORDER BY created DESC").all() as Row[])
+      .map((r) => ({ book: r.book, section: r.section, block: JSON.parse(r.spans)[0].b, note: r.note }));
+  }
   putAnswer(book: string, item: string, body: string) {
     this.db.query("INSERT OR REPLACE INTO answers VALUES (?, ?, ?, ?)").run(book, item, body, Date.now());
   }

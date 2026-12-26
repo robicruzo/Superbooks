@@ -1,21 +1,8 @@
-import type { Block, Book, Highlight, Run, Section, Span } from "../../../server/types";
+import { plain, texts } from "../../../server/texts";
+import type { Book, Highlight, Run, Span } from "../../../server/types";
 import { NOTE, sentences } from "./sentences";
 
-export const plain = (runs: Run[]) => runs.map(([t]) => t).join("");
-
-/** Every stretch of selectable text in a section, as [container id, text]. */
-export function texts(section: Section): [string, string][] {
-  const out: [string, string][] = [];
-  const visit = (b: Block) => {
-    if (b.t === "box") b.blocks.forEach(visit);
-    else if (b.t === "table") b.rows.forEach((row, r) => row.forEach((c, i) => c.length && out.push([`${b.id}.r${r}.c${i}`, plain(c)])));
-    else if (b.t === "plate") b.lines.forEach((l, i) => out.push([`${b.id}.l${i}`, plain(l.r)]));
-    else if (b.t === "fig") out.push([b.id, b.alt]);
-    else out.push([b.id, plain(b.r)]);
-  };
-  section.blocks.forEach(visit);
-  return out;
-}
+export { plain, texts };
 
 /** Where a saved span sits now. If a re-import shifted the text, find the words again. */
 export function locate(text: string, span: Span): [number, number] | null {

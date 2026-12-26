@@ -5,6 +5,7 @@ import { Articles, fetchPage } from "./articles";
 import { define } from "./dictionary";
 import { lineText, validDraft } from "./draft";
 import { exportMarkdown } from "./export";
+import { Finder } from "./search";
 import { Store } from "./store";
 import type { ArticleSummary, Book, BookSummary, Graph, Highlight, Reading } from "./types";
 import type { Word } from "./words";
@@ -48,6 +49,11 @@ export function serve(port: number, home = defaultHome()) {
     cache.set(id, { at: file.lastModified, book });
     return book;
   }
+
+  const finder = new Finder(home, store, load, () => [
+    ...(existsSync(shelf) ? readdirSync(shelf) : []).map((id) => [id, join(shelf, id, "book.json")] as [string, string]),
+    ...articles.ids().map((id) => [id, articles.file(id)] as [string, string])]);
+  const warm = setTimeout(() => void finder.refresh().catch((e) => console.error("Search:", e)), 3000);
 
   const folderOf = (b: Book, moved = store.shelved()) => (moved.get(b.id) ?? b.folder) || undefined;
 
@@ -125,7 +131,7 @@ export function serve(port: number, home = defaultHome()) {
     return out.sort((a, b) => b.added - a.added);
   }
 
-  async function api(req: Request, path: string[], params: URLSearchParams): Promise<Response> {
+  async function api(req: Request, path: string[], { searchParams: params, origin }: URL): Promise<Response> {
     const [kind, id = "", item = ""] = path;
     if (kind === "ping") return json({ app: "superbooks" });
     if (kind === "books" && !id) return json(await summaries());
@@ -134,6 +140,11 @@ export function serve(port: number, home = defaultHome()) {
       if (req.method === "PUT") return arrange(await req.json().catch(() => null));
     }
     if (kind === "reading" && !id && req.method === "GET") return json(await reading());
+    if (kind === "find" && !id && req.method === "GET") {
+      const most = Number(params.get("most")) || 12;
+      return json(await finder.find((params.get("q") ?? "").slice(0, 200), Math.min(most, 1000), params.get("in") ?? ""));
+    }
+    if (kind === "targets" && !id && req.method === "GET") return json(await finder.targets((params.get("q") ?? "").slice(0, 200), params.get("from") ?? ""));
     if (kind === "define" && req.method === "GET") return json(isText(id) && id.length < 100 ? define(id) : null);
     if (kind === "words") {
       if (req.method === "GET") return json(store.words());
@@ -173,13 +184,14 @@ export function serve(port: number, home = defaultHome()) {
 
     if (req.method === "GET") {
       if (kind === "books") return json({ ...book, folder: folderOf(book) });
+      if (kind === "linked") return json(await finder.linked(id, item));
       if (kind === "saved") return json(store.saved(id));
       if (kind === "fig" && /^[\w-]+\.png$/.test(item)) {
         const f = Bun.file(join(shelf, id, "fig", item));
         if (await f.exists()) return new Response(f);
       }
       if (kind === "export" && (!item || book.chapters.some((c) => c.id === item))) {
-        return new Response(exportMarkdown(book, store.saved(id), item), { headers: {
+        return new Response(exportMarkdown(book, store.saved(id), item, origin), { headers: {
           "content-type": "text/markdown; charset=utf-8", "content-disposition": `attachment; filename="${id}${item && `-${item}`}-notes.md"` } });
       }
       return json({ error: "Not found" }, 404);
@@ -213,12 +225,12 @@ export function serve(port: number, home = defaultHome()) {
       let parts: string[];
       try { parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent); }
       catch { return new Response("Bad request", { status: 400 }); }
-      if (parts[0] === "api") return api(req, parts.slice(1), url.searchParams);
+      if (parts[0] === "api") return api(req, parts.slice(1), url);
 
       const wanted = normalize(join(DIST, ...parts));
       const file = Bun.file(wanted.startsWith(DIST + "/") ? wanted : join(DIST, "index.html"));
       return new Response((await file.exists()) ? file : Bun.file(join(DIST, "index.html")));
     },
   });
-  return { server, stop: async () => { await server.stop(true); store.close(); } };
+  return { server, stop: async () => { clearTimeout(warm); await server.stop(true); await finder.close(); store.close(); } };
 }

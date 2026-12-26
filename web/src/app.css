@@ -67,6 +67,18 @@ button { cursor: pointer; }
 .library .resume strong, .resume small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .library .resume strong { font-size: 17px; }
 .resume small { color: var(--soft); font: 14px/1.4 var(--sans); }
+.library .passages { margin-top: 8px; }
+.library ul + .passages { margin-top: 44px; }
+.library .passages h2 { margin: 0 0 4px; font: 600 21px/1.35 var(--serif); }
+.library .passages .tally { margin: 0 0 24px; }
+.passages section { max-width: 720px; margin-bottom: 30px; }
+.passages h3 { margin: 0; font: 600 18px/1.4 var(--serif); }
+.passages h3 small { margin-left: 8px; color: var(--soft); font: 14px var(--sans); }
+.passage, .linked a { display: block; margin: 0 -12px; padding: 9px 12px; border-radius: 6px; color: inherit; font-size: 16.5px; line-height: 1.5; text-decoration: none; }
+.passage:hover, .linked a:hover { background: light-dark(#0000000d, #ffffff14); }
+.passage small, .linked small { display: block; color: var(--soft); font: 13.5px/1.5 var(--sans); }
+.passage span, .linked span { overflow-wrap: anywhere; }
+.passage b { font-weight: 700; color: var(--plum); }
 .library .tally { min-height: 38px; margin: -16px 0 24px; padding-top: 6px; color: var(--soft); font: 15px/1.5 var(--sans); }
 .arrange > .quiet:first-child { margin-left: -6px; }
 .arrange input, .choose > input { padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); font: 15px/1.45 var(--sans); }
@@ -390,6 +402,13 @@ textarea::placeholder { color: var(--soft); }
 .md .md-mark { display: inline-block; min-width: 1.6em; text-indent: 0; color: var(--soft); }
 .md .md-mark input { width: 15px; height: 15px; margin: 0; vertical-align: -1px; accent-color: var(--plum); }
 .md .md-rule { display: inline-block; width: 100%; height: 1px; vertical-align: middle; background: var(--line); }
+.md .cm-tooltip.cm-tooltip-autocomplete { z-index: 5; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); color: var(--ink); box-shadow: 0 10px 34px #0003; overflow: hidden; }
+.md .cm-tooltip.cm-tooltip-autocomplete > ul { width: min(520px, 86vw); max-width: none; max-height: 330px; padding: 6px; font: 15px/1.45 var(--sans); }
+.md .cm-tooltip.cm-tooltip-autocomplete > ul > li { padding: 6px 10px; border-radius: 5px; white-space: normal; }
+.md .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: light-dark(#0000000f, #ffffff1c); color: inherit; }
+.md .cm-tooltip.cm-tooltip-autocomplete > ul > completion-section { display: block; padding: 8px 10px 3px; border: 0; color: var(--soft); font-size: 13px; }
+.md .cm-completionDetail { display: block; margin: 0; color: var(--soft); font-size: 13.5px; font-style: normal; }
+.linked { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--line); }
 .md .md-link { color: var(--blue); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .notes h2 a { text-decoration: none; }
 .notes h3 { font: 600 16px/1.4 var(--sans); margin: 28px 0 10px; }

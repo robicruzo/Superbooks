@@ -3,18 +3,22 @@
   import { untrack } from "svelte";
   import ChooseBooks from "./ChooseBooks.svelte";
   import { findBooks } from "./find";
+  import Passages from "./Passages.svelte";
   import { app, folderPath } from "./state.svelte";
 
   let { folder }: { folder?: string } = $props();
   const plain = (b: BookSummary) => b.title.replace(/^(The|A|An) /, "");
   const inside = (f: string) => (app.shelf ?? []).filter((b) => b.folder === f || b.folder?.startsWith(`${f}/`)).sort((a, b) => plain(a).localeCompare(plain(b)));
   // A search looks through the whole library, wherever it's made.
-  let query = $state(""), field = $state<HTMLInputElement>();
+  // It's still there on the way back from what it found.
+  let query = $state<string>(history.state?.query ?? ""), field = $state<HTMLInputElement>();
   const found = $derived(query.trim() ? findBooks(app.shelf ?? [], app.folders, query) : null);
+  let passage = $state("");      // the address of the first one
+  $effect(() => { if (query !== (history.state?.query ?? "")) history.replaceState({ query }, ""); });
   function seek(e: KeyboardEvent) {
     if (e.key === "Escape") query = "";
     else if (e.key === "Enter") {
-      const to = found?.books[0] ? `#/${found.books[0].id}` : found?.folders[0] && folderPath(found.folders[0]);
+      const to = found?.books[0] ? `#/${found.books[0].id}` : found?.folders[0] && folderPath(found.folders[0]) || passage;
       if (to) location.hash = to;
     } else return;
     e.preventDefault();
@@ -68,7 +72,7 @@
   {#if folder}<a class="back" href="#/">Library</a>{#each trail.slice(0, -1) as name, i}<a class="back" href={folderPath(trail.slice(0, i + 1).join("/"))}>{name}</a>{/each}{/if}
   <h1>{trail.at(-1) ?? "Your library"}</h1>
   {#if app.shelf?.length && exists && doing !== "choose"}
-    <div class="seek"><input type="search" placeholder="Search your library" aria-label="Search your library by title or author" bind:value={query} bind:this={field} onkeydown={seek} /></div>
+    <div class="seek"><input type="search" placeholder="Search titles and text" aria-label="Search your library by title or author, and the text of every book" bind:value={query} bind:this={field} onkeydown={seek} /></div>
   {/if}
   {#if !folder && !found && app.reading.length}
     <section class="resume" aria-labelledby="resume">
@@ -84,7 +88,7 @@
     </section>
   {/if}
   {#if found}
-    <p class="tally" role="status">{books.length || folders.length ? [folders.length && `${folders.length} ${folders.length === 1 ? "folder" : "folders"}`, books.length && `${books.length} ${books.length === 1 ? "book" : "books"}`].filter(Boolean).join(", ") : `Nothing in your library matches “${query.trim()}”.`}</p>
+    <p class="tally" role="status">{books.length || folders.length ? [folders.length && `${folders.length} ${folders.length === 1 ? "folder" : "folders"}`, books.length && `${books.length} ${books.length === 1 ? "book" : "books"}`].filter(Boolean).join(", ") : "No title or author matches."}</p>
   {:else if app.shelf?.length && exists}
     {#if doing === "make" || doing === "rename"}
       <form class="arrange" onsubmit={(e) => { e.preventDefault(); void change(); }}>
@@ -120,7 +124,7 @@
   {:else if app.shelf && folder && !found && !books.length && !folders.length}
     <p>This folder is empty.</p>
   {/if}
-  {#if doing !== "choose"}
+  {#if doing !== "choose" && (folders.length || books.length)}
   <ul>
     {#each folders as { name, path, held } (path)}
       <li>
@@ -146,4 +150,5 @@
     {/each}
   </ul>
   {/if}
+  {#if found}<Passages {query} bind:first={passage} />{/if}
 </main>

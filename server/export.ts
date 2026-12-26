@@ -8,14 +8,14 @@ const drawn = (g: Graph) => `Graph of ${g.y || "y"} against ${g.x || "x"}: ${g.i
   return `${i.t}${i.label ? ` “${i.label}”` : ""} ${i.t === "point" ? "at" : "through"} ${at.join(", ")}`;
 }).join("; ") || "nothing drawn yet"}`;
 
-/** Notes, highlights and exercise answers as one Markdown file, in book order: the whole book's, or one chapter's. */
-export function exportMarkdown(book: Book, saved: Saved, only?: string): string {
+/** Notes, highlights and exercise answers as one Markdown file, in book order: the whole book's, or one chapter's. Links into the library get its full address. */
+export function exportMarkdown(book: Book, saved: Saved, only?: string, home = ""): string {
   const out = [`# Notes on ${book.title}`, ""];
   for (const ch of book.chapters) {
     if (only && ch.id !== only) continue;
     const part: string[] = [];
     const note = saved.notes[ch.id]?.trim();
-    if (note) part.push(`### ${ch.label.match(/^(Lesson|Essay|Selection) /)?.[1] ?? "Chapter"} notes`, "", note, "");
+    if (note) part.push(`### ${ch.label.match(/^(Lesson|Essay|Selection) /)?.[1] ?? "Chapter"} notes`, "", note.replaceAll("](#/", `](${home}/#/`), "");
 
     for (const sec of ch.sections) {
       const order = new Map<string, number>();

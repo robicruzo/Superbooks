@@ -134,13 +134,23 @@ Each chapter has a notes page that takes Markdown and formats it as you type. A 
 
 - `# ` starts a heading, `- ` or `1. ` a list, `- [ ] ` a checkbox, and `> ` a quote. `Tab` indents a list item.
 - `⌘B` is bold and `⌘I` italics. Paste a link over selected words to link them.
+- `[[` opens a list of your notes, books, chapters and passages. Keep typing to narrow it down, then press `Enter` to put in the link. It's saved as an ordinary Markdown link.
+- **Linked from**, under a chapter's notes, lists the notes elsewhere that link to that chapter.
 - Tables and pictures stay as plain Markdown.
+
+## Searching every book
+
+The search box in the library finds titles and authors, and under them passages from the text of every book and article, and from your notes. The books with the most matches come first.
+
+- A passage has to have all the words, in any order. Put them in quotes to find them exactly as written: `"negative liberty"`.
+- From four letters on, a word also finds longer ones: `libert` finds liberty and liberties.
+- Back from a passage, your results are where you left them.
 
 ## Where things are kept
 
 On a Mac, `superbooks autostart on` keeps the reader running in the background, so http://localhost:4321 works without a terminal, also after a restart. `superbooks autostart off` undoes it. After an update to the app itself, run `superbooks autostart on` again to restart it. New books only need a page reload.
 
-Books and notes live in `~/.superbooks`, outside this repository. `superbooks.db` holds everything you write and `articles` holds your articles, so back up both. To get your notes as Markdown, open **All notes**, or one chapter's notes, and choose **Export as Markdown**.
+Books and notes live in `~/.superbooks`, outside this repository. `superbooks.db` holds everything you write and `articles` holds your articles, so back up both. `search.db` is only an index of the text, and is made again if you delete it. To get your notes as Markdown, open **All notes**, or one chapter's notes, and choose **Export as Markdown**.
 
 Importing a book again keeps your notes. Highlights find their words again if the text moved within its paragraph.
 
@@ -303,7 +313,7 @@ The handbook and *Working with Concepts* have no exercises and don't track what 
 
 | Key | Does |
 | --- | --- |
-| `/` or `⌘K` | Search the book, your notes and your answers. In the library, find a book or folder by title or author, whatever folder it's in |
+| `/` or `⌘K` | Search the book, your notes and your answers. In the library, find books by title or author, and passages in all of them |
 | `←` `→` | Previous or next section |
 | `Esc` | Close a note or search |
 
