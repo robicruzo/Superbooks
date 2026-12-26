@@ -15,6 +15,8 @@
   let moves = $state(0);
   let writing = $state(false);
   let line = $state("");
+  /** Whether a paragraph is looked back on before going on to the next. */
+  let stops = $state(localStorage.getItem("stops") !== "off");
 
   /** Read from the page each time, since answers and proofs can open meanwhile. */
   function steps(): Step[] {
@@ -32,7 +34,7 @@
       if (!el.matches(".text") || p.matches("h2, h3, .cap, .verse, .eq, .attrib")) { out.push({ kind: "whole", id, s: 0, e: text.length, els: [p, ...cap], left: 0 }); continue; }
       const all = sentences(text);
       all.forEach(([s, e], i) => out.push({ kind: "sentence", id, s, e, els: [el], left: all.length - i - 1 }));
-      if (all.length > 2 || all.length === 2 && text.length > 320) out.push({ kind: "back", id, s: text.length, e: text.length, els: [p], left: 0 });
+      if (stops && (all.length > 2 || all.length === 2 && text.length > 320)) out.push({ kind: "back", id, s: text.length, e: text.length, els: [p], left: 0 });
     }
     const turn = article.querySelector<HTMLElement>(".turn");
     if (turn) out.push({ kind: "end", id: "", s: 0, e: 0, els: [turn], left: 0 });
@@ -100,6 +102,14 @@
     show(all[Math.max(to, 0)]);
   }
 
+  function turnStops() {
+    if (stops && now?.kind === "back") move(1);
+    stops = !stops;
+    if (stops) localStorage.removeItem("stops"); else localStorage.setItem("stops", "off");
+    moves = 0;    // so that the bar shows what the key does now
+    (document.activeElement as HTMLElement | null)?.blur();
+  }
+
   function keep() {
     if (line.trim()) app.setNote(chapter.id, [(app.saved.notes[chapter.id] ?? "").trimEnd(), line.trim()].filter(Boolean).join("\n"));
     line = ""; writing = false;
@@ -115,7 +125,8 @@
     }
     if (e.key === " " && on.closest("button, a, [data-term]")) return;
     const act = e.key === "ArrowRight" || e.key === " " && !e.shiftKey ? () => move(1) : e.key === "ArrowLeft" || e.key === " " ? () => move(-1) : e.key === "ArrowUp" ? again
-      : e.key === "n" && now?.kind === "back" ? () => { writing = true; } : undefined;
+      : e.key === "n" && (now?.kind === "back" || !stops && now?.kind === "sentence" && !now.left) ? () => { writing = true; }
+      : e.key === "p" ? turnStops : undefined;
     if (act) { e.preventDefault(); act(); }
   }
 
@@ -135,7 +146,7 @@
       const all = steps();
       let kept: [string, number] | null = null;
       try { kept = JSON.parse(localStorage.getItem(key) ?? "null"); } catch { /* start afresh */ }
-      const place = kept && all.find((x) => x.id === kept[0] && x.s <= kept[1] && kept[1] <= x.e);
+      const place = kept && all.findLast((x) => x.kind !== "end" && x.id === kept[0] && x.s <= kept[1]);
       const view = all.find((x) => range(x).getBoundingClientRect().bottom > 90);
       show(place ?? (block ? all.find((x) => x.id === block || x.els.some((el) => el.dataset.id === block)) : undefined) ?? (!arriving && scrollY > 200 ? view : undefined) ?? all[0], false);
     });
@@ -157,6 +168,8 @@
 
 <svelte:window onkeydown={keys} onclick={click} />
 
+{#snippet choice()}<button onclick={turnStops}><kbd>P</kbd> {stops ? "don’t stop after paragraphs" : "stop after paragraphs"}</button>{/snippet}
+
 <div class="pace">
   {#if writing}
     <form onsubmit={(e) => { e.preventDefault(); keep(); }}>
@@ -165,12 +178,12 @@
     </form>
   {:else if now?.kind === "back"}
     <p><strong>What was the point?</strong></p>
-    <p><kbd>Space</kbd> go on <kbd>↑</kbd> read it again <kbd>N</kbd> write it down</p>
+    <p><kbd>Space</kbd> go on <kbd>↑</kbd> read it again <kbd>N</kbd> write it down {@render choice()}</p>
   {:else if now?.kind === "end"}
     <p><strong>That’s the end of this section.</strong></p>
     <p><kbd>Space</kbd> {last ? "finish" : "go on to the next one"} <kbd>Esc</kbd> stop here</p>
   {:else if now}
     <p>{now.kind === "whole" ? "\u00a0" : now.left ? `${now.left} more ${now.left === 1 ? "sentence" : "sentences"} in this paragraph` : "Last sentence of this paragraph"}</p>
-    {#if moves < 4}<p><kbd>Space</kbd> next <kbd>←</kbd> back <kbd>↑</kbd> start of the paragraph <kbd>Esc</kbd> leave</p>{/if}
+    {#if moves < 4}<p><kbd>Space</kbd> next <kbd>←</kbd> back <kbd>↑</kbd> start of the paragraph {@render choice()} <kbd>Esc</kbd> leave</p>{/if}
   {/if}
 </div>

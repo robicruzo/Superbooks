@@ -366,6 +366,8 @@ textarea.page { font: 18px/1.6 var(--serif); padding: 16px 18px; min-height: 240
 .pace p { margin: 0; }
 .pace strong { font-weight: 500; color: var(--ink); }
 .pace kbd { margin: 0 3px 0 12px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 4px; font: inherit; font-size: 14px; color: var(--ink); }
+.pace button { padding: 0; border: 0; background: none; font: inherit; color: inherit; }
+.pace button:hover { color: var(--ink); }
 .pace form { display: grid; gap: 6px; max-width: 620px; margin: 0 auto; }
 .pace input { padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); font: 17px/1.4 var(--serif); color: var(--ink); }
 
