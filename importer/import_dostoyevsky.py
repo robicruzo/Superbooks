@@ -1,5 +1,6 @@
 """Dostoyevsky, from Penguin's EPUBs: Crime and Punishment (tr. Ready) and The Gambler and Other Stories (tr. Meyer).
-The Brothers Karamazov comes from another publisher, and import_karamazov.py reads it.
+Katz's translations come from other publishers: import_karamazov.py reads The Brothers Karamazov, and
+import_katz.py The Idiot and Notes from Underground.
 
 Penguin's two keep their notes at the back. Here a note opens where its number stands, and the notes
 are still a chapter of their own, with each number leading back to the text.
@@ -27,6 +28,8 @@ BOOKS = {
         *[([G + f"chapter{n}.html" for n in ns], "The stories", "text") for ns in (["001"], ["002"], ["003"], ["004-01", "004-02"], ["005"], ["006"], ["007"])],
         ([G + "notes.html"], "Back matter", "notes"), *[([G + f"appendix00{n}.html"], "Back matter", "back") for n in (1, 2, 3)]]),
     "9781631498190": dict(id="dostoyevsky-karamazov", title="The Brothers Karamazov", edition="Translated by Michael R. Katz, Liveright, 2023", folder=FOLDER),
+    "9781324096382": dict(id="dostoyevsky-idiot", title="The Idiot", edition="Translated by Michael R. Katz, Liveright, 2026", cover="OEBPS/images/cover.jpg", read="idiot"),
+    "B091669F8V": dict(id="dostoyevsky-underground", title="Notes from Underground", edition="Translated by Michael R. Katz, The Norton Library, 2022", cover="cover.jpeg", read="notes"),
 }
 CHAPTER = {"x01-FM-Head", "x02-Part-Number", "x13-BM-Head", "chapter-title", "chapter-title1", "preface-title"}
 SUBTITLE = {"chapter-subtitle", "chapter-subtitle1", "chapter-subtitle-1", "chapter-subtitle2"}
@@ -220,4 +223,5 @@ def find(path):
 
 def run(path, shelf):
     from import_karamazov import Importer as Karamazov
-    return [(Importer if "files" in BOOKS[isbn] else Karamazov)(f, shelf, BOOKS[isbn]).run() for isbn, f in find(path).items()]
+    from import_katz import Importer as Katz
+    return [(Importer if "files" in BOOKS[isbn] else Katz if "read" in BOOKS[isbn] else Karamazov)(f, shelf, BOOKS[isbn]).run() for isbn, f in find(path).items()]

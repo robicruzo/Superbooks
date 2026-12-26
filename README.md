@@ -27,7 +27,7 @@ Superbooks can import these books, and works out which one you gave it:
 - *Modern Principles of Economics*, 3rd edition (needs a Mac: some lines are stored as pictures, and macOS reads them)
 - *Working with Concepts: Foundational Essays by David Collier*, 2026
 - *How to Think About Abstract Algebra*, 2021
-- Dostoyevsky's *Crime and Punishment* (tr. Oliver Ready) and *The Gambler and Other Stories* (tr. Ronald Meyer), from Penguin's EPUBs, and *The Brothers Karamazov* (tr. Michael R. Katz), from Liveright's. Give it any of the files, or a folder that holds them: `superbooks import "Dostoyevsky, Fyodor"`
+- Dostoyevsky's *Crime and Punishment* (tr. Oliver Ready) and *The Gambler and Other Stories* (tr. Ronald Meyer), from Penguin's EPUBs, *The Brothers Karamazov* and *The Idiot* (tr. Michael R. Katz), from Liveright's, and *Notes from Underground* (also Katz's), from Norton's. Give it any of the files, or a folder that holds them: `superbooks import "Dostoyevsky, Fyodor"`
 - Albert O. Hirschman's *Exit, Voice, and Loyalty* and *The Rhetoric of Reaction*, from Harvard's EPUBs. Give it either file, or a folder that holds them
 - John Higham's *Strangers in the Land*, second edition, from the Internet Archive's scan (the 460-page PDF, not a text file made from it). The pages are pictures, so the Mac reads them again. That takes about five minutes the first time, and needs a Mac
 - Richard Overy's *Blood and Ruins*, from Penguin's EPUB
