@@ -26,6 +26,7 @@ superbooks import <pdf>    add a book: "Style" (13th edition), "The Power of Log
                            "Working with Concepts",
                            "How to Think About Abstract Algebra"
                            "Strangers in the Land"
+                           Nietzsche's "On the Genealogy of Morality"
                            or Charles E. Lindblom's "The Market System"
 superbooks import <epub>   add Richard Overy's "Blood and Ruins", or Carter and Poston's
                            "A Critical Introduction to Knowledge-How",
@@ -35,6 +36,10 @@ superbooks import <epub>   add Richard Overy's "Blood and Ruins", or Carter and 
                            "The Uses of Argument",
                            Meadows's "Thinking in Systems", Dörner's "The Logic
                            of Failure", Taleb's "Skin in the Game",
+                           Tanner's "Nietzsche: A Very Short Introduction",
+                           Sosis's "Too Weird to Believe, Too Plausible to Deny",
+                           Tooze's "The Wages of Destruction", Tetlock and Belkin's
+                           "Counterfactual Thought Experiments in World Politics",
                            the complete works of Orwell, Hemingway, Camus or Kafka,
                            or an introduction to economics:
                            "Economics Without Illusions", "Economics: The User's

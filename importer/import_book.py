@@ -46,6 +46,12 @@ def main():
     if import_dorner.find(pdf): return report(import_dorner.Dorner(pdf, shelf).run())
     if import_taleb.find(pdf): return report(import_taleb.Taleb(pdf, shelf).run())
     if import_hazlitt.find(pdf): return report(import_hazlitt.Hazlitt(pdf, shelf).run())
+    import import_genealogy, import_sosis, import_tanner, import_tetlock, import_tooze
+    if import_tanner.find(pdf): return report(import_tanner.Tanner(pdf, shelf).run())
+    if import_genealogy.find(pdf): return report(import_genealogy.Genealogy(pdf, shelf).run())
+    if import_sosis.find(pdf): return report(import_sosis.Sosis(pdf, shelf).run())
+    if import_tetlock.find(pdf): return report(import_tetlock.Tetlock(pdf, shelf).run())
+    if import_tooze.find(pdf): return report(import_tooze.Tooze(pdf, shelf).run())
     import import_econbooks
     if book := import_econbooks.find(pdf): return report(book(pdf, shelf).run())
     if Path(pdf).is_dir():

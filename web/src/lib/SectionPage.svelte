@@ -140,7 +140,7 @@
         <blockquote><Inline id="epigraph" runs={e.q} fixed /><cite><Inline id="epigraph" runs={e.by} fixed /></cite></blockquote>
       {/each}
     </header>
-    {#if (app.book!.reference || app.book!.folder) && section.title !== chapter.title}<h1 class="lead">{section.title}</h1>{/if}
+    {#if section.title !== chapter.title && (section.title !== "Introduction" || app.book!.reference || app.book!.folder)}<h1 class="lead">{section.title}</h1>{/if}
   {:else}
     <header>
       <p>{chapter.label ? `${chapter.label}, ` : ""}{chapter.title}</p>

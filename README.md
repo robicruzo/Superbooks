@@ -44,6 +44,10 @@ Superbooks can import these books, and works out which one you gave it:
 - Donella Meadows's *Thinking in Systems*, from Chelsea Green's EPUB
 - Dietrich Dörner's *The Logic of Failure*, from an EPUB that is an uncorrected scan
 - Nassim Nicholas Taleb's *Skin in the Game*, from Allen Lane's EPUB
+- Friedrich Nietzsche's *On the Genealogy of Morality*, Cambridge's revised student edition of 2007, from its PDF, and Michael Tanner's *Nietzsche: A Very Short Introduction*, from Oxford's EPUB. Both go in a folder called Friedrich Nietzsche
+- Cliff Sosis's *Too Weird to Believe, Too Plausible to Deny*, from its EPUB
+- *Counterfactual Thought Experiments in World Politics*, edited by Philip E. Tetlock and Aaron Belkin, from its EPUB
+- Adam Tooze's *The Wages of Destruction*, from its EPUB
 - Six introductions to economics, in a folder called Economics: *Economics Without Illusions* by Joseph Heath, *Economics: The User's Guide* by Ha-Joon Chang, *Good Economics for Hard Times* by Abhijit V. Banerjee and Esther Duflo, *The Worldly Philosophers* by Robert L. Heilbroner and *Economics in One Lesson* by Henry Hazlitt, from EPUBs, and *The Market System* by Charles E. Lindblom, from a PDF
 - Isaiah Berlin's works, ten of them. Give it the folder that holds them: `superbooks import berlin`
 - *Oromo Newspaper Reader, Grammar Sketch, and Lexicon*, 1996. Give it the folder that holds the three parts as Mistral OCR saved them: `superbooks import "Oromo newspaper reader"`
@@ -168,6 +172,15 @@ After you reveal a suggested answer in *The Power of Logic*, mark the item right
 ## Imagined Communities
 
 - The EPUB leaves out the acknowledgements, bibliography and index, so the book doesn't have them either.
+
+## Friedrich Nietzsche
+
+- The PDF of *On the Genealogy of Morality* stores its Greek in a private code. The Greek is written out at the top of `importer/import_genealogy.py`, with a few letters that the page has wrong put right.
+- In both books, the index links to the passages by page.
+
+## The Wages of Destruction
+
+- The EPUB has no page numbers, and its index gives none either, so the index is left out. It has the list of photographs but not the photographs, so that's left out too.
 
 ## Politics as a Vocation
 
