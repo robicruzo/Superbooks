@@ -380,6 +380,19 @@ textarea.page { font: 18px/1.6 var(--serif); padding: 16px 18px; min-height: 240
 .focusing article :is(figure img, .plate, .pic, .check):not(.now, .now *) { opacity: .12; }
 .focusing article .button:not(.now *, .pop *) { background: none; }
 .focusing article .box:not(.now) { background: none; }
+/* The same as slides. The text is as wide as the screen allows, and what's too tall for the screen shrinks to it. */
+:root:has(.slides) { scrollbar-width: none; }
+.focusing.slides > main { display: grid; align-content: center; min-height: 100vh; padding: 84px 24px; }
+.focusing.slides article { width: 660px; zoom: var(--zoom, 1); }
+.focusing.slides article:not(:has(.slide)) { visibility: hidden; }
+.focusing.slides article .pop { zoom: calc(1 / var(--zoom, 1)); }
+.focusing.slides article :not(.slide, .slide *, :has(.slide), .pop, .pop *) { display: none; }
+.focusing.slides article :has(.slide) { margin-block: 0; padding-block: 0; }
+.focusing.slides .slide { margin-top: 0; margin-bottom: 14px; }
+.focusing.slides article > .slide:last-of-type { margin-bottom: 0; }
+.slides .pace { min-height: 0; }
+.slides .pace:not(:has(p, form)) { display: none; }
+.part-of { position: fixed; right: 26px; bottom: 20px; z-index: 10; color: var(--soft); font: 20px/1 var(--sans); font-variant-numeric: tabular-nums; }
 ::highlight(now) { color: var(--ink); }
 .pic::highlight(now) { color: transparent; }
 .pace { position: fixed; inset: auto 0 0; z-index: 9; min-height: 84px; padding: 14px 20px 18px; background: var(--paper); color: var(--soft); text-align: center; font: 15px/1.5 var(--sans); }

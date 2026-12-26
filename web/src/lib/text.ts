@@ -24,7 +24,7 @@ export function locate(text: string, span: Span): [number, number] | null {
   return at < 0 ? null : [at, at + span.q.length];
 }
 
-export interface Piece { text: string; marks: string; h?: Highlight; ref?: string; lead?: boolean; tail?: boolean }
+export interface Piece { text: string; off?: boolean; marks: string; h?: Highlight; ref?: string; lead?: boolean; tail?: boolean }
 
 export const PAGE_REF = /\bpp?\. (\d{1,3})(?:[–-]\d{1,3})?/g;
 export const SECTION_REF = /\b[Ss]ection (\d{1,2}\.\d)\b/g;
@@ -36,7 +36,7 @@ export const PLACE_REF = /\b(?:Table|Figure) (?:A\.?)?\d{1,2}(?:\.\d{1,2})?|\bCh
 export const INDEX_REF = /(?<!n\.|\d)\d{1,4}(?:–\d{1,4})?(?=[tfm]?(?:[,;\s]|$)|n\.)/g;
 
 /** Cut runs at every highlight edge and cross-reference, so each piece has one look. */
-export function pieces(id: string, runs: Run[], highlights: Highlight[], links: RegExp | null): Piece[] {
+export function pieces(id: string, runs: Run[], highlights: Highlight[], links: RegExp | null, slide?: { s: number; e: number } | null): Piece[] {
   const text = plain(runs);
   const marks = highlights.flatMap((h) => h.spans.filter((s) => s.b === id).flatMap((s) => {
     const at = locate(text, s);
@@ -47,6 +47,7 @@ export function pieces(id: string, runs: Run[], highlights: Highlight[], links: 
   let n = 0;
   for (const [t] of runs) cuts.add((n += t.length));
   for (const r of [...marks, ...refs]) { cuts.add(r.s); cuts.add(r.e); }
+  if (slide) { cuts.add(Math.min(slide.s, text.length)); cuts.add(Math.min(slide.e, text.length)); }
   const edges = [...cuts].sort((a, b) => a - b);
 
   const out: Piece[] = [];
@@ -56,7 +57,7 @@ export function pieces(id: string, runs: Run[], highlights: Highlight[], links: 
     while (s >= end && run < runs.length - 1) end += runs[++run]![0].length;
     const m = marks.findLast((m) => m.s <= s && m.e >= e);
     out.push({
-      text: text.slice(s, e), marks: runs[run]![1], h: m?.h, lead: m?.s === s, tail: m?.tail && m.e === e,
+      text: text.slice(s, e), off: !!slide && (e <= slide.s || s >= slide.e), marks: runs[run]![1], h: m?.h, lead: m?.s === s, tail: m?.tail && m.e === e,
       ref: refs.find((r) => r.s <= s && r.e >= e)?.to,
     });
   }

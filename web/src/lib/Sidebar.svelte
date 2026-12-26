@@ -3,7 +3,7 @@
   import { app, folderPath, short } from "./state.svelte";
   import Tick from "./Tick.svelte";
 
-  let { current, onsearch, onfocus }: { current: string; onsearch: () => void; onfocus?: () => void } = $props();
+  let { current, onsearch, onfocus, onpresent }: { current: string; onsearch: () => void; onfocus?: () => void; onpresent?: () => void } = $props();
   const book = $derived(app.book!);
   const here = $derived(book.chapters.find((c) => current.startsWith(c.id + ".")));
   let nav: HTMLElement;
@@ -28,6 +28,7 @@
     <p class="count">{done} of {total} sections complete</p>{/if}
     <button class="find" onclick={onsearch}><span>Search {book.article ? "article" : "book"} and notes</span><kbd>/</kbd></button>
     {#if onfocus}<button class="find" onclick={onfocus}><span>Read one sentence at a time</span><kbd>F</kbd></button>{/if}
+    {#if onpresent}<button class="find" onclick={onpresent}><span>Read as slides</span><kbd>S</kbd></button>{/if}
   </header>
 
   <nav bind:this={nav} aria-label="Contents">

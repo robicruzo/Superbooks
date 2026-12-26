@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Section } from "../server/types";
-import { NOTE, sentences } from "../web/src/lib/sentences";
+import { NOTE, portions, sentences } from "../web/src/lib/sentences";
 import { HEADING_REF, INDEX_REF, pieces, PLACE_REF, texts } from "../web/src/lib/text";
 
 const links = (text: string, re: RegExp) => pieces("x", [[text, ""]], [], re).filter((p) => p.ref).map((p) => p.ref);
@@ -36,4 +36,13 @@ test("cuts a paragraph into sentences", () => {
 test("isn’t fooled by short forms, initials and numbers", () => {
   for (const one of ["Dr. Smith met J. K. Galbraith in the U.S. Senate.", "See p. 96, vol. 2, and Fig. 3 for 2.5 percent.", "Gains (e.g. Wages) grew, etc.", "1. Prices rose.", "PHILIP. Come in, won’t you?", "“Really?” he said.", "It ends without a stop"]) expect(cut(one)).toEqual([one]);
   expect(cut("He left the U.S. The rest stayed. It was a work of art. She knew. After World War I. Then peace.")).toEqual(["He left the U.S.", "The rest stayed.", "It was a work of art.", "She knew.", "After World War I.", "Then peace."]);
+});
+
+test("deals a long paragraph into slides at the ends of sentences", () => {
+  const words = (...lengths: number[]) => lengths.map((n) => `${"Word ".repeat(n - 1)}end.`).join(" ");
+  const deal = (text: string) => portions(text, sentences(text), 100);
+  expect(deal(words(40, 60))).toEqual([[0, 2]]);
+  expect(deal(words(40, 40, 40, 40))).toEqual([[0, 2], [2, 4]]);
+  expect(deal(words(30, 30, 30, 30))).toEqual([[0, 2], [2, 4]]);
+  expect(deal(words(10, 150, 10))).toEqual([[0, 1], [1, 2], [2, 3]]);      // too long a sentence stands alone
 });

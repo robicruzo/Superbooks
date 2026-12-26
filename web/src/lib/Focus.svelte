@@ -1,14 +1,21 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
   import type { Section } from "../../../server/types";
-  import { sentences } from "./sentences";
+  import { portions, sentences } from "./sentences";
   import { app } from "./state.svelte";
   import { masked, nodes } from "./text";
 
   let { article, section, block, arriving, last, onend }: { article: HTMLElement; section: Section; block?: string; arriving: boolean; last: boolean; onend: () => void } = $props();
 
   /** One press of the key: a sentence, something seen whole, a paragraph looked back on, or the section's end. */
-  interface Step { kind: "sentence" | "whole" | "back" | "end"; id: string; s: number; e: number; els: HTMLElement[]; left: number }
+  interface Step { kind: "sentence" | "whole" | "back" | "end"; id: string; s: number; e: number; els: HTMLElement[]; left: number; p: HTMLElement; slide?: Slide }
+  /** What's on the screen together: a paragraph or a part of it, with its heading, or a picture with its caption. */
+  interface Slide { els: HTMLElement[]; part: { id: string; s: number; e: number } | null; n: number; of: number }
+
+  /** Words on a slide. At the size of the slides, that's about ten lines. */
+  const MOST = 100;
+  const slides = untrack(() => app.slides);
+  let size = $state(Number(localStorage.getItem("slide-size")) || 1);
 
   const chapter = untrack(() => app.chapterOf(section.id)!);
   const key = untrack(() => `place:${app.book!.id}:${section.id}`);
@@ -23,8 +30,8 @@
   function steps(): Step[] {
     const out: Step[] = [];
     const seen = new Set<HTMLElement>();
-    for (const el of article.querySelectorAll<HTMLElement>("figure, .table, .plate, .text[data-b]")) {
-      if (el.closest(".foot, .cards, .pop, .suggested") || el.parentElement!.closest(".table, .plate")) continue;
+    for (const el of article.querySelectorAll<HTMLElement>("figure, .table, .plate, .text[data-b]" + (slides ? ", .cards" : ""))) {
+      if (el.closest(".foot, .pop, .suggested" + (slides ? "" : ", .cards")) || el.parentElement!.closest(".table, .plate, .cards")) continue;
       const p = el.matches(".text") ? el.parentElement! : el;
       if (seen.has(p)) continue;
       seen.add(p);
@@ -32,13 +39,49 @@
       if (el.matches(".text") && !text.trim()) continue;
       const cap = el.matches("figure") && el.nextElementSibling?.matches(".cap") ? [el.nextElementSibling as HTMLElement] : [];
       cap.forEach((c) => seen.add(c));
-      if (!el.matches(".text") || p.matches("h2, h3, .cap, .verse, .eq, .attrib")) { out.push({ kind: "whole", id, s: 0, e: text.length, els: [p, ...cap], left: 0 }); continue; }
+      if (!el.matches(".text") || p.matches("h2, h3, .cap, .verse, .eq, .attrib")) { out.push({ kind: "whole", id, s: 0, e: text.length, els: [p, ...cap], left: 0, p }); continue; }
       const all = sentences(text);
-      all.forEach(([s, e], i) => out.push({ kind: "sentence", id, s, e, els: [el], left: all.length - i - 1 }));
-      if (stops && (all.length > 2 || all.length === 2 && text.length > 320)) out.push({ kind: "back", id, s: text.length, e: text.length, els: [p], left: 0 });
+      all.forEach(([s, e], i) => out.push({ kind: "sentence", id, s, e, els: [el], left: all.length - i - 1, p }));
+      if (stops && (all.length > 2 || all.length === 2 && text.length > 320)) out.push({ kind: "back", id, s: text.length, e: text.length, els: [p], left: 0, p });
     }
     const turn = article.querySelector<HTMLElement>(".turn");
-    if (turn) out.push({ kind: "end", id: "", s: 0, e: 0, els: [turn], left: 0 });
+    if (turn) out.push({ kind: "end", id: "", s: 0, e: 0, els: [turn], left: 0, p: turn });
+    return slides ? deal(out) : out;
+  }
+
+  /** The steps laid out on slides. Headings go with what follows them, and captions with their picture. */
+  function deal(all: Step[]): Step[] {
+    interface Unit { p: HTMLElement; steps: Step[]; before: HTMLElement[]; after: HTMLElement[] }
+    const units: Unit[] = [], kept: Unit[] = [];
+    for (const step of all) if (units.at(-1)?.p === step.p) units.at(-1)!.steps.push(step); else units.push({ p: step.p, steps: [step], before: [], after: [] });
+    const seen = (u: Unit | undefined) => !!u?.p.matches("figure, .table, .plate");
+    const end = (u: Unit) => u.after.at(-1) ?? u.steps[0]!.els.at(-1)!;
+    let held: HTMLElement[] = [];
+    units.forEach((u, i) => {
+      const prev = kept.at(-1), next = units[i + 1], cap = u.p.matches(".cap");
+      if (prev && !held.length && (u.p.matches(".attrib") || cap && seen(prev) && end(prev).nextElementSibling === u.p)) prev.after.push(u.p);
+      else if (next && next.steps[0]!.kind !== "end" && (u.p.matches("h2, h3") || cap && u.p.nextElementSibling === next.p && (seen(next) || next.p.matches(".cap")))) held.push(u.p);
+      else { u.before = held; held = []; kept.push(u); }
+    });
+    // What isn't read by itself goes with its neighbor: a box's title, an answer to write, a proof still covered.
+    const taken = new Set(kept.flatMap((u) => [...u.before, ...u.after, ...u.steps[0]!.els, u.p]));
+    const free = (el: Element | null): el is HTMLElement => !!el && !taken.has(el as HTMLElement) && !el.matches("header, .lead, .foot, .margin, .turn, .pop") && ![...taken].some((t) => el.contains(t));
+    for (const way of ["nextElementSibling", "previousElementSibling"] as const) for (const u of kept) {
+      if (u.steps[0]!.kind === "end") continue;
+      for (let el = way === "nextElementSibling" ? end(u)[way] : (u.before[0] ?? u.p)[way]; free(el); el = el[way]) { taken.add(el); if (way === "nextElementSibling") u.after.push(el); else u.before.unshift(el); }
+    }
+    const titles = [...article.querySelectorAll<HTMLElement>(":scope > header, :scope > .lead")];
+    const out: Step[] = titles.length ? [{ kind: "whole", id: "title", s: 0, e: 0, els: titles, left: 0, p: titles[0]!, slide: { els: titles, part: null, n: 1, of: 1 } }] : [];
+    for (const { p, steps, before, after } of kept) {
+      const said = steps.filter((x) => x.kind === "sentence"), el = said[0]?.els[0], text = el ? masked(el) : "";
+      const parts = el ? portions(text, said.map((x) => [x.s, x.e]), MOST) : [[0, 1] as const];
+      steps.forEach((step, i) => {
+        const at = parts.findIndex(([, e]) => i < e), n = at < 0 ? parts.length - 1 : at;
+        const first = n === 0, last = n === parts.length - 1;
+        const part = parts.length > 1 ? { id: el!.dataset.b!, s: first ? 0 : said[parts[n]![0]]!.s, e: last ? Infinity : said[parts[n + 1]![0]]!.s } : null;
+        out.push({ ...step, slide: { els: [...first ? before : [], ...step.kind === "whole" ? step.els : [p], ...last ? after : []], part, n: n + 1, of: parts.length } });
+      });
+    }
     return out;
   }
 
@@ -65,12 +108,41 @@
       CSS.highlights.set("now", new Highlight(r));
       for (const pic of step.els[0]!.querySelectorAll(".pic")) if (r.intersectsNode(pic)) pic.classList.add("now");
     } else for (const el of step.els) el.classList.add("now");
+    for (const el of step.slide?.els ?? []) if (el !== step.p) el.classList.add("now");
     return r;
+  }
+
+  /** Text at the size of the slides, or smaller if what's on this one is too tall for the screen. A long table stays large enough to read, and the key moves down it. */
+  function fit() {
+    if (!slides) return;
+    const zoom = Math.min(innerWidth * 0.85 / 660, innerHeight / 500) * size, room = innerHeight - 168;
+    article.style.setProperty("--zoom", String(zoom));
+    const tall = article.getBoundingClientRect().height;
+    if (tall > room) article.style.setProperty("--zoom", String(Math.max(zoom * room / tall, zoom * 0.62)));
+  }
+  async function turn(step: Step) {
+    const { els, part } = step.slide!, old = article.querySelectorAll(".slide");
+    const same = old.length && els[0] === old[0] && app.slide?.s === part?.s;
+    for (const el of old) el.classList.remove("slide");
+    for (const el of els) el.classList.add("slide");
+    app.slide = part;
+    await tick();
+    if (now !== step || !app.slides) return;
+    light(step);
+    if (same) return;
+    fit();
+    scrollTo(0, 0);
+    article.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
   }
 
   function show(step: Step | undefined, glide = true) {
     if (!step) return;
     now = step;
+    if (slides) {
+      if (step.kind !== "end") localStorage.setItem(key, JSON.stringify([step.id, step.s]));
+      void turn(step);
+      return;
+    }
     const box = light(step).getBoundingClientRect(), room = innerHeight;
     if (step.kind !== "end") localStorage.setItem(key, JSON.stringify([step.id, step.s]));
     // A paragraph looked back on stays where it is, if all of it is in view.
@@ -84,7 +156,8 @@
   function move(by: 1 | -1) {
     const all = steps(), i = now ? all.findIndex((x) => same(x, now!)) : -1;
     moves++;
-    if (by > 0 && now?.kind === "end") { localStorage.removeItem(key); if (last) app.focusing = false; onend(); return; }
+    if (slides && by > 0 && scrollY + innerHeight < document.documentElement.scrollHeight - 4) { scrollBy({ top: innerHeight * 0.75, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }); return; }
+    if (by > 0 && now?.kind === "end") { localStorage.removeItem(key); if (last) app.present(false); onend(); return; }
     show(i < 0 ? all[0] : all[i + by]);
   }
   /** To the start of this paragraph, or from there to the start of the one before. */
@@ -113,6 +186,12 @@
     show(now, false);
   }
 
+  function resize(by: number) {
+    size = Math.min(1.6, Math.max(0.5, Math.round((size + by) * 100) / 100));
+    localStorage.setItem("slide-size", String(size));
+    fit();
+  }
+
   function keep() {
     if (line.trim()) app.setNote(chapter.id, [(app.saved.notes[chapter.id] ?? "").trimEnd(), line.trim()].filter(Boolean).join("\n"));
     line = ""; writing = false;
@@ -123,13 +202,14 @@
     const on = e.target as HTMLElement;
     if (e.metaKey || e.ctrlKey || e.altKey || on.closest("textarea, input, select, dialog")) return;
     if (e.key === "Escape") {
-      if (!app.editing && !document.querySelector(".pop, dialog[open]")) app.focusing = false;
+      if (!app.editing && !document.querySelector(".pop, dialog[open]")) app.present(false);
       return;
     }
     if (e.key === " " && on.closest("button, a, [data-term]")) return;
     const act = e.key === "ArrowRight" || e.key === " " && !e.shiftKey ? () => move(1) : e.key === "ArrowLeft" || e.key === " " ? () => move(-1) : e.key === "ArrowUp" ? again
       : e.key === "n" && (now?.kind === "back" || !stops && now?.kind === "sentence" && !now.left) ? () => { writing = true; }
-      : e.key === "p" ? turnStops : e.key === "b" ? turnBig : undefined;
+      : e.key === "p" ? turnStops : e.key === "s" ? () => app.present(!slides)
+      : slides ? (e.key === "+" || e.key === "=" ? () => resize(0.05) : e.key === "-" ? () => resize(-0.05) : undefined) : e.key === "b" ? turnBig : undefined;
     if (act) { e.preventDefault(); if (now) act(); }      // not before the place has been found
   }
 
@@ -151,9 +231,19 @@
       try { kept = JSON.parse(localStorage.getItem(key) ?? "null"); } catch { /* start afresh */ }
       const place = kept && all.findLast((x) => x.kind !== "end" && x.id === kept[0] && x.s <= kept[1]);
       const view = all.find((x) => range(x).getBoundingClientRect().bottom > 90);
-      show(place ?? (block ? all.find((x) => x.id === block || x.els.some((el) => el.dataset.id === block)) : undefined) ?? (!arriving && scrollY > 200 ? view : undefined) ?? all[0], false);
+      show(place ?? (slides && !arriving && app.from ? all.find((x) => x.id === app.from) : undefined) ?? (block ? all.find((x) => x.id === block || x.els.some((el) => el.dataset.id === block)) : undefined) ?? (!slides && !arriving && scrollY > 200 ? view : undefined) ?? all[0], false);
     });
-    return () => { cancelAnimationFrame(frame); dark(); };
+    // An answer or a proof that opens makes its slide taller.
+    const watch = new ResizeObserver(fit);
+    if (slides) watch.observe(article);
+    return () => {
+      cancelAnimationFrame(frame); watch.disconnect(); dark();
+      if (!slides) return;
+      const at = now;
+      for (const el of article.querySelectorAll(".slide")) el.classList.remove("slide");
+      app.slide = app.from = null;
+      void tick().then(() => { if (!app.focusing && at?.p.isConnected) scrollBy({ top: range(at).getBoundingClientRect().top - innerHeight / 3, behavior: "instant" }); });      // back on the page, where you were
+    };
   });
 
   // A new highlight redraws the paragraph, so the light has to be put back.
@@ -169,7 +259,7 @@
   const attend = (el: HTMLElement) => el.focus({ preventScroll: true });
 </script>
 
-<svelte:window onkeydown={keys} onclick={click} />
+<svelte:window onkeydown={keys} onclick={click} onresize={fit} />
 
 {#snippet choice()}<button onclick={turnStops}><kbd>P</kbd> {stops ? "don’t stop after paragraphs" : "stop after paragraphs"}</button>{/snippet}
 
@@ -186,7 +276,8 @@
     <p><strong>That’s the end of this {app.book!.article ? "article" : "section"}.</strong></p>
     <p><kbd>Space</kbd> {app.book!.article ? "move it to the archive" : last ? "finish" : "go on to the next one"} <kbd>Esc</kbd> stop here</p>
   {:else if now}
-    <p>{now.kind === "whole" ? "\u00a0" : now.left ? `${now.left} more ${now.left === 1 ? "sentence" : "sentences"} in this paragraph` : "Last sentence of this paragraph"}</p>
-    {#if moves < 4}<p><kbd>Space</kbd> next <kbd>←</kbd> back <kbd>↑</kbd> start of the paragraph {@render choice()} <button onclick={turnBig}><kbd>B</kbd> {app.big ? "smaller text" : "bigger text"}</button> <kbd>Esc</kbd> leave</p>{/if}
+    {#if !slides}<p>{now.kind === "whole" ? "\u00a0" : now.left ? `${now.left} more ${now.left === 1 ? "sentence" : "sentences"} in this paragraph` : "Last sentence of this paragraph"}</p>{/if}
+    {#if moves < 4}<p><kbd>Space</kbd> next <kbd>←</kbd> back <kbd>↑</kbd> start of the paragraph {@render choice()} {#if slides}<kbd>+</kbd><kbd>-</kbd> size{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? "smaller text" : "bigger text"}</button>{/if} <kbd>Esc</kbd> leave</p>{/if}
   {/if}
 </div>
+{#if now?.slide && now.slide.of > 1}<p class="part-of" aria-label="Part {now.slide.n} of {now.slide.of} of this paragraph">{now.slide.n}/{now.slide.of}</p>{/if}

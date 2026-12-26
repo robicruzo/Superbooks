@@ -10,7 +10,7 @@
     if (app.book!.links) return app.section(id.split(".").slice(0, 2).join("."))?.cards ? PAGE_REF : PLACE_REF;
     return app.book!.sectionRefs ? SECTION_REF : PAGE_REF;
   });
-  const parts = $derived(pieces(id, runs, fixed ? [] : app.saved.highlights, links));
+  const parts = $derived(pieces(id, runs, fixed ? [] : app.saved.highlights, links, !fixed && app.slide?.id === id ? app.slide : null));
 
   /** Where a cross-reference leads, or null when the book has no such place. */
   function target(ref: string): string | null {
@@ -40,4 +40,4 @@
 {/snippet}
 
 <!-- Text offsets are counted from this element, so it must hold the book's words and nothing else. -->
-<span class="text" data-b={fixed ? undefined : id}>{#each parts as p}{#if p.h}<mark class={["hl", p.h.color, look(p.marks), { noted: p.tail && p.h.note, active: app.editing === p.h.id }]} data-h={p.h.id}>{@render piece(p)}</mark>{:else if p.marks || p.ref}<span class={p.marks.startsWith("pic:") ? "" : look(p.marks)}>{@render piece(p)}</span>{:else}{p.text}{/if}{/each}</span>
+<span class="text" data-b={fixed ? undefined : id}>{#each parts as p}{#if p.h}<mark class={["hl", p.h.color, look(p.marks), { noted: p.tail && p.h.note, active: app.editing === p.h.id }]} hidden={p.off} data-h={p.h.id}>{@render piece(p)}</mark>{:else if p.marks || p.ref || p.off}<span hidden={p.off} class={p.marks.startsWith("pic:") ? "" : look(p.marks)}>{@render piece(p)}</span>{:else}{p.text}{/if}{/each}</span>

@@ -29,6 +29,25 @@ export function sentences(text: string): [number, number][] {
   return out;
 }
 
+const count = (s: string) => s.split(/\s+/).filter(Boolean).length;
+
+/** A long paragraph's sentences dealt into as few parts as the limit on words allows, of about the same length: [first, after the last].
+ *  A sentence longer than the limit is a part of its own. */
+export function portions(text: string, all: [number, number][], max: number): [number, number][] {
+  const words = all.map(([s, e]) => count(text.slice(s, e)));
+  const deal = (limit: number) => {
+    const out: [number, number][] = [];
+    let from = 0, sum = 0;
+    words.forEach((n, i) => { if (i > from && sum + n > limit) { out.push([from, i]); from = i; sum = 0; } sum += n; });
+    out.push([from, words.length]);
+    return out;
+  };
+  const fewest = deal(max).length;
+  let limit = Math.ceil(words.reduce((a, b) => a + b, 0) / fewest);
+  while (limit < max && deal(limit).length > fewest) limit++;
+  return deal(limit);
+}
+
 /** Whether the period after these words belongs to a short form, so that the sentence goes on. */
 function open(before: string, stop: string, next: string): boolean {
   const word = before.match(/[\p{L}.]+$/u)?.[0] ?? "", low = word.toLowerCase();

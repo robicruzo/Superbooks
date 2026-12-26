@@ -192,4 +192,4 @@
     </div>
   {/if}
 </article>
-{#if app.focusing}<Focus {article} {section} {block} {arriving} last={!next} onend={finish} />{/if}
+{#if app.focusing}{#key app.slides}<Focus {article} {section} {block} {arriving} last={!next} onend={finish} />{/key}{/if}

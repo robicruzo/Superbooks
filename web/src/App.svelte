@@ -32,6 +32,7 @@
     location.replace(`#/${bookId}/${last && app.section(last) ? last : app.book!.start ?? app.sections[0]!.id}`);
   });
   $effect(() => { void app.route; menu = false; });
+  $effect(() => { if (app.slides && (!bookId || ready && page && !section)) app.present(false); });
   $effect(() => {
     const name = section?.title ?? (chapter ? `Notes on ${chapter.title}` : page === "notes" ? "All notes" : page === "missed" ? (app.book?.graphs ? "Come back to these" : "Missed items") : "");
     document.title = articles ? "Articles · Superbooks" : vocab ? "Vocab · Superbooks" : app.book && name ? app.book.article && section ? name : `${name} · ${short(app.book)}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
@@ -43,6 +44,7 @@
     if (typing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !section) return;
     if (app.focusing) return;      // the arrows move by sentence there
     if (e.key === "f") { e.preventDefault(); app.focusing = true; return; }
+    if (e.key === "s") { e.preventDefault(); app.present(true); return; }
     const i = app.sections.indexOf(section);
     const to = e.key === "ArrowRight" ? app.sections[i + 1] : e.key === "ArrowLeft" ? app.sections[i - 1] : undefined;
     if (to) go(`${bookId}/${to.id}`);
@@ -50,6 +52,8 @@
 </script>
 
 <svelte:window onkeydown={keys} />
+<!-- Esc leaves the full screen, and the slides with it, unless there's something open that it was meant for. -->
+<svelte:document onfullscreenchange={() => { if (!document.fullscreenElement && app.slides && !document.querySelector(".pace form, .pop")) app.present(false); }} />
 
 {#if app.unsaved}
   <p class="banner" role="alert">Your latest changes aren’t saved yet. Check that Superbooks is still running in your terminal. It will keep trying while this page is open.</p>
@@ -64,8 +68,8 @@
 {:else if !bookId}
   {#key folder}<Library {folder} />{/key}
 {:else if ready}
-  <div class={["shell", { menu, focusing: app.focusing && section, big: app.big }]}>
-    <Sidebar current={page ?? ""} onsearch={() => (searching = true)} onfocus={section ? () => { menu = false; app.focusing = true; } : undefined} />
+  <div class={["shell", { menu, focusing: app.focusing && section, big: app.big, slides: app.slides && section }]}>
+    <Sidebar current={page ?? ""} onsearch={() => (searching = true)} onfocus={section ? () => { menu = false; app.focusing = true; } : undefined} onpresent={section ? () => { menu = false; app.present(true); } : undefined} />
     <button class="scrim" aria-label="Close contents" onclick={() => (menu = false)}></button>
     <main>
       <button class="contents" onclick={() => (menu = true)}>Contents</button>

@@ -16,6 +16,18 @@ class App {
   editing = $state<string | null>(null);
   focusing = $state(false);      // one sentence lit at a time
   big = $state(localStorage.getItem("big") !== "off");      // with larger text there
+  slides = $state(false);      // the same, full screen, with one paragraph at a time
+  slide = $state.raw<{ id: string; s: number; e: number } | null>(null);      // the part of a long paragraph that's on the screen
+  from: string | null = null;      // the paragraph at the top of the page when the slides began
+
+  present(on: boolean) {
+    if (on) {
+      const top = scrollY > 200 ? [...document.querySelectorAll("article .text[data-b]")].find((el) => el.getBoundingClientRect().bottom > 90) : undefined;
+      this.from = top?.closest<HTMLElement>("[data-id]")?.dataset.id ?? null;
+      document.documentElement.requestFullscreen?.().catch(() => { /* the slides then fill the window */ });
+    } else if (document.fullscreenElement) void document.exitFullscreen();
+    this.slides = this.focusing = on;
+  }
 
   articles = $state.raw<ArticleSummary[] | null>(null);      // newest first
   words = $state.raw<Word[] | null>(null);      // the vocab list, newest first

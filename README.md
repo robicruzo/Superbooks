@@ -72,6 +72,12 @@ After a paragraph of some length, all of it lights up, so you can check that you
 
 Each section remembers the sentence you stopped at. That place and your choices with `P` and `B` are kept in your browser, not in `superbooks.db`.
 
+## Reading as slides
+
+Press `S` in any section, or choose **Read as slides** in the sidebar. The page fills the screen and shows one paragraph at a time, in large text. The keys are the ones above, except `B`. `+` and `-` change the size of the text. `Esc` or `S` takes you back to the page, where you left off.
+
+A paragraph of more than 100 words is split between sentences, and the corner shows which part you're on (1/2). Headings stay with the paragraph after them, and pictures and tables with their captions. If a table is too tall for the screen, `Space` moves down it first.
+
 ## Folders
 
 Choose **New folder** in the library, name it, and tick the books to put in it. Open a folder to add or remove books, rename it, delete it, or make another folder inside it.
