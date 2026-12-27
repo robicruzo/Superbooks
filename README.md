@@ -36,6 +36,7 @@ Superbooks can import these books, and works out which one you gave it:
 - Ernest Hemingway's complete works, from Delphi Classics' EPUB, as seventeen books in a folder of their own: the seven novels, four books of stories, *The Fifth Column*, the poems, *Death in the Afternoon*, *Green Hills of Africa*, *A Moveable Feast* and the journalism
 - Jane Austen's complete works, from Delphi Classics' EPUB, as fourteen books in a folder of their own: the six novels, *Lady Susan*, *The Watsons*, *Sanditon*, the juvenilia, the letters, ten essays on her, her nephew's *Memoir* and the family's *Life and Letters*
 - John Steinbeck's *East of Eden*, Alexandre Dumas's *The Count of Monte Cristo* (tr. Robin Buss, Penguin Classics) with its introduction and notes, and Victor Hugo's *Les Misérables* (tr. Isabel F. Hapgood, Project Gutenberg) with its illustrations and notes, each from its EPUB
+- Bewketu Seyoum's *ከአሜን ባሻገር*, in Amharic, from an EPUB made with Mistral's OCR, with its photographs and notes
 - Albert Camus's collected works, from Delphi Classics' EPUB, as eleven books in a folder of their own: the three novels, the stories, the plays, the essays, *The Myth of Sisyphus* and *The Rebel*
 - Franz Kafka, from an EPUB that joins four editions, as four books in a folder of their own: *The Trial*, *The Castle*, *Amerika* and *The Complete Stories*
 - *Imagined Communities* by Benedict Anderson, revised edition, 2006, from its EPUB
@@ -143,6 +144,7 @@ Each chapter has a notes page that takes Markdown and formats it as you type. A 
 The search box in the library finds titles and authors, and under them passages from the text of every book and article, and from your notes. The books with the most matches come first.
 
 - A passage has to have all the words, in any order. Put them in quotes to find them exactly as written: `"negative liberty"`.
+- Amharic letters that sound alike count as the same: `ስዩም` finds ሥዩም.
 - From four letters on, a word also finds longer ones: `libert` finds liberty and liberties.
 - Back from a passage, your results are where you left them.
 

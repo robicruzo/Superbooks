@@ -31,6 +31,7 @@ test("cuts a paragraph into sentences", () => {
   expect(cut("A young hoodlum, say, heaves a brick. The shopkeeper runs out furious! Why? “It is gone.” He sighs.")).toEqual(["A young hoodlum, say, heaves a brick.", "The shopkeeper runs out furious!", "Why?", "“It is gone.”", "He sighs."]);
   expect(cut(`It improved.${NOTE} Since then it fell. . . . There is more.`)).toEqual([`It improved.${NOTE}`, "Since then it fell. . . .", "There is more."]);
   expect(cut("ሰላም ነው። እሺ።")).toEqual(["ሰላም ነው።", "እሺ።"]);
+  expect(cut("“እንዴት ነው?” ስል ጠየኩት። “ደህና።” “እሺ” አለኝ። በ2008 ዓ.ም. ታተመ።")).toEqual(["“እንዴት ነው?” ስል ጠየኩት።", "“ደህና።”", "“እሺ” አለኝ።", "በ2008 ዓ.ም. ታተመ።"]);
 });
 
 test("isn’t fooled by short forms, initials and numbers", () => {

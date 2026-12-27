@@ -2,10 +2,10 @@
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
 import type { Store } from "./store";
-import { plain, texts } from "./texts";
+import { alike, plain, texts } from "./texts";
 import type { Backlink, Book, Chapter, Found, Passage, Run, Section, Target } from "./types";
 
-const VERSION = 1;
+const VERSION = 2;
 const ROOM = 2 ** 24;      // a passage's number is its book's number times this, plus its place in the book
 
 /** The numbers of notes stand apart, so they aren't read as part of the word before them. */
@@ -21,8 +21,8 @@ function* passages(book: Book, read = plain): Generator<{ c: Chapter; s: Section
   }
 }
 
-/** Without capitals or accents, and as long as it was. */
-const fold = (s: string) => s.replace(/[^\x00-\x7f]/g, (c) => c.normalize("NFD")[0]!).toLowerCase();
+/** Without capitals or accents, with one letter for each sound in Amharic, and as long as it was. */
+const fold = (s: string) => alike(s).replace(/[^\x00-\x7f]/g, (c) => c.normalize("NFD")[0]!).toLowerCase();
 
 export interface Query { all: string; phrase: string; words: RegExp; exact: RegExp; each: RegExp[] }
 /** Every word has to be there, in any order. From four letters on, a word also finds longer ones that begin with it.
@@ -109,7 +109,7 @@ export class Finder {
         const n = Number(this.db.query("INSERT INTO books (id, at) VALUES (?, ?)").run(id, at).lastInsertRowid);
         const add = this.db.query("INSERT INTO passages (rowid, text) VALUES (?, ?)");
         let i = 0;
-        for (const p of passages(book, spaced)) add.run(n * ROOM + i++, p.text);
+        for (const p of passages(book, spaced)) add.run(n * ROOM + i++, alike(p.text));
       })();
       await Bun.sleep(1);
       if (this.closed) return;

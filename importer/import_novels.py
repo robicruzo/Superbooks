@@ -54,7 +54,7 @@ class Reader(HTMLParser):
 
 class Novel:
     """What the three share: chapters, sections, blocks, and notes."""
-    folder = None; mend = ()
+    folder = None; mend = (); first = 0
 
     def __init__(self, src, shelf):
         self.z = zipfile.ZipFile(src); self.out = Path(shelf) / self.id; (self.out / "fig").mkdir(parents=True, exist_ok=True)
@@ -131,7 +131,7 @@ class Novel:
         pix.save(self.out / "fig/cover.png")
         self.problems += [("uncalled note", n["key"], n["mark"]) for n in {n["key"]: n for n in self.notes.values()}.values() if n["key"] not in self.used]
         self.problems += [("nothing to mend", a) for a, _ in self.mend if a not in self.mended]
-        start = next(c for c in self.chapters if c["part"])["sections"][0]["id"]
+        start = next((c for c in self.chapters if c["part"]), self.chapters[self.first])["sections"][0]["id"]
         book = {"id": self.id, "title": self.title, "author": self.author, "edition": self.edition, "folder": self.folder, "linked": True,
                 "answers": {}, "answersIntro": [], "terms": self.terms, "chapters": self.chapters, "pageOffset": 0, "start": start}
         (self.out / "book.json").write_text(json.dumps(book, ensure_ascii=False, separators=(",", ":")))

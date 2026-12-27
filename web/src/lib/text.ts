@@ -1,4 +1,4 @@
-import { plain, texts } from "../../../server/texts";
+import { alike, plain, texts } from "../../../server/texts";
 import type { Book, Highlight, Run, Span } from "../../../server/types";
 import { NOTE, sentences } from "./sentences";
 
@@ -103,7 +103,7 @@ export const credits = (a: { site: string; date: string; words: number }) => [a.
   a.date && new Date(`${a.date}T12:00`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }),
   `${Math.max(1, Math.round(a.words / 230))} min`].filter(Boolean).join(", ");
 
-const fold = (s: string) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-");
+const fold = (s: string) => alike(s).toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-");
 
 /** Two characters, or one that isn't plain A–Z: a single "ʤ" or "ጨ" is worth looking up. */
 export const searchable = (query: string) => query.trim().length > 1 || /[^\x00-\x7f]/.test(query.trim());

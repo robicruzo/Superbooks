@@ -52,7 +52,8 @@ def main():
     if import_sosis.find(pdf): return report(import_sosis.Sosis(pdf, shelf).run())
     if import_tetlock.find(pdf): return report(import_tetlock.Tetlock(pdf, shelf).run())
     if import_tooze.find(pdf): return report(import_tooze.Tooze(pdf, shelf).run())
-    import import_austen, import_novels
+    import import_austen, import_bewketu, import_novels
+    if import_bewketu.find(pdf): return report(import_bewketu.Beyond(pdf, shelf).run())
     if book := import_novels.find(pdf): return report(book(pdf, shelf).run())
     if import_austen.find(pdf):
         for book in import_austen.run(pdf, shelf): report(book)

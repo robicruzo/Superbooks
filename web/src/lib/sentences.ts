@@ -19,6 +19,7 @@ export function sentences(text: string): [number, number][] {
     const next = text.slice(end).trimStart().replace(/^[“‘"'([«¿¡—–\s]+/, "");
     if (!next || !/^[\p{Lu}\p{Lo}\p{N}]/u.test(next)) continue;
     if (m[0].startsWith(".") && !/^\.[\s.]*\./.test(m[0]) && open(text.slice(from, m.index), m[0], next)) continue;
+    if (/[”’"'»]$/.test(m[0]) && /^[ሀ-ፚ]/.test(text.slice(end).trimStart())) continue;      // Amharic says who spoke after the words: “…?” አለኝ
     if (!/\p{L}{2}|\p{Lo}/u.test(text.slice(from, end))) continue;         // "1." or "(a)" goes with what follows
     if (m[0][0] === "." && /\p{Lu}{2}/u.test(text.slice(from, end)) && !/\p{Ll}/u.test(text.slice(from, end)) && end - from < 30) continue;      // who speaks, in a play
     out.push([from, end]);
