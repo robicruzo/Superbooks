@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { bookMarkdown } from "../server/export";
 import { serve } from "../server/index";
 
 const home = mkdtempSync(join(tmpdir(), "superbooks-"));
@@ -85,6 +86,19 @@ test("knows a course's book from the others, and hands over its files", async ()
   expect(file.headers.get("content-disposition")).toContain("fat.csv");
   expect(await file.text()).toBe("a,b\n1,2\n");
   expect((await fetch(`${base}/api/file/stat1/${encodeURIComponent("../book.json")}`)).status).toBe(404);
+  rmSync(dir, { recursive: true });
+});
+
+test("knows a tutorial by what it's about, and exports its code with file names", async () => {
+  const dir = join(home, "books", "gleam");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "book.json"), JSON.stringify({ id: "gleam", title: "Gleamings", author: "Gleam", edition: "", pageOffset: 0, answers: {}, answersIntro: [], programming: { about: "Gleam" },
+    chapters: [{ id: "one", label: "", title: "Start", part: null, epigraph: null, sections: [{ id: "one.1", title: "Hello", page: 1, blocks: [{ t: "code", id: "one.1.1", page: 1, r: [["let x: Int = 1.0", ""]], lang: "gleam", name: "src/hello.gleam", note: "This code doesn’t compile" }] }] }] }));
+  const found = ((await (await fetch(`${base}/api/books`)).json()) as { id: string; programming?: object }[]).find((b) => b.id === "gleam")!;
+  expect(found.programming).toEqual({ about: "Gleam", next: "Hello" });
+  const text = bookMarkdown(JSON.parse(readFileSync(join(dir, "book.json"), "utf8")));
+  expect(text).toContain("`src/hello.gleam`");
+  expect(text).toContain("*This code doesn’t compile*");
   rmSync(dir, { recursive: true });
 });
 

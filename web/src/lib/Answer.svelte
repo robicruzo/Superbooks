@@ -32,8 +32,8 @@
 </script>
 
 <div class={["answer", { symbols }]}>
-  <textarea bind:this={box} class="grow" rows={tall ? 4 : 1} aria-label="Your answer to {name}" placeholder={app.book!.translations ? "Write your translation" : "Write your answer"}
-    spellcheck={!symbols} value={app.saved.answers[item] ?? ""} oninput={input}></textarea>
+  <textarea bind:this={box} class={["grow", { mono: app.book!.programming }]} rows={tall ? 4 : 1} aria-label="Your answer to {name}" placeholder={app.book!.translations ? "Write your translation" : "Write your answer"}
+    spellcheck={!symbols && !app.book!.programming} value={app.saved.answers[item] ?? ""} oninput={input}></textarea>
   {#if symbols}
     <div class="keys" role="toolbar" aria-label="Logic symbols">
       {#each SYMBOLS as [s, word, keys]}<button aria-label="Insert {word}" title="{word}, or type {keys}" onpointerdown={(e) => e.preventDefault()} onclick={() => insert(s)}>{s}</button>{/each}

@@ -104,6 +104,7 @@ export function serve(port: number, home = defaultHome()) {
       out.push({ id, title: b.title, author: b.author, edition: b.edition, sections: ids.size,
         done: saved.done.filter((s) => ids.has(s)).length, last: saved.last, reference: b.reference, folder: folderOf(b, moved),
         course: b.course && { ...b.course, next: named(b, saved.last) ?? "" },
+        programming: b.programming && { ...b.programming, next: named(b, saved.last) ?? "" },
         added: statSync(join(shelf, id)).birthtimeMs, read: read.get(id) ?? null,
         words: size(b).words, left: left(b, new Set(saved.done), saved.last, saved.at), paragraph: size(b).paragraph, time: spent.get(id) ?? nothing() });
     }
@@ -124,7 +125,7 @@ export function serve(port: number, home = defaultHome()) {
     for (const id of [...existsSync(shelf) ? readdirSync(shelf).sort() : [], ...folder ? [] : articles.ids()]) {
       const b = await load(id);
       if (!b) continue;
-      const kept = b.article ? "Articles" : b.course ? `Courses/${b.course.term}` : folderOf(b, moved) ?? "";
+      const kept = b.article ? "Articles" : b.course ? `Courses/${b.course.term}` : b.programming ? "Programming" : folderOf(b, moved) ?? "";
       if (folder && kept !== folder && !kept.startsWith(`${folder}/`)) continue;
       const saved = store.saved(id);
       if (what === "notes" && !hasNotes(saved)) continue;
@@ -141,7 +142,7 @@ export function serve(port: number, home = defaultHome()) {
       const done = new Set(store.saved(id).done);
       if (!b.reference && b.chapters.every((c) => c.sections.every((s) => s.extra || done.has(s.id)))) continue;
       const part = s.title === c.title ? "" : /^(\d+|[IVXLC]+)$/.test(s.title) ? `section ${s.title}` : s.title;
-      out.push({ id, title: b.title, site: b.article && (b.article.site || "Article"), course: b.course?.code, section, block: block ?? "", where: b.article ? "" : [c.label || c.title, part].filter(Boolean).join(", ") });
+      out.push({ id, title: b.title, site: b.article && (b.article.site || "Article"), course: b.course?.code ?? b.programming?.about, section, block: block ?? "", where: b.article ? "" : [c.label || c.title, part].filter(Boolean).join(", ") });
       if (out.length === most) break;
     }
     return out;

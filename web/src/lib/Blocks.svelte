@@ -5,6 +5,7 @@
   import Exercise from "./Exercise.svelte";
   import Inline from "./Inline.svelte";
   import Proof from "./Proof.svelte";
+  import Skills from "./Skills.svelte";
   import Plate from "./Plate.svelte";
   import Self from "./Blocks.svelte";
 
@@ -29,6 +30,8 @@
       <Exercise box={b} />
     {:else if b.kind === "proof" || b.kind === "solution"}
       <Proof box={b} />
+    {:else if b.kind === "skills"}
+      <Skills box={b} />
     {:else}
       <section class="box {b.kind}" data-id={b.id}>{#if b.from}<p class="from">{b.from}</p>{/if}{#if b.title}<h3>{b.title}</h3>{/if}<Self blocks={b.blocks} {fixed} /></section>
     {/if}

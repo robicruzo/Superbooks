@@ -1,12 +1,12 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { app } from "./state.svelte";
+  import { apart, app } from "./state.svelte";
 
   let { folder, above, onclose }: { folder: string; above: string; onclose: () => void } = $props();
   const plain = (s: string) => s.replace(/^(The|A|An) /, "");
   const last = (f: string) => f.split("/").at(-1);
   // The books already here come first, and stay put while boxes are ticked.
-  const all = untrack(() => app.shelf!.filter((b) => !b.course).toSorted((a, b) => Number(b.folder === folder) - Number(a.folder === folder) || plain(a.title).localeCompare(plain(b.title))));
+  const all = untrack(() => app.shelf!.filter((b) => !apart(b)).toSorted((a, b) => Number(b.folder === folder) - Number(a.folder === folder) || plain(a.title).localeCompare(plain(b.title))));
   const here = new Set(untrack(() => all.filter((b) => b.folder === folder).map((b) => b.id)));
   let picked = $state([...here]);
   // Not bind:group, which forgets the boxes a search hides.

@@ -51,6 +51,7 @@ class Math:
         return self.at[k]
 
     def convert(self):
+        if not self.tex: return
         tidy = lambda t: re.sub(r"\\[dt]binom", r"\\binom", t)
         doc = {"pandoc-api-version": [1, 23, 1], "meta": {}, "blocks": [
             {"t": "Para", "c": [{"t": "Math", "c": [{"t": "DisplayMath" if d else "InlineMath"}, tidy(t)]}]} for t, d in self.tex]}
@@ -84,8 +85,28 @@ class Primer:
         self.dir, self.code = Path(folder), Path(folder).name[:8]
         self.title, self.term = COURSES[self.code]
         self.id = self.code.lower()
-        self.home = Path(shelf) / self.id
-        self.math, self.figs, self.diagrams, self.links, self.missing = Math(), {}, {}, 0, []
+        self.begin(shelf, self.dir / "_book")
+
+    def begin(self, shelf, site):
+        """site: the folder of built pages. here: the folder in it of the page being read."""
+        self.home, self.site, self.here = Path(shelf) / self.id, site, site
+        self.math, self.figs, self.diagrams, self.missing = Math(), {}, {}, []
+
+    @staticmethod
+    def slug(file): return re.sub(r"[^\w-]+", "-", Path(file).name.removesuffix(".html")).lower()
+
+    def prepare(self, main): return main
+
+    def named(self, file, name):
+        """A chapter's label and title, from its heading."""
+        m = re.match(r"(Lesson \d+|(?:Chapter )?\d+(?:\.\d+)?(?:(?:[–-]|\s*&\s*)\d+(?:\.\d+)?)*)\s*(?:·|:|\.)?\s+(.+)", name)
+        if not m: return "", name
+        return f"Section{'s' if re.search('[–&-]', m[1]) else ''} {m[1]}" if "." in m[1] else f"Lesson {m[1]}" if m[1].isdigit() else m[1], m[2]
+
+    def facts(self):
+        """What the reader is told about the book, besides its chapters."""
+        code = f"STAT {self.code[4:]}"
+        return {"id": self.id, "title": self.title, "author": code, "edition": f"{code}, {self.term}", "course": {"code": code, "term": self.term}}
 
     # Inline text
 
@@ -302,7 +323,7 @@ class Primer:
             else: out.append([t, m])
         if out: out[0][0] = out[0][0].lstrip("\n"); out[-1][0] = out[-1][0].rstrip()
         out = [r for r in out if r[0]]
-        lang = next((x for x in ("r", "python", "yaml", "markdown") if x in " ".join(classes(e) + [c for k in e.iter("code") for c in classes(k)]).lower().split()), "")
+        lang = next((x for x in ("r", "python", "yaml", "markdown", "toml", "sql", "bash", "json") if x in " ".join(classes(e) + [c for k in e.iter("code") for c in classes(k)]).lower().split()), "")
         return [{"t": "code", "r": out, "lang": lang}] if out else []
 
     def box(self, e, kind, title="", **more):
@@ -327,7 +348,7 @@ class Primer:
         head, body = e.find(".//div[@class='callout-title-container flex-fill']"), next(d for d in e.iter("div") if has(d, "callout-body"))
         title = self.tidy(self.inline(head)) if head is not None else []
         said = plain([[t or "x", m] for t, m in title]).strip()
-        shut = any(has(d, "callout-collapse") for d in e)
+        shut = any(has(d, "callout-collapse") and not has(d, "show") for d in e)
         if not shut:
             kind = "tip" if has(e, "callout-warning", "callout-important") else "point" if has(e, "callout-tip") else "note"
             return [{"t": "box", "kind": kind, "title": "", "_title": title, "blocks": self.blocks(body)}]
@@ -343,7 +364,7 @@ class Primer:
 
     def picture(self, img, caption=None):
         src = unquote((img.get("src") or "").split("?")[0])
-        file = self.dir / "_book" / src
+        file = self.here / src
         if not file.exists(): self.missing.append(src); return []
         name = re.sub(r"[^\w-]+", "-", "-".join(Path(src).with_suffix("").parts[-3:])).strip("-") + file.suffix.lower()
         self.figs[name] = file
@@ -382,17 +403,24 @@ class Primer:
     def draw(self):
         """Flowcharts, drawn by the copy of Mermaid that Quarto keeps with the book."""
         todo = {n: x for n, x in self.diagrams.items() if not (self.home / "fig" / n).exists()}
-        js = next(self.dir.glob("_book/site_libs/quarto-diagram/mermaid.min.js"), None)
-        if not todo or not js: return
+        js = next(self.site.glob("site_libs/quarto-diagram/mermaid.min.js"), None)
+        if not todo: return
         with tempfile.TemporaryDirectory() as d:
             jobs = []
             for name, text in todo.items():
                 page = Path(d) / f"{name}.html"
+                if text.startswith("<svg"):
+                    page.write_text(f"""<!doctype html><meta charset=utf-8><style>body{{margin:0;background:#fff;color:#000;font-family:'Avenir Next'}}svg{{display:block}}</style>{text}
+<script>const r=document.querySelector('svg').getBoundingClientRect();document.title=Math.ceil(r.width)+'x'+Math.ceil(r.height)</script>""", encoding="utf-8")
+                    jobs += [str(page), str(self.home / "fig" / name)]
+                    continue
+                if not js: self.missing.append(name); continue
                 esc = text.replace("&", "&amp;").replace("<", "&lt;")
                 page.write_text(f"""<!doctype html><meta charset=utf-8><title>wait</title><style>body{{margin:0;background:#fff}}pre{{margin:0;width:max-content}}</style><pre class=mermaid>{esc}</pre>
 <script src="{js.as_uri()}"></script><script>mermaid.initialize({{startOnLoad:false,theme:'neutral',fontFamily:'Avenir Next',flowchart:{{useMaxWidth:false}}}});
 mermaid.run().then(()=>{{const r=document.querySelector('svg').getBoundingClientRect();document.title=Math.ceil(r.width)+'x'+Math.ceil(r.height)}})</script>""", encoding="utf-8")
                 jobs += [str(page), str(self.home / "fig" / name)]
+            if not jobs: return
             r = subprocess.run(["swift", str(Path(__file__).with_name("draw_page.swift")), *jobs], capture_output=True, text=True)
             if r.returncode: self.missing.append(f"flowcharts ({r.stderr.strip()[-200:]})")
 
@@ -400,7 +428,7 @@ mermaid.run().then(()=>{{const r=document.querySelector('svg').getBoundingClient
 
     def pages(self):
         """The built pages in the order of the sidebar, each with the part it's in. Exam reviews go after the chapters."""
-        index = html.parse(str(self.dir / "_book/index.html"), html.HTMLParser(encoding="utf-8")).getroot()
+        index = html.parse(str(self.site / "index.html"), html.HTMLParser(encoding="utf-8")).getroot()
         out, part = [], None
         for li in index.xpath("//*[@id='quarto-sidebar']//li"):
             if has(li, "sidebar-item-section"):
@@ -409,7 +437,7 @@ mermaid.run().then(()=>{{const r=document.querySelector('svg').getBoundingClient
                 continue
             for a in li.xpath(".//a[contains(@class,'sidebar-link')]"):
                 href = a.get("href").removeprefix("./")
-                if not (self.dir / "_book" / href).exists(): continue
+                if not (self.site / href).exists(): continue
                 out.append((href, part if part and a.get("href") in inside else None))
         if not out: out = [("index.html", None)]
         exam = lambda f: bool(re.match(r"00-(exam|final)|05-(exam|final)", f))
@@ -418,12 +446,13 @@ mermaid.run().then(()=>{{const r=document.querySelector('svg').getBoundingClient
         return [x for x in chapters if x[0] not in {f for f, _ in back}] + exams + back
 
     def chapter(self, file, part):
-        main = html.parse(str(self.dir / "_book" / file), html.HTMLParser(encoding="utf-8")).getroot().xpath("//main")[0]
+        self.here = (self.site / file).parent
+        main = self.prepare(html.parse(str(self.site / file), html.HTMLParser(encoding="utf-8")).getroot().xpath("//main")[0])
         h1 = (main.findall(".//section/h1") or main.findall(".//h1"))[0]      # the first page has the book's title, then its own
         name = self.tidy([x for x in self.inline(h1) if not isinstance(x, tuple)])
         if h1.getparent().tag == "section": main = h1.getparent(); main.remove(h1)
         for x in main.xpath("./header|./nav|./div[contains(@class,'page-navigation')]"): x.getparent().remove(x)
-        c = {"id": re.sub(r"[^\w-]+", "-", file.removesuffix(".html")).lower(), "part": part, "_name": name, "_file": file, "_secs": []}
+        c = {"id": self.slug(file), "part": part, "_name": name, "_file": Path(file).name, "_secs": []}
         opening = {"id": "start", "_name": None, "blocks": []}
         c["_secs"].append(opening)
         def section(e):
@@ -498,7 +527,7 @@ mermaid.run().then(()=>{{const r=document.querySelector('svg').getBoundingClient
             else: self.seq += 1; b["id"] = f"{prefix}.{self.seq}"
             if b["t"] == "box":
                 self.name_blocks(b["blocks"], was["blocks"] if was else [], b["id"])
-                if b["kind"] == "solution": b["ex"] = b["id"]
+                if b["kind"] in ("solution", "exercise"): b["ex"] = b["id"]
 
     @staticmethod
     def defined(b):
@@ -538,8 +567,7 @@ mermaid.run().then(()=>{{const r=document.querySelector('svg').getBoundingClient
         for c in chapters:
             f = c.pop("_file")
             name = self.heading(c.pop("_name"))
-            m = re.match(r"(Lesson \d+|(?:Chapter )?\d+(?:\.\d+)?(?:(?:[–-]|\s*&\s*)\d+(?:\.\d+)?)*)\s*(?:·|:|\.)?\s+(.+)", name)
-            c["label"], c["title"] = (f"Section{'s' if re.search('[–&-]', m[1]) else ''} {m[1]}" if "." in m[1] else f"Lesson {m[1]}" if m[1].isdigit() else m[1], m[2]) if m else ("", name)
+            c["label"], c["title"] = self.named(f, name)
             c["epigraph"] = None
             olds = {s["id"]: s for s in before.get(c["id"], {}).get("sections", [])}
             secs, used, cards = [], set(), []
@@ -606,15 +634,13 @@ mermaid.run().then(()=>{{const r=document.querySelector('svg').getBoundingClient
         for c in chapters:
             for s in c["sections"]: finish(s["blocks"])
         self.at = at
-        book = {"id": self.id, "title": self.title, "author": f"STAT {self.code[4:]}", "edition": f"STAT {self.code[4:]}, {self.term}", "pageOffset": 0,
-                "course": {"code": f"STAT {self.code[4:]}", "term": self.term}, "linked": True, "seq": self.seq,
+        book = {**self.facts(), "pageOffset": 0, "linked": True, "seq": self.seq,
                 "chapters": chapters, "answers": {}, "answersIntro": [], "terms": terms, "math": [{"m": m, "t": t} for m, (t, _) in zip(self.math.out, self.math.tex)]}
         self.book = book
         return book
 
     def link(self, shelf):
         """Points links at their places, in this primer or another. Files they offer are copied beside the book."""
-        files = {f for f, _ in shelf[self.code].at}
         def to(m, href, f):
             if re.match(r"https?:|mailto:", href): return f"out:{href}" if href.startswith("http") else ""
             path, _, anchor = unquote(href).partition("#")
@@ -628,12 +654,12 @@ mermaid.run().then(()=>{{const r=document.querySelector('svg').getBoundingClient
                 page = re.sub(r"[^\w-]+", "-", name.removesuffix(".html")).lower()
                 first = next((c["sections"][0]["id"] for c in json.loads(there.read_text())["chapters"] if c["id"] == page), None)
                 if first: return f"go:{other[1].lower()}/{first}"
-            src = (self.dir / "_book" / path).resolve()
-            if src.is_file() and src.suffix == ".csv" and src.is_relative_to((self.dir / "_book").resolve()):
+            src = (self.site / path).resolve()
+            if src.is_file() and src.suffix == ".csv" and src.is_relative_to(self.site.resolve()):
                 (self.home / "files").mkdir(exist_ok=True); shutil.copyfile(src, self.home / "files" / src.name)
                 return f"file:{src.name}"
             self.missing.append(href); return ""
-        names = {c["id"]: f for f, _ in self.pages() for c in self.book["chapters"] if c["id"] == re.sub(r"[^\w-]+", "-", f.removesuffix(".html")).lower()}
+        names = {self.slug(f): Path(f).name for f, _ in self.pages()}
         def runs(rs, f):
             for r in rs:
                 if h := re.search(r"href:(\S+)", r[1]): r[1] = " ".join(x for x in [*(k for k in r[1].split() if not k.startswith("href:")), to(r, h[1], f)] if x)

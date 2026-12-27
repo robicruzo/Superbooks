@@ -263,6 +263,9 @@ async function send(url: string, keepalive = false) {
 }
 const flush = () => Promise.all([...pending.keys()].map((u) => send(u)));
 
+/** Kept on a page of its own, Courses or Programming, and off the shelves. */
+export const apart = (b: { course?: object; programming?: object }) => !!(b.course || b.programming);
+
 export const app = new App();
 addEventListener("hashchange", () => { app.route = parse(); });
 addEventListener("pagehide", () => { for (const u of pending.keys()) void send(u, true); });

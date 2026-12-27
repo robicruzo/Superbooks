@@ -17,6 +17,8 @@ def main():
     if import_primers.find(pdf):
         for book in import_primers.run(pdf, shelf): report(book)
         return
+    import import_tutorials
+    if import_tutorials.find(pdf): return report(import_tutorials.run(pdf, shelf))
     import import_dostoyevsky
     if import_dostoyevsky.find(pdf):
         for book in import_dostoyevsky.run(pdf, shelf): report(book)

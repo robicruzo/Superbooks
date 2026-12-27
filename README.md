@@ -71,6 +71,7 @@ Superbooks can import these books, and works out which one you gave it:
 - *Oromo Newspaper Reader, Grammar Sketch, and Lexicon*, 1996. Give it the folder that holds the three parts as Mistral OCR saved them: `superbooks import "Oromo newspaper reader"`
 
 - Your course primers. Give it one primer, or the folder that holds them: see [Courses](#courses)
+- A programming tutorial built with Quarto or mdBook. Give it the tutorial's folder: see [Programming](#programming)
 
 Another book needs its own importer that writes the same `book.json` (see `server/types.ts`), plus a line in `importer/import_book.py`.
 
@@ -105,6 +106,22 @@ superbooks import "FablePrimers copy"
 - To add a course, add its code, title and term to `COURSES` in `importer/import_primers.py`.
 
 The importer reads the rendered pages in `_book`. It needs `quarto` for the formulas, and Xcode's command line tools to draw flowcharts.
+
+## Programming
+
+**Programming** lists your tutorials on languages and libraries, apart from the library's shelves, in the same way as Courses.
+
+The tutorial's own files stay the master. To bring one in, or what you've changed in one, build it (`quarto render` or `mdbook build`) and import it (again). Your notes stay on their paragraphs, as with primers.
+
+```bash
+superbooks import gleamings
+```
+
+- A question to predict or review has a box for your own try, and its answer stays covered until you ask.
+- "Try it" exercises have a box under each question. Code you type there isn't run.
+- **Copy** leaves out prompts and what the computer printed.
+- A skill map remembers your levels, and shows the same ones at the end of each chapter.
+- A tutorial is named by what its title or description says it's about. That's the list `ABOUT` in `importer/import_tutorials.py`.
 
 ## Reading one sentence at a time
 

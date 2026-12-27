@@ -11,6 +11,7 @@
   import Time from "./lib/Time.svelte";
   import Vocab from "./lib/Vocab.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
+  import Programming from "./lib/Programming.svelte";
   import SectionPage from "./lib/SectionPage.svelte";
   import Strip from "./lib/Strip.svelte";
   import { tabs } from "./lib/tabs.svelte";
@@ -22,7 +23,8 @@
   const time = $derived(app.route[0] === "time");
   const articles = $derived(app.route[0] === "articles");
   const courses = $derived(app.route[0] === "courses");
-  const [bookId, page, block] = $derived(folder !== undefined || vocab || articles || time || courses ? [] : [app.route[0], app.route[1], app.route[2]]);
+  const programming = $derived(app.route[0] === "programming");
+  const [bookId, page, block] = $derived(folder !== undefined || vocab || articles || time || courses || programming ? [] : [app.route[0], app.route[1], app.route[2]]);
 
   $effect(() => {
     app.error = "";
@@ -43,7 +45,7 @@
   $effect(() => { if (app.slides && (!bookId || ready && page && !section)) app.present(false); });
   $effect(() => {
     const name = section?.title ?? (chapter ? `Notes on ${chapter.title}` : page === "notes" ? "All notes" : page === "missed" ? (app.book?.graphs ? "Come back to these" : "Missed items") : "");
-    document.title = articles ? "Articles · Superbooks" : vocab ? "Vocab · Superbooks" : time ? "Reading time · Superbooks" : courses ? "Courses · Superbooks" : app.book && name ? app.book.article && section ? name : `${name} · ${short(app.book)}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
+    document.title = articles ? "Articles · Superbooks" : vocab ? "Vocab · Superbooks" : time ? "Reading time · Superbooks" : courses ? "Courses · Superbooks" : programming ? "Programming · Superbooks" : app.book && name ? app.book.article && section ? name : `${name} · ${short(app.book)}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
   });
 
   function keys(e: KeyboardEvent) {
@@ -81,6 +83,8 @@
   <Time />
 {:else if courses}
   <Courses />
+{:else if programming}
+  <Programming />
 {:else if !bookId}
   {#key folder}<Library {folder} />{/key}
 {:else if ready}

@@ -6,7 +6,7 @@
   import Passages from "./Passages.svelte";
   import { lasting } from "../../../server/pace";
   import { minutesLeft, plainTitle, sortBooks, sortFolders, SORTS, type Sort } from "./sort";
-  import { app, folderPath } from "./state.svelte";
+  import { apart, app, folderPath } from "./state.svelte";
 
   let { folder }: { folder?: string } = $props();
   const inside = (f: string) => (app.shelf ?? []).filter((b) => b.folder === f || b.folder?.startsWith(`${f}/`)).sort((a, b) => plainTitle(a).localeCompare(plainTitle(b)));
@@ -34,7 +34,7 @@
   const kept = localStorage.getItem("sort")?.split(" ") ?? [];
   let sort = $state<Sort>(kept[0]! in SORTS ? kept[0] as Sort : "title"), back = $state(kept[1] === "back");
   function order(by: Sort, turned: boolean) { sort = by; back = turned; localStorage.setItem("sort", `${by}${turned ? " back" : ""}`); }
-  const books = $derived(found ? found.books : sortBooks((app.shelf ?? []).filter((b) => !b.course && (b.folder ?? "") === (folder ?? "")), sort, back, app.all));
+  const books = $derived(found ? found.books : sortBooks((app.shelf ?? []).filter((b) => !apart(b) && (b.folder ?? "") === (folder ?? "")), sort, back, app.all));
   // The folders directly in this one, or in the library.
   const folders = $derived.by(() => {
     if (found) return found.folders.map((path) => ({ name: path.split("/").at(-1)!, path, held: inside(path) }));
@@ -101,7 +101,7 @@
   <header>
     <h1>{trail.at(-1) ?? "Your library"}</h1>
     {#if app.shelf?.length && exists && doing !== "choose"}<div class="seek"><input type="search" placeholder="Search titles and text" aria-label="Search your library by title or author, and the text of every book" bind:value={query} bind:this={field} onkeydown={seek} /></div>{/if}
-    <div class="places"><a href="#/time">Reading time</a><a href="#/courses">Courses</a><a href="#/articles">Articles</a><a href="#/vocab">Vocab</a></div>
+    <div class="places"><a href="#/time">Reading time</a><a href="#/courses">Courses</a><a href="#/programming">Programming</a><a href="#/articles">Articles</a><a href="#/vocab">Vocab</a></div>
   </header>
   {#if !folder && !found && app.reading.length}
     <section class="resume" aria-labelledby="resume">
@@ -179,7 +179,7 @@
     {#each books as b (b.id)}
       <li>
         <a href="#/{b.id}" title={[b.title, b.edition, b.done ? `${b.done} of ${b.sections} sections complete` : ""].filter(Boolean).join("\n")}>
-          <span class="cover">{#if b.course}<span class="leaf">{b.course.code}</span>{:else}<img src="/api/fig/{b.id}/cover.png" alt="" />{/if}</span>
+          <span class="cover">{#if apart(b)}<span class="leaf">{b.course?.code ?? b.programming!.about}</span>{:else}<img src="/api/fig/{b.id}/cover.png" alt="" />{/if}</span>
           <strong>{b.title.split(":")[0]}</strong>
           {#if found || b.author !== trail.at(-1)}<span>{b.author}</span>{/if}
           {#if found && b.folder && b.folder.split("/").at(-1) !== b.author}<span>In {b.folder.split("/").join(" / ")}</span>{/if}

@@ -48,7 +48,8 @@ superbooks import <epub>   add Richard Overy's "Blood and Ruins", or Carter and 
 superbooks import <folder> add the "Oromo Newspaper Reader" from its OCR text,
                            or a folder of Isaiah Berlin's, Dostoyevsky's
                            or Albert O. Hirschman's books,
-                           or your course primers, once Quarto has rendered them
+                           or your course primers, once Quarto has rendered them,
+                           or a programming tutorial built with Quarto or mdBook
 
 Notes and books are kept in ${defaultHome()}`);
   process.exit();

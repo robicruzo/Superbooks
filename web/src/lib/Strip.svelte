@@ -5,12 +5,13 @@
   const here = $derived(app.route[0] ?? "");
   // The tab that's open is kept in sight.
   let list: HTMLElement;
-  $effect(() => { void here; list.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" }); });
+  $effect(() => { void here; void tabs.list.length; list.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" }); });
 </script>
 
 <div class="strip">
   <a href="#/" aria-current={!here || here === "folder" ? "page" : undefined}>Library</a>
   <a href="#/courses" aria-current={here === "courses" ? "page" : undefined}>Courses</a>
+  <a href="#/programming" aria-current={here === "programming" ? "page" : undefined}>Programming</a>
   <div class="open" bind:this={list} role="group" aria-label="Open books">
     {#each tabs.list as t, i (t.id)}
       <span class={["tab", { on: t.id === here }]}>

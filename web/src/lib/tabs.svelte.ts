@@ -4,7 +4,7 @@ import { app, go, short } from "./state.svelte";
 /** b: the block at the top of the screen, and how far down it was. */
 export interface Tab { id: string; title: string; path: string; at?: { b: string; y: number } }
 
-const PAGES = new Set(["folder", "vocab", "time", "articles", "courses"]);
+const PAGES = new Set(["folder", "vocab", "time", "articles", "courses", "programming"]);
 const read = (): Tab[] => { try { return JSON.parse(localStorage.getItem("tabs") ?? "[]"); } catch { return []; } };
 /** How much of the screen the strip covers. */
 const strip = () => document.querySelector<HTMLElement>(".strip")?.offsetHeight ?? 0;
@@ -59,11 +59,11 @@ class Tabs {
   close(id: string) {
     const i = this.list.findIndex((t) => t.id === id);
     if (i < 0) return;
-    const course = app.book?.id === id && app.book.course;
+    const home = app.book?.id !== id ? "" : app.book.course ? "courses" : app.book.programming ? "programming" : "";
     this.set(this.list.filter((t) => t.id !== id));
     if (app.route[0] !== id) return;
     const next = this.list[i] ?? this.list[i - 1];
-    if (next) this.open(next.id); else go(course ? "courses" : "");
+    if (next) this.open(next.id); else go(home);
   }
   /** Opens a book behind the page that's on the screen. */
   async behind(path: string, said: string) {

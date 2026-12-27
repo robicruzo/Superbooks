@@ -21,7 +21,7 @@ export interface TableBlock extends Base { t: "table"; rows: Run[][][]; exm?: 1;
 /** hd: how many rows at the top are headings. lay: how each column is set, "lcr". */
 export interface TableBlock { hd?: number; lay?: string }
 /** Code, or with "out", what it printed. Its marks color it: "k-fu" is a function. */
-export interface CodeBlock extends Base { t: "code"; r: Run[]; lang: string; out?: 1 }
+export interface CodeBlock extends Base { t: "code"; r: Run[]; lang: string; out?: 1; /** The file it belongs in. */ name?: string; /** A warning, such as that it doesn't compile. */ note?: string }
 /** Text set at exact places, in printer's points: tables and glossed examples, where position carries meaning. */
 export interface PlateLine { x: number; y: number; w: number; r: Run[]; z?: number; turn?: "up" | "down" }
 export interface PlateBlock extends Base {
@@ -34,7 +34,9 @@ export interface PlateBlock extends Base {
 export interface FigBlock extends Base { t: "fig"; src: string; w: number; h: number; alt: string; ex: boolean; /** Not to be inverted in dark mode. */ photo?: 1; /** Centered, like the equations around it. */ eq?: 1 }
 /** "math" is a definition or theorem, "case" a worked example. "proof" and "solution" stay covered until the reader asks for them. */
 export interface BoxBlock extends Base {
-  t: "box"; kind: "point" | "tip" | "note" | "exercise" | "math" | "case" | "proof" | "solution"; title: string; /** Where a problem is from: "Quiz". */ from?: string; ex?: string; blocks: Block[];
+  t: "box"; kind: "point" | "tip" | "note" | "exercise" | "math" | "case" | "proof" | "solution" | "skills"; title: string; /** Where a problem is from: "Quiz". */ from?: string; ex?: string; blocks: Block[];
+  /** For "skills", which the reader rates from 0 to 5: each one's name and chapters. */
+  skills?: { id: string; name: string; ch: string }[];
   /** Answers here need logic symbols. */
   sym?: 1;
 }
@@ -81,6 +83,8 @@ export interface Book {
   math?: { m: string; t: string }[];
   /** A course's own material, kept under Courses rather than on the shelves. */
   course?: { code: string; term: string };
+  /** A programming tutorial, kept under Programming in the same way: the language or library it's about. */
+  programming?: { about: string };
   /** The folder of the library it's kept in. "Fiction/Russian Literature" is a folder inside another. */
   folder?: string;
   /** The section to open first. */
@@ -121,6 +125,7 @@ export interface Reading { id: string; title: string; site?: string; course?: st
 export interface BookSummary {
   id: string; title: string; author: string; edition: string; sections: number; done: number; last: string | null; reference?: true; folder?: string;
   course?: { code: string; term: string; /** Where to go on: the section last read, or the first. */ next: string };
+  programming?: { about: string; next: string };
   /** When it came into the library, and when it was last read. */
   added: number; read: number | null;
   /** Its words, those still to read, and those of a usual paragraph. */

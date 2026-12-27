@@ -110,7 +110,7 @@ export function bookMarkdown(book: Book): string {
   };
   const block = (b: Block): string[] => {
     if (b.t === "fig") return b.alt ? [`*[Picture: ${b.alt.replace(/[*[\]]/g, "\\$&")}]*`, ""] : [];
-    if (b.t === "code") return [`\`\`\`${b.out ? "" : b.lang}`, ...b.r.map(([t]) => t).join("").split("\n"), "```", ""];
+    if (b.t === "code") return [...b.name ? [`\`${b.name}\``, ""] : [], ...b.note ? [`*${b.note}*`, ""] : [], `\`\`\`${b.out ? "" : b.lang}`, ...b.r.map(([t]) => t).join("").split("\n"), "```", ""];
     if (b.t === "plate") return ["```", ...lines(b.lines), "```", ""];
     if (b.t === "table") {
       const wide = Math.max(...b.rows.map((r) => r.length)), rows = b.rows.map((r) => Array.from({ length: wide }, (_, i) => flat(r[i] ?? [])));

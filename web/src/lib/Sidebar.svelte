@@ -25,7 +25,7 @@
 
 <aside>
   <header>
-    <a class="back" href={book.article ? "#/articles" : book.course ? "#/courses" : book.folder ? folderPath(book.folder) : "#/"}>{book.article ? "Articles" : book.course ? "Courses" : book.folder?.split("/").at(-1) ?? "Library"}</a>
+    <a class="back" href={book.article ? "#/articles" : book.course ? "#/courses" : book.programming ? "#/programming" : book.folder ? folderPath(book.folder) : "#/"}>{book.article ? "Articles" : book.course ? "Courses" : book.programming ? "Programming" : book.folder?.split("/").at(-1) ?? "Library"}</a>
     <p class="book">{short(book)}</p>
     {#if !book.reference && !book.article}<progress max={total} value={done} aria-label="Sections complete"></progress>
     <p class="count">{done} of {total} sections complete</p>{/if}
