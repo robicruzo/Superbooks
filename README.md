@@ -52,6 +52,10 @@ Superbooks can import these books, and works out which one you gave it:
 - *Counterfactual Thought Experiments in World Politics*, edited by Philip E. Tetlock and Aaron Belkin, from its EPUB
 - Adam Tooze's *The Wages of Destruction*, from its EPUB
 - Six introductions to economics, in a folder called Economics: *Economics Without Illusions* by Joseph Heath, *Economics: The User's Guide* by Ha-Joon Chang, *Good Economics for Hard Times* by Abhijit V. Banerjee and Esther Duflo, *The Worldly Philosophers* by Robert L. Heilbroner and *Economics in One Lesson* by Henry Hazlitt, from EPUBs, and *The Market System* by Charles E. Lindblom, from a PDF
+- Leo Tolstoy's *War and Peace* (tr. Anthony Briggs), from Penguin's EPUB
+- F. A. Hayek's *The Road to Serfdom* (The Definitive Edition, ed. Bruce Caldwell), from Chicago's EPUB
+- Raymond Aron's *The Opium of the Intellectuals* (tr. Terence Kilmartin), from Transaction's EPUB
+- John Lewis Gaddis's *The Landscape of History*, from Oxford's EPUB
 - Isaiah Berlin's works, ten of them. Give it the folder that holds them: `superbooks import berlin`
 - *Oromo Newspaper Reader, Grammar Sketch, and Lexicon*, 1996. Give it the folder that holds the three parts as Mistral OCR saved them: `superbooks import "Oromo newspaper reader"`
 
