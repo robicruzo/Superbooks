@@ -62,6 +62,18 @@
     doing = "";
     location.hash = path ? folderPath(path) : "#/";
   }
+  const day = (at: number) => new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  /** One line under a book: what it's sorted by, or how long it will take. */
+  function status(b: BookSummary): string {
+    if (!found) {
+      if (sort === "added") return `Added ${day(b.added)}`;
+      if (sort === "read" && b.read) return `Read ${day(b.read)}`;
+      if (sort === "spent" && b.time.seconds) return `${lasting(b.time.seconds / 60)} spent`;
+    }
+    if (b.reference) return "Reference";
+    if (b.done === b.sections) return "Finished";
+    return `${lasting(minutesLeft(b, app.all), true)} ${b.read || b.done ? "left" : "to read"}`;
+  }
   /** Asks first, so that a page never opens on "nothing to export". */
   async function take(what: "notes" | "text") {
     const url = `/api/export?${new URLSearchParams({ what, ...folder ? { folder } : {} })}`;
@@ -85,12 +97,12 @@
 <svelte:window onkeydown={keys} />
 
 <main class="library">
-  <div class="places"><a href="#/time">Reading time</a><a href="#/articles">Articles</a><a href="#/vocab">Vocab</a></div>
   {#if folder}<a class="back" href="#/">Library</a>{#each trail.slice(0, -1) as name, i}<a class="back" href={folderPath(trail.slice(0, i + 1).join("/"))}>{name}</a>{/each}{/if}
-  <h1>{trail.at(-1) ?? "Your library"}</h1>
-  {#if app.shelf?.length && exists && doing !== "choose"}
-    <div class="seek"><input type="search" placeholder="Search titles and text" aria-label="Search your library by title or author, and the text of every book" bind:value={query} bind:this={field} onkeydown={seek} /></div>
-  {/if}
+  <header>
+    <h1>{trail.at(-1) ?? "Your library"}</h1>
+    {#if app.shelf?.length && exists && doing !== "choose"}<div class="seek"><input type="search" placeholder="Search titles and text" aria-label="Search your library by title or author, and the text of every book" bind:value={query} bind:this={field} onkeydown={seek} /></div>{/if}
+    <div class="places"><a href="#/time">Reading time</a><a href="#/articles">Articles</a><a href="#/vocab">Vocab</a></div>
+  </header>
   {#if !folder && !found && app.reading.length}
     <section class="resume" aria-labelledby="resume">
       <h2 id="resume">Pick up where you left off</h2>
@@ -137,7 +149,7 @@
         {#if !folder || inside(folder).length}<button class="quiet" onclick={() => start("export")}>Export</button>{/if}
         {#if books.length + folders.length > 1}<span class="sort">
           <label>Sort by <select value={sort} onchange={(e) => order(e.currentTarget.value as Sort, false)}>{#each Object.entries(SORTS) as [key, s]}<option value={key}>{s.name}</option>{/each}</select></label>
-          <button class="quiet" aria-label="{SORTS[sort].ways[back ? 1 : 0]}. Turn the order around" onclick={() => order(sort, !back)}>{SORTS[sort].ways[back ? 1 : 0]}</button>
+          <button class="quiet" aria-label="{SORTS[sort].ways[back ? 1 : 0]}. Turn the order around" onclick={() => order(sort, !back)}>{SORTS[sort].ways[back ? 1 : 0]} <span aria-hidden="true">{back ? "↑" : "↓"}</span></button>
         </span>{/if}
       </div>
     {/if}
@@ -166,18 +178,12 @@
     {/each}
     {#each books as b (b.id)}
       <li>
-        <a href="#/{b.id}" title={[b.title, b.edition].filter(Boolean).join("\n")}>
+        <a href="#/{b.id}" title={[b.title, b.edition, b.done ? `${b.done} of ${b.sections} sections complete` : ""].filter(Boolean).join("\n")}>
           <span class="cover"><img src="/api/fig/{b.id}/cover.png" alt="" /></span>
           <strong>{b.title.split(":")[0]}</strong>
           {#if found || b.author !== trail.at(-1)}<span>{b.author}</span>{/if}
           {#if found && b.folder && b.folder.split("/").at(-1) !== b.author}<span>In {b.folder.split("/").join(" / ")}</span>{/if}
-          <span>
-            {#if b.reference}Reference{:else if b.done === b.sections}Finished{:else if b.last}{b.done} of {b.sections} sections complete{:else}{b.sections} section{b.sections === 1 ? "" : "s"}{/if}
-          </span>
-          {#if sort === "added" && !found}<span>Added {new Date(b.added).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span>
-          {:else if sort === "read" && !found && b.read}<span>Read {new Date(b.read).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span>
-          {:else if sort === "spent" && !found && b.time.seconds}<span>{lasting(b.time.seconds / 60)} spent</span>
-          {:else if !b.reference && b.left}<span>About {lasting(minutesLeft(b, app.all), true)}{b.last || b.done ? " left" : ""}</span>{/if}
+          <span>{status(b)}</span>
         </a>
       </li>
     {/each}
