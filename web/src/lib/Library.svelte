@@ -4,11 +4,12 @@
   import ChooseBooks from "./ChooseBooks.svelte";
   import { findBooks } from "./find";
   import Passages from "./Passages.svelte";
+  import { lasting } from "../../../server/pace";
+  import { minutesLeft, plainTitle, sortBooks, sortFolders, SORTS, type Sort } from "./sort";
   import { app, folderPath } from "./state.svelte";
 
   let { folder }: { folder?: string } = $props();
-  const plain = (b: BookSummary) => b.title.replace(/^(The|A|An) /, "");
-  const inside = (f: string) => (app.shelf ?? []).filter((b) => b.folder === f || b.folder?.startsWith(`${f}/`)).sort((a, b) => plain(a).localeCompare(plain(b)));
+  const inside = (f: string) => (app.shelf ?? []).filter((b) => b.folder === f || b.folder?.startsWith(`${f}/`)).sort((a, b) => plainTitle(a).localeCompare(plainTitle(b)));
   // A search looks through the whole library, wherever it's made.
   // It's still there on the way back from what it found.
   let query = $state<string>(history.state?.query ?? ""), field = $state<HTMLInputElement>();
@@ -29,20 +30,24 @@
     field.focus(); field.select();
   }
 
-  const books = $derived(found ? found.books : folder ? inside(folder).filter((b) => b.folder === folder) : (app.shelf ?? []).filter((b) => !b.folder));
+  // One order for the library and every folder.
+  const kept = localStorage.getItem("sort")?.split(" ") ?? [];
+  let sort = $state<Sort>(kept[0]! in SORTS ? kept[0] as Sort : "title"), back = $state(kept[1] === "back");
+  function order(by: Sort, turned: boolean) { sort = by; back = turned; localStorage.setItem("sort", `${by}${turned ? " back" : ""}`); }
+  const books = $derived(found ? found.books : sortBooks((app.shelf ?? []).filter((b) => (b.folder ?? "") === (folder ?? "")), sort, back, app.all));
   // The folders directly in this one, or in the library.
   const folders = $derived.by(() => {
     if (found) return found.folders.map((path) => ({ name: path.split("/").at(-1)!, path, held: inside(path) }));
     const under = folder ? `${folder}/` : "";
     const names = app.folders.filter((f) => f.startsWith(under) && !f.slice(under.length).includes("/")).map((f) => f.slice(under.length));
-    return names.sort((a, b) => a.localeCompare(b)).map((name) => ({ name, path: under + name, held: inside(under + name) }));
+    return sortFolders(names.map((name) => ({ name, path: under + name, held: inside(under + name) })), sort, back);
   });
   const trail = $derived(folder?.split("/") ?? []);
   const above = $derived(trail.slice(0, -1).join("/"));
   const exists = $derived(!folder || app.folders.includes(folder));
 
   // A new folder opens on the list of books to put in it.
-  let doing = $state<"" | "make" | "rename" | "delete" | "choose">(untrack(() => folder && app.folders.includes(folder) && !inside(folder).length && !app.folders.some((f) => f.startsWith(`${folder}/`)) ? "choose" : ""));
+  let doing = $state<"" | "make" | "rename" | "delete" | "choose" | "export">(untrack(() => folder && app.folders.includes(folder) && !inside(folder).length && !app.folders.some((f) => f.startsWith(`${folder}/`)) ? "choose" : ""));
   let name = $state(""), problem = $state(""), busy = $state(false);
   function start(what: typeof doing) { doing = what; problem = ""; name = what === "rename" ? trail.at(-1)! : ""; }
   async function change() {
@@ -57,6 +62,18 @@
     doing = "";
     location.hash = path ? folderPath(path) : "#/";
   }
+  /** Asks first, so that a page never opens on "nothing to export". */
+  async function take(what: "notes" | "text") {
+    const url = `/api/export?${new URLSearchParams({ what, ...folder ? { folder } : {} })}`;
+    problem = "";
+    try {
+      const r = await fetch(`${url}&check`);
+      if (r.status === 404) { problem = what === "notes" ? `You haven’t written or highlighted anything ${folder ? "in this folder" : "yet"}.` : "There are no books here to export."; return; }
+      if (!r.ok) throw new Error();
+      location.href = url;
+      doing = "";
+    } catch { problem = "This couldn’t be exported. Check that Superbooks is running, then try again."; }
+  }
   /** Focus mode keeps its own place, which is older if you've read on without it since. */
   function resume(r: Reading) {
     const key = `place:${r.id}:${r.section}`;
@@ -68,7 +85,7 @@
 <svelte:window onkeydown={keys} />
 
 <main class="library">
-  <div class="places"><a href="#/articles">Articles</a><a href="#/vocab">Vocab</a></div>
+  <div class="places"><a href="#/time">Reading time</a><a href="#/articles">Articles</a><a href="#/vocab">Vocab</a></div>
   {#if folder}<a class="back" href="#/">Library</a>{#each trail.slice(0, -1) as name, i}<a class="back" href={folderPath(trail.slice(0, i + 1).join("/"))}>{name}</a>{/each}{/if}
   <h1>{trail.at(-1) ?? "Your library"}</h1>
   {#if app.shelf?.length && exists && doing !== "choose"}
@@ -102,6 +119,13 @@
         <button class="quiet" disabled={busy} onclick={change}>Delete</button>
         <button class="quiet" onclick={() => (doing = "")}>Keep</button>
       </div>
+    {:else if doing === "export"}
+      <div class="arrange">
+        <span>Export {folder ? "this folder" : "your library"} as Markdown:</span>
+        <button class="quiet" onclick={() => take("notes")}>Notes and highlights</button>
+        <button class="quiet" onclick={() => take("text")}>Full text</button>
+        <button class="quiet" onclick={() => { doing = ""; problem = ""; }}>Cancel</button>
+      </div>
     {:else if doing !== "choose"}
       <div class="arrange">
         {#if folder}<button class="quiet" onclick={() => start("choose")}>Add or remove books</button>{/if}
@@ -110,6 +134,11 @@
           <button class="quiet" onclick={() => start("rename")}>Rename</button>
           <button class="quiet" onclick={() => start("delete")}>Delete folder</button>
         {/if}
+        {#if !folder || inside(folder).length}<button class="quiet" onclick={() => start("export")}>Export</button>{/if}
+        {#if books.length + folders.length > 1}<span class="sort">
+          <label>Sort by <select value={sort} onchange={(e) => order(e.currentTarget.value as Sort, false)}>{#each Object.entries(SORTS) as [key, s]}<option value={key}>{s.name}</option>{/each}</select></label>
+          <button class="quiet" aria-label="{SORTS[sort].ways[back ? 1 : 0]}. Turn the order around" onclick={() => order(sort, !back)}>{SORTS[sort].ways[back ? 1 : 0]}</button>
+        </span>{/if}
       </div>
     {/if}
     {#if problem}<p role="alert">{problem}</p>{/if}
@@ -145,6 +174,10 @@
           <span>
             {#if b.reference}Reference{:else if b.done === b.sections}Finished{:else if b.last}{b.done} of {b.sections} sections complete{:else}{b.sections} section{b.sections === 1 ? "" : "s"}{/if}
           </span>
+          {#if sort === "added" && !found}<span>Added {new Date(b.added).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span>
+          {:else if sort === "read" && !found && b.read}<span>Read {new Date(b.read).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span>
+          {:else if sort === "spent" && !found && b.time.seconds}<span>{lasting(b.time.seconds / 60)} spent</span>
+          {:else if !b.reference && b.left}<span>About {lasting(minutesLeft(b, app.all), true)}{b.last || b.done ? " left" : ""}</span>{/if}
         </a>
       </li>
     {/each}

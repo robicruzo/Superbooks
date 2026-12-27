@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
   import type { Section } from "../../../server/types";
+  import { wordsIn } from "../../../server/pace";
   import { portions, sentences } from "./sentences";
   import { app } from "./state.svelte";
   import { masked, nodes } from "./text";
@@ -169,8 +170,21 @@
     article.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
   }
 
+  /** Times each paragraph that's read from its first sentence to its last. */
+  let timing: { p: HTMLElement; from: number; breaks: number; read: Set<number>; of: number; words: number } | undefined;
+  function clocked(step: Step) {
+    const at = app.clock.read(), t = timing;
+    if (t?.p !== step.p) {
+      if (t && t.of && t.read.size >= t.of && t.breaks === app.clock.breaks) app.clock.pace(t.words, at - t.from);
+      const text = step.kind === "sentence" ? masked(step.els[0]!) : "";
+      timing = { p: step.p, from: at, breaks: app.clock.breaks, read: new Set(), of: text ? sentences(text).length : 0, words: step.p.closest(".foot") ? 0 : wordsIn(text) };
+    }
+    if (step.kind === "sentence") timing!.read.add(step.s);
+  }
+
   function show(step: Step | undefined, glide = true) {
     if (!step) return;
+    clocked(step);
     now = step;
     if (moves && step.p.dataset.id) app.place(section.id, step.p.dataset.id);
     if (slides) {

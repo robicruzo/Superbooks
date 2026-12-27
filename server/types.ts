@@ -97,11 +97,23 @@ export interface Saved {
   marks: Record<string, Mark>;
   done: string[];
   last: string | null;
+  /** The paragraph you were on in the last section, if it's known. */
+  at: string | null;
+  time: Spent;
+  /** The same for everything you've read. */
+  all: Spent;
 }
+/** Time spent reading, and how much of it went to words that were counted: "words" of them, in "paced" seconds. */
+export interface Spent { seconds: number; days: number; words: number; paced: number }
 /** A book or article being read, and the paragraph to go back to. */
 export interface Reading { id: string; title: string; site?: string; section: string; block: string; where: string }
 export interface BookSummary {
   id: string; title: string; author: string; edition: string; sections: number; done: number; last: string | null; reference?: true; folder?: string;
+  /** When it came into the library, and when it was last read. */
+  added: number; read: number | null;
+  /** Its words, those still to read, and those of a usual paragraph. */
+  words: number; left: number; paragraph: number;
+  time: Spent;
 }
 /** A passage with the words that were looked for: [text, whether it's one of them]. */
 export interface Passage { to: string; where: string; text: [string, boolean][] }

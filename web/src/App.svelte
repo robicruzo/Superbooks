@@ -6,6 +6,7 @@
   import Notes from "./lib/Notes.svelte";
   import Search from "./lib/Search.svelte";
   import Term from "./lib/Term.svelte";
+  import Time from "./lib/Time.svelte";
   import Vocab from "./lib/Vocab.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
   import SectionPage from "./lib/SectionPage.svelte";
@@ -14,8 +15,9 @@
   let searching = $state(false);
   const folder = $derived(app.route[0] === "folder" ? app.route.slice(1).join("/") : undefined);
   const vocab = $derived(app.route[0] === "vocab");
+  const time = $derived(app.route[0] === "time");
   const articles = $derived(app.route[0] === "articles");
-  const [bookId, page, block] = $derived(folder !== undefined || vocab || articles ? [] : [app.route[0], app.route[1], app.route[2]]);
+  const [bookId, page, block] = $derived(folder !== undefined || vocab || articles || time ? [] : [app.route[0], app.route[1], app.route[2]]);
 
   $effect(() => {
     app.error = "";
@@ -35,7 +37,7 @@
   $effect(() => { if (app.slides && (!bookId || ready && page && !section)) app.present(false); });
   $effect(() => {
     const name = section?.title ?? (chapter ? `Notes on ${chapter.title}` : page === "notes" ? "All notes" : page === "missed" ? (app.book?.graphs ? "Come back to these" : "Missed items") : "");
-    document.title = articles ? "Articles · Superbooks" : vocab ? "Vocab · Superbooks" : app.book && name ? app.book.article && section ? name : `${name} · ${short(app.book)}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
+    document.title = articles ? "Articles · Superbooks" : vocab ? "Vocab · Superbooks" : time ? "Reading time · Superbooks" : app.book && name ? app.book.article && section ? name : `${name} · ${short(app.book)}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
   });
 
   function keys(e: KeyboardEvent) {
@@ -65,6 +67,8 @@
   {#key app.route[1]}<Articles page={app.route[1]} />{/key}
 {:else if vocab}
   {#key app.route[1]}<Vocab page={app.route[1]} />{/key}
+{:else if time}
+  <Time />
 {:else if !bookId}
   {#key folder}<Library {folder} />{/key}
 {:else if ready}

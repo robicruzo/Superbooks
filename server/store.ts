@@ -1,7 +1,8 @@
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type { Graph, Highlight, Mark, Saved } from "./types";
+import type { Graph, Highlight, Mark, Saved, Spent } from "./types";
+import { nothing } from "./pace";
 import type { Word } from "./words";
 
 type Row = Record<string, any>;
@@ -25,6 +26,8 @@ export class Store {
       CREATE TABLE IF NOT EXISTS last (book TEXT PRIMARY KEY, section TEXT);
       CREATE TABLE IF NOT EXISTS folders (path TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS shelved (book TEXT PRIMARY KEY, folder TEXT); -- "" is the library itself
+      CREATE TABLE IF NOT EXISTS sittings ( -- time spent reading. "paced" is the seconds that "words" took
+        book TEXT, id TEXT, day INTEGER, seconds REAL, words INTEGER, paced REAL, PRIMARY KEY (book, id));
       CREATE TABLE IF NOT EXISTS words (id TEXT PRIMARY KEY, body TEXT, created INTEGER);
     `);
     // Where in the section you were, and when. Before this was kept, the last thing written in a book tells when it was read.
@@ -52,6 +55,9 @@ export class Store {
       graphs: Object.fromEntries(all("SELECT item, body FROM graphs WHERE book = ?").map((r) => [r.item, JSON.parse(r.body)])),
       done: all("SELECT section FROM done WHERE book = ?").map((r) => r.section),
       last: all("SELECT section FROM last WHERE book = ?")[0]?.section ?? null,
+      at: all("SELECT block FROM last WHERE book = ?")[0]?.block || null,
+      time: this.spent().get(book) ?? nothing(),
+      all: this.spentInAll(),
     };
   }
 
@@ -95,6 +101,20 @@ export class Store {
       ON CONFLICT (book) DO UPDATE SET block = CASE WHEN section = ?2 THEN block END, section = ?2`).run(book, section);
     else this.db.query("INSERT OR REPLACE INTO last (book, section, block, at) VALUES (?, ?, ?, ?)").run(book, section, block, Date.now());
   }
+  /** A sitting is saved again as it goes on, with its totals so far. */
+  putSitting(book: string, id: string, s: { day: number; seconds: number; words: number; paced: number }) {
+    this.db.query("INSERT OR REPLACE INTO sittings VALUES (?, ?, ?, ?, ?, ?)").run(book, id, s.day, s.seconds, s.words, s.paced);
+  }
+  /** The time spent on each book or article. */
+  spent(): Map<string, Spent> {
+    return new Map((this.db.query("SELECT book, sum(seconds) seconds, count(DISTINCT day) days, sum(words) words, sum(paced) paced FROM sittings GROUP BY book").all() as Row[])
+      .map(({ book, ...s }) => [book, s as Spent]));
+  }
+  spentInAll(): Spent {
+    return this.db.query("SELECT coalesce(sum(seconds), 0) seconds, count(DISTINCT day) days, coalesce(sum(words), 0) words, coalesce(sum(paced), 0) paced FROM sittings").get() as Spent;
+  }
+  /** When each book was last read. */
+  lastRead(): Map<string, number> { return new Map((this.db.query("SELECT book, at FROM last WHERE at IS NOT NULL").all() as Row[]).map((r) => [r.book, r.at])); }
   /** Every book that has been read in, the latest first. */
   recent(): { book: string; section: string; block: string | null }[] {
     return this.db.query("SELECT book, section, block FROM last WHERE at IS NOT NULL ORDER BY at DESC").all() as any;
@@ -121,7 +141,7 @@ export class Store {
   /** Everything written in a book or article. Words saved from it stay, without the way back. */
   forget(book: string) {
     this.db.transaction(() => {
-      for (const t of ["highlights", "notes", "answers", "marks", "graphs", "done", "last"]) this.db.query(`DELETE FROM ${t} WHERE book = ?`).run(book);
+      for (const t of ["highlights", "notes", "answers", "marks", "graphs", "done", "last", "sittings"]) this.db.query(`DELETE FROM ${t} WHERE book = ?`).run(book);
       this.putWords(this.words().filter((w) => w.at.startsWith(`${book}/`)).map((w) => ({ ...w, at: "" })));
     })();
   }

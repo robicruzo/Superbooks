@@ -1,12 +1,14 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, normalize } from "node:path";
 import { Articles, fetchPage } from "./articles";
 import { define } from "./dictionary";
 import { lineText, validDraft } from "./draft";
-import { exportMarkdown } from "./export";
+import { bookMarkdown, exportMarkdown, fileName, hasNotes } from "./export";
+import { left, nothing, size } from "./pace";
 import { Finder } from "./search";
 import { Store } from "./store";
+import { zip } from "./zip";
 import type { ArticleSummary, Book, BookSummary, Graph, Highlight, Reading } from "./types";
 import type { Word } from "./words";
 
@@ -53,7 +55,7 @@ export function serve(port: number, home = defaultHome()) {
   const finder = new Finder(home, store, load, () => [
     ...(existsSync(shelf) ? readdirSync(shelf) : []).map((id) => [id, join(shelf, id, "book.json")] as [string, string]),
     ...articles.ids().map((id) => [id, articles.file(id)] as [string, string])]);
-  const warm = setTimeout(() => void finder.refresh().catch((e) => console.error("Search:", e)), 3000);
+  const warm = setTimeout(() => void finder.refresh().then(summaries).catch((e) => console.error("Search:", e)), 3000);
 
   const folderOf = (b: Book, moved = store.shelved()) => (moved.get(b.id) ?? b.folder) || undefined;
 
@@ -90,16 +92,40 @@ export function serve(port: number, home = defaultHome()) {
   }
 
   async function summaries(): Promise<BookSummary[]> {
-    const out: BookSummary[] = [], moved = store.shelved();
+    const out: BookSummary[] = [], moved = store.shelved(), read = store.lastRead(), spent = store.spent();
     for (const id of existsSync(shelf) ? readdirSync(shelf).sort() : []) {
       const b = await load(id);
       if (!b) continue;
       const ids = new Set(b.chapters.flatMap((c) => c.sections.filter((s) => !s.extra).map((s) => s.id)));
       const saved = store.saved(id);
       out.push({ id, title: b.title, author: b.author, edition: b.edition, sections: ids.size,
-        done: saved.done.filter((s) => ids.has(s)).length, last: saved.last, reference: b.reference, folder: folderOf(b, moved) });
+        done: saved.done.filter((s) => ids.has(s)).length, last: saved.last, reference: b.reference, folder: folderOf(b, moved),
+        added: statSync(join(shelf, id)).birthtimeMs, read: read.get(id) ?? null,
+        words: size(b).words, left: left(b, new Set(saved.done), saved.last, saved.at), paragraph: size(b).paragraph, time: spent.get(id) ?? nothing() });
     }
     return out;
+  }
+
+  /** Books with their names in a zip file, in the folders they're kept in. The whole library also has the articles. */
+  async function* pack(what: string, folder: string, origin: string): AsyncGenerator<[string, string]> {
+    const taken = new Set<string>();
+    const name = (dir: string, title: string) => {
+      const base = [...dir.split("/").filter(Boolean).map(fileName), fileName(title)].join("/");
+      let path = `${base}.md`;
+      for (let n = 2; taken.has(path.toLowerCase()); n++) path = `${base} (${n}).md`;
+      taken.add(path.toLowerCase());
+      return path;
+    };
+    const top = folder.split("/").at(-1)!, moved = store.shelved();
+    for (const id of [...existsSync(shelf) ? readdirSync(shelf).sort() : [], ...folder ? [] : articles.ids()]) {
+      const b = await load(id);
+      if (!b) continue;
+      const kept = b.article ? "Articles" : folderOf(b, moved) ?? "";
+      if (folder && kept !== folder && !kept.startsWith(`${folder}/`)) continue;
+      const saved = store.saved(id);
+      if (what === "notes" && !hasNotes(saved)) continue;
+      yield [name(folder ? top + kept.slice(folder.length) : kept, b.title), what === "notes" ? exportMarkdown(b, saved, "", origin) : bookMarkdown(b)];
+    }
   }
 
   /** What you're in the middle of, the latest first. */
@@ -138,6 +164,17 @@ export function serve(port: number, home = defaultHome()) {
     if (kind === "folders" && !id) {
       if (req.method === "GET") return json(allFolders(await summaries()));
       if (req.method === "PUT") return arrange(await req.json().catch(() => null));
+    }
+    if (kind === "time" && !id && req.method === "GET") return json(store.spentInAll());
+    if (kind === "export" && !id && req.method === "GET") {
+      const what = params.get("what") ?? "", folder = params.get("folder") ?? "";
+      if (!["notes", "text"].includes(what) || folder && !allFolders(await summaries()).includes(folder)) return json({ error: "Bad request" }, 400);
+      const files = pack(what, folder, origin), first = await files.next();
+      if (first.done) return json({ error: "Nothing to export" }, 404);
+      if (params.has("check")) return json({ ok: true });
+      const all = (async function* () { yield first.value; yield* files; })();
+      const file = `${fileName(folder.split("/").at(-1) || "Library")} - ${what === "notes" ? "notes" : "full text"}.zip`;
+      return new Response(zip(all), { headers: { "content-type": "application/zip", "content-disposition": `attachment; filename="export.zip"; filename*=UTF-8''${encodeURIComponent(file)}` } });
     }
     if (kind === "reading" && !id && req.method === "GET") return json(await reading());
     if (kind === "find" && !id && req.method === "GET") {
@@ -206,6 +243,7 @@ export function serve(port: number, home = defaultHome()) {
     else if (kind === "graphs" && (body?.graph === null || validGraph(body?.graph))) store.setGraph(id, item, body.graph);
     else if (kind === "marks" && ["right", "missed", null].includes(body?.mark)) store.setMark(id, item, body.mark);
     else if (kind === "done" && typeof body?.done === "boolean") store.setDone(id, item, body.done);
+    else if (kind === "time" && item.length < 60 && Number.isInteger(body?.day) && ["seconds", "words", "paced"].every((k) => Number.isFinite(body[k]) && body[k] >= 0 && body[k] < 1e7)) store.putSitting(id, item, body);
     else if (kind === "last" && (body?.block === undefined || (isText(body.block) && body.block.length < 200))) store.setLast(id, item, body?.block);
     else return json({ error: "Bad request" }, 400);
     return json({ ok: true });

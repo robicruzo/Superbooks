@@ -1,5 +1,7 @@
-import type { ArticleSummary, Book, BookSummary, Chapter, Graph, Highlight, Mark, Reading, Saved, Section, Span } from "../../../server/types";
+import type { ArticleSummary, Book, BookSummary, Chapter, Graph, Highlight, Mark, Reading, Saved, Section, Span, Spent } from "../../../server/types";
 import type { Word } from "../../../server/words";
+import { left, nothing, pace } from "../../../server/pace";
+import { Clock } from "./clock";
 import { recallKey } from "./recall";
 
 export const COLORS = ["yellow", "blue", "green", "orange"] as const;
@@ -16,8 +18,9 @@ class App {
   shelf = $state.raw<BookSummary[] | null>(null);
   reading = $state.raw<Reading[]>([]);      // what to pick up again, the latest first
   folders = $state.raw<string[]>([]);      // "Fiction/Russian Literature" is inside "Fiction"
+  all = $state.raw<Spent>(nothing());      // time spent on everything
   book = $state.raw<Book | null>(null);
-  saved = $state<Saved>({ highlights: [], notes: {}, answers: {}, graphs: {}, marks: {}, done: [], last: null });
+  saved = $state<Saved>({ highlights: [], notes: {}, answers: {}, graphs: {}, marks: {}, done: [], last: null, at: null, time: nothing(), all: nothing() });
   error = $state("");
   unsaved = $state(false);
   saving = $state(false);
@@ -48,6 +51,16 @@ class App {
   articles = $state.raw<ArticleSummary[] | null>(null);      // newest first
   words = $state.raw<Word[] | null>(null);      // the vocab list, newest first
 
+  clock = new Clock((s, more) => {
+    const { book, id, ...body } = s;
+    if (this.book?.id === book) for (const t of [this.saved.time, this.saved.all]) {
+      t.seconds += more.seconds; t.words += more.words; t.paced += more.paced; t.days ||= 1;
+    }
+    save(`/api/time/${book}/${id}`, body, 0);
+  });
+  /** Minutes until the end of the open book, at your pace. */
+  minutesLeft = $derived(this.book ? left(this.book, new Set(this.saved.done), this.saved.last, this.saved.at) / pace(this.saved.all, this.saved.time) : 0);
+
   sections = $derived(this.book?.chapters.flatMap((c) => c.sections) ?? []);
   done = $derived(new Set(this.saved.done));
   missed = $derived(Object.keys(this.saved.marks).filter((k) => this.saved.marks[k] === "missed" && !k.startsWith("card:")));
@@ -65,7 +78,7 @@ class App {
   async loadShelf() {
     await flush();
     this.book = null;
-    [this.shelf, this.folders, this.reading] = await Promise.all([get<BookSummary[]>("/api/books"), get<string[]>("/api/folders"), get<Reading[]>("/api/reading")]);
+    [this.shelf, this.folders, this.reading, this.all] = await Promise.all([get<BookSummary[]>("/api/books"), get<string[]>("/api/folders"), get<Reading[]>("/api/reading"), get<Spent>("/api/time")]);
   }
   /** Changes the folders. Returns what went wrong, if anything did. */
   async arrange(change: { do: "make" | "rename"; folder: string; name: string } | { do: "delete"; folder: string } | { do: "move"; books: Record<string, string> }): Promise<string> {
@@ -180,7 +193,7 @@ class App {
   }
   visit(section: string) {
     if (this.saved.last === section) return;
-    this.saved.last = section;
+    this.saved.last = section; this.saved.at = null;
     save(`/api/last/${this.book!.id}/${section}`, {}, 0);
   }
   /** The paragraph being read, or "" at the top of the section. */
@@ -188,7 +201,7 @@ class App {
     const at = `${this.book!.id}/${section}/${block}`;
     if (this.placed === at) return;
     this.placed = at;
-    this.saved.last = section;
+    this.saved.last = section; this.saved.at = block || null;
     save(`/api/last/${this.book!.id}/${section}`, { block });
   }
   private placed = "";

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import type { Highlight, Section, Span } from "../../../server/types";
+  import { before, size } from "../../../server/pace";
   import AddWord from "./AddWord.svelte";
   import Blocks from "./Blocks.svelte";
   import Cards from "./Cards.svelte";
@@ -31,6 +32,20 @@
   const editing = $derived(app.saved.highlights.find((h) => h.id === app.editing && h.section === section.id));
 
   $effect(() => { app.visit(section.id); });
+
+  // A section read on the page is timed as a whole, from where you came in. By sentence, each paragraph is.
+  let from = 0, breaks = 0, stepped = false;
+  $effect(() => {
+    const book = app.book!, id = section.id;
+    untrack(() => { app.clock.begin(book.id); from = app.clock.read(); breaks = app.clock.breaks; });
+    return () => app.clock.end();
+  });
+  $effect(() => { if (app.focusing) stepped = true; });
+  function timed() {
+    if (stepped || isDone || section.extra || app.clock.breaks !== breaks) return;
+    const all = (size(app.book!).sections.get(section.id) ?? []).reduce((n, [, w]) => n + w, 0);
+    app.clock.pace(all - before(app.book!, section.id, block), app.clock.read() - from);
+  }
 
   // Where you are is kept once you've been here long enough to be reading, not just looking.
   $effect(() => {
@@ -147,6 +162,7 @@
   }
 
   function finish() {
+    timed();
     keepGist();
     if (!app.book!.reference && !section.extra) app.setDone(section.id, true);
     if (app.book!.article) go("articles");

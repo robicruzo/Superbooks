@@ -119,6 +119,22 @@ Choose **New folder** in the library, name it, and tick the books to put in it. 
 - Deleting a folder never deletes books. What it holds moves up a level.
 - Folders that came with an import work the same way. Your arrangement is kept in `superbooks.db`, so importing a book again doesn't undo it.
 
+**Sort by**, on the right, puts books in order of title, author, date added, last read, length, time left or time spent. Choose the words beside it to turn the order around. The choice covers the library and every folder, and is kept in your browser.
+
+## Reading time
+
+The sidebar shows how long the book will still take you, how long you've spent on it, and how long one of its paragraphs takes you. **Reading time**, at the top right of the library, lists this for every book, with your words a minute beside the average reader's.
+
+- Time left starts from 238 words a minute, the average for adults reading nonfiction in English (Brysbaert, 2019). It moves to your own pace as you read, first in all your books and then in each one.
+- The clock runs while a section is open and on the screen. After three minutes without a key, a scroll or a movement of the mouse, it takes it that you've left, and doesn't count the gap.
+- By sentence and on slides, each paragraph is timed. On the page, a section is timed when you choose **Complete and continue**. What was skipped through isn't counted towards your pace.
+- Footnotes, exercises, front matter and indexes aren't part of the time left. Reference books show only the time you've spent.
+- Nothing from before this was added is included. The times are kept in `superbooks.db`.
+
+## Exporting
+
+**Export**, in the library or a folder, downloads a zip with one Markdown file for each book, in the same folders. Choose **Notes and highlights** for the books you've written in, or **Full text** for the books themselves. From the library, both include your articles. In the full text, notes become footnotes, and a picture leaves only its description.
+
 ## Vocab
 
 Select a word or short phrase while reading and choose **Add to vocab**. On a Mac, its meanings come from the Mac's own dictionary; pick one or write your own. The word is saved with its sentence and a link back to it. **Vocab**, at the top right of the library, has the whole list.

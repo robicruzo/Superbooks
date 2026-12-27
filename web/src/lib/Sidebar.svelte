@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Chapter, TextBlock } from "../../../server/types";
+  import { brief, lasting, pace, size } from "../../../server/pace";
   import { app, folderPath, short } from "./state.svelte";
   import Tick from "./Tick.svelte";
 
@@ -16,6 +17,7 @@
   const number = (c: Chapter) => c.label.replace(/^(Lesson|Chapter|Essay|Appendix|Selection) /, "").match(/^.{0,4}$/)?.[0] ?? "";
   const count = (c: Chapter) => c.sections.filter((s) => app.done.has(s.id)).length;
   const heads = $derived((app.section(current)?.blocks ?? []).filter((b): b is TextBlock => b.t === "h2"));
+  const usual = $derived(size(book).paragraph);
   const total = $derived(app.sections.filter((s) => !s.extra).length);
   const done = $derived(app.sections.filter((s) => app.done.has(s.id)).length);
 </script>
@@ -26,6 +28,10 @@
     <p class="book">{short(book)}</p>
     {#if !book.reference && !book.article}<progress max={total} value={done} aria-label="Sections complete"></progress>
     <p class="count">{done} of {total} sections complete</p>{/if}
+    {#if !book.reference || app.saved.time.seconds >= 60}<p class="count left">
+      {#if !book.reference && app.minutesLeft}<span>About {lasting(app.minutesLeft, true)} left</span>{/if}
+      {#if app.saved.time.seconds >= 60}<a href="#/time" title="Your reading time">{lasting(app.saved.time.seconds / 60)} spent{usual ? `, about ${brief(usual / pace(app.saved.all, app.saved.time) * 60)} a paragraph` : ""}</a>{/if}
+    </p>{/if}
     <button class="find" onclick={onsearch}><span>Search {book.article ? "article" : "book"} and notes</span><kbd>/</kbd></button>
     {#if onfocus}<button class="find" onclick={onfocus}><span>Read one sentence at a time</span><kbd>F</kbd></button>{/if}
     {#if onpresent}<button class="find" onclick={onpresent}><span>Read as slides</span><kbd>S</kbd></button>{/if}
