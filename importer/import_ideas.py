@@ -68,8 +68,10 @@ def swap(chars, pattern, new):
 class Ideas(Novel):
     paged = False
 
+    def source(self, name): return self.z.read(name).decode()
+
     def read(self, name):
-        t = self.z.read(name).decode(); t = t[t.find("<body"):]
+        t = self.source(name); t = t[t.find("<body"):]
         for a, b in self.mend:
             if a in t: self.mended.add(a); t = t.replace(a, b)
         r = Reader(self.paged); r.feed(t); r.close()

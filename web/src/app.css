@@ -266,6 +266,13 @@ figure:not(.photo) img { mix-blend-mode: multiply; }
 .char { background: var(--char); }
 .act { background: var(--act); }
 .green { background: var(--pass); }
+/* words the author marked with a colored pencil */
+.pen { padding: 1px 2px; border-radius: 2px; background: var(--pen); }
+.p-orange { --pen: light-dark(#ffc9a8, #6b3d1f); }
+.p-blue { --pen: light-dark(#bfe6f7, #1f4d66); }
+.p-green { --pen: light-dark(#d5e8a0, #44561c); }
+.p-yellow { --pen: light-dark(#fbec8f, #5f5516); }
+.p-pink { --pen: light-dark(#f8cfe0, #642f49); }
 .pic { display: inline-block; overflow: hidden; vertical-align: baseline; background: center / 100% 100% no-repeat; color: transparent; mix-blend-mode: multiply; }
 .ref { color: var(--blue); text-decoration: none; }
 .ref:hover { text-decoration: underline; }

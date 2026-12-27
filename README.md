@@ -56,6 +56,13 @@ Superbooks can import these books, and works out which one you gave it:
 - F. A. Hayek's *The Road to Serfdom* (The Definitive Edition, ed. Bruce Caldwell), from Chicago's EPUB
 - Raymond Aron's *The Opium of the Intellectuals* (tr. Terence Kilmartin), from Transaction's EPUB
 - John Lewis Gaddis's *The Landscape of History*, from Oxford's EPUB
+- Peter Zeihan's *The End of the World Is Just the Beginning*, from its EPUB
+- Branko Milanović's *Capitalism, Alone*, from Harvard's EPUB, in the Economics folder
+- Eckart Frahm's *Assyria: The Rise and Fall of the World's First Empire*, from its EPUB
+- Two of the Cambridge Elements, from their PDFs: Jacob McNulty's *Hegel and Marx* and Botakoz Kassymbekova's *Imperial Innocence*
+- David Papineau's *Causation: Science, Statistics and Metaphysics*, from the PDF of the author's preprint
+- Helen Sword's *The Writer's Diet*, from the Internet Archive's scan. The test passages keep the five pencil colors that mark their verbs, nouns, prepositions, ad-words and waste words
+- Joseph L. Graves Jr.'s *The Emperor's New Clothes: Biological Theories of Race at the Millennium*, from the Internet Archive's scan
 - Isaiah Berlin's works, ten of them. Give it the folder that holds them: `superbooks import berlin`
 - *Oromo Newspaper Reader, Grammar Sketch, and Lexicon*, 1996. Give it the folder that holds the three parts as Mistral OCR saved them: `superbooks import "Oromo newspaper reader"`
 
