@@ -2,6 +2,7 @@
   import type { ArticleSummary } from "../../../server/types";
   import AddArticle from "./AddArticle.svelte";
   import { app } from "./state.svelte";
+  import { tabs } from "./tabs.svelte";
   import { credits } from "./text";
 
   let { page }: { page?: string } = $props();
@@ -43,7 +44,7 @@
             <a class="what" href="#/{a.id}">{a.title}</a>
             {#if asking === a.id}
               <span class="none">Delete this article and your notes on it?</span>
-              <button class="quiet" onclick={() => { asking = null; app.dropArticle(a.id); }}>Delete</button>
+              <button class="quiet" onclick={() => { asking = null; tabs.close(a.id); app.dropArticle(a.id); }}>Delete</button>
               <button class="quiet" onclick={() => (asking = null)}>Keep</button>
             {:else}
               <span class="none">{credits(a)}</span>

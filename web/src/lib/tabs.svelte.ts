@@ -1,0 +1,99 @@
+/** What's open: books, primers and articles, one tab each. A tab remembers the page it's on and the paragraph at the top of it. */
+import { app, go, short } from "./state.svelte";
+
+/** b: the block at the top of the screen, and how far down it was. */
+export interface Tab { id: string; title: string; path: string; at?: { b: string; y: number } }
+
+const PAGES = new Set(["folder", "vocab", "time", "articles", "courses"]);
+const read = (): Tab[] => { try { return JSON.parse(localStorage.getItem("tabs") ?? "[]"); } catch { return []; } };
+/** How much of the screen the strip covers. */
+const strip = () => document.querySelector<HTMLElement>(".strip")?.offsetHeight ?? 0;
+
+class Tabs {
+  list = $state.raw<Tab[]>(read());
+  /** The tab being gone back to, which opens where it was left. */
+  private returning: string | null = app.route.length < 3 ? app.route[0] ?? null : null;
+
+  private set(list: Tab[]) { this.list = list; localStorage.setItem("tabs", JSON.stringify(list)); }
+  get = (id: string) => this.list.find((t) => t.id === id);
+
+  /** A page of a book is on the screen. */
+  visit(page: string) {
+    const book = app.book!, path = `${book.id}/${page}`, was = this.get(book.id);
+    if (was?.path === path && was.title === short(book)) return;
+    const tab = { id: book.id, title: short(book), path };
+    this.set(was ? this.list.map((t) => (t.id === book.id ? { ...tab, at: was.path === path ? was.at : undefined } : t)) : [...this.list, tab]);
+  }
+  /** Notes where the reader is. */
+  mark() {
+    const tab = this.get(app.route[0] ?? "");
+    if (!tab || app.focusing || app.book?.id !== tab.id) return;
+    const top = strip(), el = scrollY > 60 ? [...document.querySelectorAll<HTMLElement>("article [data-id]")].find((x) => x.getBoundingClientRect().bottom > top + 8) : undefined;
+    const at = el && { b: el.dataset.id!, y: Math.round(el.getBoundingClientRect().top) };
+    if (at?.b !== tab.at?.b || at?.y !== tab.at?.y) this.set(this.list.map((t) => (t === tab ? { ...t, at } : t)));
+  }
+  /** Goes to a tab, or back to where a book was left. */
+  open(id: string) {
+    const tab = this.get(id);
+    if (!tab || app.route[0] === id) return;
+    this.mark();
+    this.returning = id;
+    go(tab.path);
+  }
+  /** The page to open a book on, if it has a tab. */
+  last(id: string): string | null {
+    const page = this.get(id)?.path.split("/")[1] ?? null;
+    if (page) this.returning = id;
+    return page;
+  }
+  /** Scrolls to where the tab was left. False if this isn't a return to one. */
+  restore(): boolean {
+    const tab = this.get(app.route[0] ?? ""), back = this.returning === tab?.id;
+    this.returning = null;
+    if (!tab?.at || !back || tab.path !== app.route.slice(0, 2).join("/")) return false;
+    const el = document.querySelector<HTMLElement>(`article [data-id="${CSS.escape(tab.at.b)}"]`);
+    if (!el) return false;
+    scrollTo(0, scrollY + el.getBoundingClientRect().top - tab.at.y);
+    return true;
+  }
+  close(id: string) {
+    const i = this.list.findIndex((t) => t.id === id);
+    if (i < 0) return;
+    const course = app.book?.id === id && app.book.course;
+    this.set(this.list.filter((t) => t.id !== id));
+    if (app.route[0] !== id) return;
+    const next = this.list[i] ?? this.list[i - 1];
+    if (next) this.open(next.id); else go(course ? "courses" : "");
+  }
+  /** Opens a book behind the page that's on the screen. */
+  async behind(path: string, said: string) {
+    const id = path.split("/")[0]!;
+    if (this.get(id)) return;
+    const all: { id: string; title: string }[] = id.startsWith("article-") ? app.articles ?? [] : app.shelf ?? await fetch("/api/books").then((r) => r.json()).catch(() => []);
+    const title = all.find((b) => b.id === id)?.title ?? said;
+    if (!this.get(id)) this.set([...this.list, { id, title: id.startsWith("article-") ? title : title.split(":")[0]!, path }]);
+  }
+  /** ⌘-click or a click of the wheel on a link to another book. */
+  click = (e: MouseEvent) => {
+    const a = (e.target as HTMLElement).closest?.<HTMLAnchorElement>('a[href^="#/"]');
+    if (!a || !(e.button === 1 || e.button === 0 && e.metaKey && !e.shiftKey)) return;
+    const path = decodeURIComponent(a.getAttribute("href")!.slice(2)), id = path.split("/")[0]!;
+    if (!id || PAGES.has(id) || id === app.route[0]) return;
+    e.preventDefault();
+    void this.behind(path, (a.querySelector("strong") ?? a).textContent!.trim());
+  };
+  key = (e: KeyboardEvent) => {
+    const n = e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.code.match(/^Digit([1-9])$/)?.[1];
+    const tab = n && this.list[Number(n) - 1];
+    if (!tab || app.focusing) return;
+    e.preventDefault();
+    this.open(tab.id);
+  };
+}
+
+export const tabs = new Tabs();
+let settled: ReturnType<typeof setTimeout>;
+addEventListener("scroll", () => { clearTimeout(settled); settled = setTimeout(() => tabs.mark(), 250); }, { passive: true });
+addEventListener("pagehide", () => tabs.mark());
+// Another window of the reader changed them.
+addEventListener("storage", (e) => { if (e.key === "tabs") tabs.list = read(); });

@@ -1,5 +1,6 @@
 /** The shape of book.json, and of everything the reader saves. */
-/** Marks are style names, plus "term:<key>" for a definition and "to:<section>" or "to:<section>/<block>" for a link. */
+/** Marks are style names, plus "term:<key>" for a definition, "to:<section>" or "to:<section>/<block>" for a link,
+ *  "go:<book>/<section>" for one to another book, "file:<name>" for a file kept with the book, and "math:<place>" for a formula. */
 export type Run = [text: string, marks: string];
 
 interface Base { id: string; page: number }
@@ -17,6 +18,10 @@ export interface TextBlock extends Base {
 }
 /** d: how many assumptions each line of a proof falls under. */
 export interface TableBlock extends Base { t: "table"; rows: Run[][][]; exm?: 1; d?: number[] }
+/** hd: how many rows at the top are headings. lay: how each column is set, "lcr". */
+export interface TableBlock { hd?: number; lay?: string }
+/** Code, or with "out", what it printed. Its marks color it: "k-fu" is a function. */
+export interface CodeBlock extends Base { t: "code"; r: Run[]; lang: string; out?: 1 }
 /** Text set at exact places, in printer's points: tables and glossed examples, where position carries meaning. */
 export interface PlateLine { x: number; y: number; w: number; r: Run[]; z?: number; turn?: "up" | "down" }
 export interface PlateBlock extends Base {
@@ -27,15 +32,17 @@ export interface PlateBlock extends Base {
   shades?: [x0: number, y0: number, x1: number, y1: number, level: number][];
 }
 export interface FigBlock extends Base { t: "fig"; src: string; w: number; h: number; alt: string; ex: boolean; /** Not to be inverted in dark mode. */ photo?: 1; /** Centered, like the equations around it. */ eq?: 1 }
-/** "math" is a definition or theorem. "proof" stays covered until the reader asks for it. */
+/** "math" is a definition or theorem, "case" a worked example. "proof" and "solution" stay covered until the reader asks for them. */
 export interface BoxBlock extends Base {
-  t: "box"; kind: "point" | "tip" | "exercise" | "math" | "proof"; title: string; ex?: string; blocks: Block[];
+  t: "box"; kind: "point" | "tip" | "note" | "exercise" | "math" | "case" | "proof" | "solution"; title: string; /** Where a problem is from: "Quiz". */ from?: string; ex?: string; blocks: Block[];
   /** Answers here need logic symbols. */
   sym?: 1;
 }
-export type Block = TextBlock | TableBlock | PlateBlock | FigBlock | BoxBlock;
+export type Block = TextBlock | TableBlock | CodeBlock | PlateBlock | FigBlock | BoxBlock;
 
 export interface Section {
+  /** The first heading, when it's on the same page as the chapter's opening. */
+  with?: string;
   id: string; title: string; page: number; blocks: Block[]; sub?: 1;
   /** An index: not something to complete. */
   extra?: 1;
@@ -70,6 +77,10 @@ export interface Book {
   links?: true;
   /** Offer a graph pad under each question, and marking where the book has no answer. */
   graphs?: true;
+  /** Formulas, as MathML and as they were typed. The mark "math:<place>" shows one, on a run that holds the text it shows. */
+  math?: { m: string; t: string }[];
+  /** A course's own material, kept under Courses rather than on the shelves. */
+  course?: { code: string; term: string };
   /** The folder of the library it's kept in. "Fiction/Russian Literature" is a folder inside another. */
   folder?: string;
   /** The section to open first. */
@@ -106,9 +117,10 @@ export interface Saved {
 /** Time spent reading, and how much of it went to words that were counted: "words" of them, in "paced" seconds. */
 export interface Spent { seconds: number; days: number; words: number; paced: number }
 /** A book or article being read, and the paragraph to go back to. */
-export interface Reading { id: string; title: string; site?: string; section: string; block: string; where: string }
+export interface Reading { id: string; title: string; site?: string; course?: string; section: string; block: string; where: string }
 export interface BookSummary {
   id: string; title: string; author: string; edition: string; sections: number; done: number; last: string | null; reference?: true; folder?: string;
+  course?: { code: string; term: string; /** Where to go on: the section last read, or the first. */ next: string };
   /** When it came into the library, and when it was last read. */
   added: number; read: number | null;
   /** Its words, those still to read, and those of a usual paragraph. */

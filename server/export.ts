@@ -1,3 +1,4 @@
+import { every } from "./texts";
 import type { Block, Book, Graph, PlateLine, Run, Saved } from "./types";
 
 const quote = (s: string) => s.split("\n").map((l) => `> ${l}`).join("\n");
@@ -26,7 +27,7 @@ export function exportMarkdown(book: Book, saved: Saved, only?: string, home = "
       const marks = saved.highlights.filter((h) => h.section === sec.id)
         .sort((a, b) => place(a.spans[0]!.b) - place(b.spans[0]!.b) || a.spans[0]!.s - b.spans[0]!.s);
       const written: string[] = [];
-      for (const b of sec.blocks) {
+      for (const b of every(sec.blocks)) {
         if (b.t !== "box" || !b.ex) continue;
         const keys = new Set([...Object.keys(saved.answers).filter((k) => saved.answers[k]!.trim()), ...Object.keys(saved.graphs)]);
         const mine = [...keys].filter((k) => k.startsWith(`${b.ex}:`)).map((k) => [k, [saved.answers[k]?.trim(), saved.graphs[k] && drawn(saved.graphs[k])].filter(Boolean).join("\n\n")] as const)
@@ -58,12 +59,15 @@ export function exportMarkdown(book: Book, saved: Saved, only?: string, home = "
 export const hasNotes = (s: Saved) => s.highlights.length > 0 || Object.keys(s.graphs).length > 0 || [...Object.values(s.notes), ...Object.values(s.answers)].some((t) => t.trim());
 
 /** Runs as Markdown. "cite" is given the key of each note that's referred to. */
-function inline(runs: Run[], cite: (key: string) => string | null): string {
+function inline(runs: Run[], cite: (key: string) => string | null, math: Book["math"] = []): string {
   const parts: [text: string, style: string][] = [];
   for (const [text, marks] of runs) {
     const m = marks.split(" "), key = m.find((x) => x.startsWith("term:"))?.slice(5), out = m.find((x) => x.startsWith("out:"))?.slice(4);
     const note = key && m.includes("sup") ? cite(key) : null;
     if (note) { parts.push([note, ""]); continue; }
+    const formula = m.find((x) => x.startsWith("math:"))?.slice(5);
+    if (formula) { parts.push([`$${math[Number(formula)]?.t.replace(/\s*\n\s*/g, " ") ?? text}$`, ""]); continue; }
+    if (m.includes("code") && !text.includes("`")) { parts.push([`\`${text}\``, ""]); continue; }
     const style = `${m.includes("b") ? "**" : ""}${m.includes("i") ? "*" : ""}`;
     let t = text.replace(/[\\`*_[\]<]/g, "\\$&");
     if (t.trim() && m.includes("sup")) t = `<sup>${t}</sup>`; else if (t.trim() && m.includes("sub")) t = `<sub>${t}</sub>`;
@@ -96,7 +100,7 @@ export function bookMarkdown(book: Book): string {
     if (!numbers.has(key)) { numbers.set(key, numbers.size + 1); waiting.push(key); }
     return `[^${numbers.get(key)}]`;
   };
-  const text = (r: Run[]) => inline(r, cite).trim();
+  const text = (r: Run[]) => inline(r, cite, book.math).trim();
   const flat = (r: Run[]) => text(r).replace(/\s*\n\s*/g, " ");
   const row = (cells: string[]) => `| ${cells.map((c) => c.replace(/\|/g, "\\|")).join(" | ")} |`;
   const lines = (ls: PlateLine[]) => {
@@ -106,12 +110,13 @@ export function bookMarkdown(book: Book): string {
   };
   const block = (b: Block): string[] => {
     if (b.t === "fig") return b.alt ? [`*[Picture: ${b.alt.replace(/[*[\]]/g, "\\$&")}]*`, ""] : [];
+    if (b.t === "code") return [`\`\`\`${b.out ? "" : b.lang}`, ...b.r.map(([t]) => t).join("").split("\n"), "```", ""];
     if (b.t === "plate") return ["```", ...lines(b.lines), "```", ""];
     if (b.t === "table") {
       const wide = Math.max(...b.rows.map((r) => r.length)), rows = b.rows.map((r) => Array.from({ length: wide }, (_, i) => flat(r[i] ?? [])));
       return rows.length ? [row(rows[0]!), row(rows[0]!.map(() => "---")), ...rows.slice(1).map(row), ""] : [];
     }
-    if (b.t === "box") return [...b.title.trim() ? [`**${b.title}**`, ""] : [], ...b.blocks.flatMap(block)].join("\n").trimEnd().split("\n").map((l) => `> ${l}`.trimEnd()).concat("");
+    if (b.t === "box") return [...b.title.trim() ? [`**${b.from ? `${b.from}: ` : ""}${b.title}**`, ""] : [], ...b.blocks.flatMap(block)].join("\n").trimEnd().split("\n").map((l) => `> ${l}`.trimEnd()).concat("");
     if (b.t === "h2" || b.t === "h3") return [`${b.t === "h2" ? "####" : "#####"} ${flat(b.r)}`, ""];
     const t = text(b.r);
     if (!t) return [];

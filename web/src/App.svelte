@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { app, go, short } from "./lib/state.svelte";
   import Articles from "./lib/Articles.svelte";
+  import Courses from "./lib/Courses.svelte";
   import Library from "./lib/Library.svelte";
   import Missed from "./lib/Missed.svelte";
   import Notes from "./lib/Notes.svelte";
@@ -10,6 +12,8 @@
   import Vocab from "./lib/Vocab.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
   import SectionPage from "./lib/SectionPage.svelte";
+  import Strip from "./lib/Strip.svelte";
+  import { tabs } from "./lib/tabs.svelte";
 
   let menu = $state(false);
   let searching = $state(false);
@@ -17,7 +21,8 @@
   const vocab = $derived(app.route[0] === "vocab");
   const time = $derived(app.route[0] === "time");
   const articles = $derived(app.route[0] === "articles");
-  const [bookId, page, block] = $derived(folder !== undefined || vocab || articles || time ? [] : [app.route[0], app.route[1], app.route[2]]);
+  const courses = $derived(app.route[0] === "courses");
+  const [bookId, page, block] = $derived(folder !== undefined || vocab || articles || time || courses ? [] : [app.route[0], app.route[1], app.route[2]]);
 
   $effect(() => {
     app.error = "";
@@ -30,17 +35,20 @@
 
   $effect(() => {
     if (!ready || page === "notes" || page === "missed" || section || chapter) return;
-    const last = app.saved.last;
+    const last = (!page && tabs.last(bookId!)) || app.saved.last;
     location.replace(`#/${bookId}/${last && app.section(last) ? last : app.book!.start ?? app.sections[0]!.id}`);
   });
+  $effect(() => { if (ready && page && (section || chapter || page === "notes" || page === "missed")) untrack(() => tabs.visit(page)); });
   $effect(() => { void app.route; menu = false; });
   $effect(() => { if (app.slides && (!bookId || ready && page && !section)) app.present(false); });
   $effect(() => {
     const name = section?.title ?? (chapter ? `Notes on ${chapter.title}` : page === "notes" ? "All notes" : page === "missed" ? (app.book?.graphs ? "Come back to these" : "Missed items") : "");
-    document.title = articles ? "Articles · Superbooks" : vocab ? "Vocab · Superbooks" : time ? "Reading time · Superbooks" : app.book && name ? app.book.article && section ? name : `${name} · ${short(app.book)}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
+    document.title = articles ? "Articles · Superbooks" : vocab ? "Vocab · Superbooks" : time ? "Reading time · Superbooks" : courses ? "Courses · Superbooks" : app.book && name ? app.book.article && section ? name : `${name} · ${short(app.book)}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
   });
 
   function keys(e: KeyboardEvent) {
+    tabs.key(e);
+    if (e.defaultPrevented) return;
     const typing = (e.target as HTMLElement).closest("textarea, input, dialog, [contenteditable=true]");
     if (ready && (e.key === "k" && (e.metaKey || e.ctrlKey) || (e.key === "/" && !typing))) { e.preventDefault(); searching = true; return; }
     if (typing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !section) return;
@@ -55,7 +63,9 @@
 
 <svelte:window onkeydown={keys} />
 <!-- Esc leaves the full screen, and the slides with it, unless there's something open that it was meant for. -->
-<svelte:document onfullscreenchange={() => { if (!document.fullscreenElement && app.slides && !document.querySelector(".pace form, .goals, .pop")) app.present(false); }} />
+<svelte:document onclickcapture={tabs.click} onauxclickcapture={tabs.click} onfullscreenchange={() => { if (!document.fullscreenElement && app.slides && !document.querySelector(".pace form, .goals, .pop")) app.present(false); }} />
+
+{#if tabs.list.length && !(app.focusing && section)}<Strip />{/if}
 
 {#if app.unsaved}
   <p class="banner" role="alert">Your latest changes aren’t saved yet. Check that Superbooks is still running in your terminal. It will keep trying while this page is open.</p>
@@ -69,6 +79,8 @@
   {#key app.route[1]}<Vocab page={app.route[1]} />{/key}
 {:else if time}
   <Time />
+{:else if courses}
+  <Courses />
 {:else if !bookId}
   {#key folder}<Library {folder} />{/key}
 {:else if ready}

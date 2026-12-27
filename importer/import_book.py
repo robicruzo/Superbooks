@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pymupdf", "pyobjc-framework-Vision; sys_platform == 'darwin'", "numpy"]
+# dependencies = ["pymupdf", "pyobjc-framework-Vision; sys_platform == 'darwin'", "numpy", "lxml"]
 # ///
 """Work out which book a PDF or EPUB is, then import it.
 
@@ -13,6 +13,10 @@ import pymupdf
 def main():
     if len(sys.argv) != 3: sys.exit(__doc__)
     pdf, shelf = sys.argv[1], Path(sys.argv[2])
+    import import_primers
+    if import_primers.find(pdf):
+        for book in import_primers.run(pdf, shelf): report(book)
+        return
     import import_dostoyevsky
     if import_dostoyevsky.find(pdf):
         for book in import_dostoyevsky.run(pdf, shelf): report(book)

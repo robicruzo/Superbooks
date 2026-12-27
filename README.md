@@ -70,11 +70,41 @@ Superbooks can import these books, and works out which one you gave it:
 - Isaiah Berlin's works, ten of them. Give it the folder that holds them: `superbooks import berlin`
 - *Oromo Newspaper Reader, Grammar Sketch, and Lexicon*, 1996. Give it the folder that holds the three parts as Mistral OCR saved them: `superbooks import "Oromo newspaper reader"`
 
+- Your course primers. Give it one primer, or the folder that holds them: see [Courses](#courses)
+
 Another book needs its own importer that writes the same `book.json` (see `server/types.ts`), plus a line in `importer/import_book.py`.
 
 ## Picking up where you left off
 
 The top of the library shows the last four books or articles you were reading. Each opens at the paragraph you were on. A book joins the row once you've spent 15 seconds in a section or moved through it by sentence, so a quick look doesn't count, and leaves it when it's finished.
+
+## Tabs
+
+Every book, primer or article you open gets a tab across the top, beside **Library** and **Courses**. A tab keeps the page and paragraph you were on, and the tabs are still there after a restart. Opening a book that has a tab goes to the tab.
+
+- `⌘`-click a book, or a link to another book, to open it in a tab behind the page you're on.
+- `⌥1` to `⌥9` go to a tab. A middle click closes one.
+- The tabs hide while you read one sentence at a time or as slides.
+
+## Courses
+
+**Courses** lists your course primers by term, apart from the library's shelves. You can search them from the library, and they count in **Reading time**.
+
+The Quarto files stay the master. To bring in a primer, or what you've changed in one, render it with Quarto and import it (again):
+
+```bash
+superbooks import "FablePrimers copy"
+```
+
+- Your notes, highlights and answers stay on their paragraphs when you import a primer again, also when paragraphs around them were added, moved within the section or reworded. If you delete a paragraph from a primer, its highlight stays in **All notes**.
+- Each solution stays covered, with a box for your own try. Mark yourself right or missed: what you missed collects under **Missed items**.
+- Definitions become flashcards at the end of their chapter.
+- Formulas are text. A highlight takes a formula whole, and an export writes it as LaTeX.
+- **Copy**, on a piece of code, leaves out what the code printed. Code doesn't run here.
+- Exam reviews come after the chapters. A few lines before a chapter's first heading share a page with its first section.
+- To add a course, add its code, title and term to `COURSES` in `importer/import_primers.py`.
+
+The importer reads the rendered pages in `_book`. It needs `quarto` for the formulas, and Xcode's command line tools to draw flowcharts.
 
 ## Reading one sentence at a time
 
@@ -128,7 +158,7 @@ The sidebar shows how long the book will still take you, how long you've spent o
 - Time left starts from 238 words a minute, the average for adults reading nonfiction in English (Brysbaert, 2019). It moves to your own pace as you read, first in all your books and then in each one.
 - The clock runs while a section is open and on the screen. After three minutes without a key, a scroll or a movement of the mouse, it takes it that you've left, and doesn't count the gap.
 - By sentence and on slides, each paragraph is timed. On the page, a section is timed when you choose **Complete and continue**. What was skipped through isn't counted towards your pace.
-- Footnotes, exercises, front matter and indexes aren't part of the time left. Reference books show only the time you've spent.
+- Footnotes, exercises, solutions, what code prints, front matter and indexes aren't part of the time left. Reference books show only the time you've spent.
 - Nothing from before this was added is included. The times are kept in `superbooks.db`.
 
 ## Exporting
@@ -348,6 +378,7 @@ The handbook and *Working with Concepts* have no exercises and don't track what 
 | --- | --- |
 | `/` or `⌘K` | Search the book, your notes and your answers. In the library, find books by title or author, and passages in all of them |
 | `←` `→` | Previous or next section |
+| `⌥1` to `⌥9` | Go to a tab |
 | `Esc` | Close a note or search |
 
 ## Work on it

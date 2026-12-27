@@ -60,8 +60,8 @@
   function steps(): Step[] {
     const out: Step[] = [];
     const seen = new Set<HTMLElement>();
-    for (const el of article.querySelectorAll<HTMLElement>("figure, .table, .plate, .text[data-b]" + (slides ? ", .cards" : ""))) {
-      if (el.closest(".foot, .pop, .suggested" + (slides ? "" : ", .cards")) || el.parentElement!.closest(".table, .plate, .cards")) continue;
+    for (const el of article.querySelectorAll<HTMLElement>("figure, .table, .plate, .code, .text[data-b]" + (slides ? ", .cards" : ""))) {
+      if (el.closest(".foot, .pop, .suggested" + (slides ? "" : ", .cards")) || el.parentElement!.closest(".table, .plate, .code, .cards")) continue;
       const p = el.matches(".text") ? el.parentElement! : el;
       if (seen.has(p)) continue;
       seen.add(p);
@@ -84,7 +84,7 @@
     interface Unit { p: HTMLElement; steps: Step[]; before: HTMLElement[]; after: HTMLElement[] }
     const units: Unit[] = [], kept: Unit[] = [];
     for (const step of all) if (units.at(-1)?.p === step.p) units.at(-1)!.steps.push(step); else units.push({ p: step.p, steps: [step], before: [], after: [] });
-    const seen = (u: Unit | undefined) => !!u?.p.matches("figure, .table, .plate");
+    const seen = (u: Unit | undefined) => !!u?.p.matches("figure, .table, .plate, .code");
     const end = (u: Unit) => u.after.at(-1) ?? u.steps[0]!.els.at(-1)!;
     let held: HTMLElement[] = [];
     units.forEach((u, i) => {

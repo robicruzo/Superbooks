@@ -7,6 +7,9 @@ for (const [a, b] of ["ሃሀ", "ሓሀ", "ኃሀ", "ኣአ", "ዓአ"]) ALIKE.s
 /** Amharic with one letter for each sound, so that "ስዩም" finds "ሥዩም". As long as it was. */
 export const alike = (s: string) => s.replace(/[ሀ-ፆ]/g, (c) => ALIKE.get(c) ?? c);
 
+/** Every block of a section, with those inside boxes. */
+export const every = (blocks: Block[]): Block[] => blocks.flatMap((b) => (b.t === "box" ? [b, ...every(b.blocks)] : [b]));
+
 export const plain = (runs: Run[]) => runs.map(([t]) => t).join("");
 
 /** Every stretch of selectable text in a section, as [container id, text]. */

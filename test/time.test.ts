@@ -99,3 +99,16 @@ test("sorts books, with what can't be compared last", () => {
   expect(by("read", true)).toEqual(["The Zoo", "Bee", "Ant"]);
   expect(sortFolders([{ name: "A", held: [] }, { name: "B", held: books }], "read", true).map((f) => f.name)).toEqual(["B", "A"]);
 });
+
+test("a primer becomes Markdown, with LaTeX, code and where a problem is from", () => {
+  const b = book("p");
+  b.math = [{ m: "<math><mi>x</mi></math>", t: "\\bar{x}" }];
+  b.chapters[0]!.sections[0]!.blocks = [
+    { t: "p", id: "a", page: 1, r: [["Take ", ""], ["x", "math:0"], [" and ", ""], ["lm()", "code k-fu"]] },
+    { t: "code", id: "b", page: 1, lang: "r", r: [["lm", "k-fu"], ["(y ~ x)\nsummary(m)", ""]] },
+    { t: "box", id: "c", page: 1, kind: "case", from: "Quiz", title: "Problem 1", blocks: [] }];
+  const md = bookMarkdown(b);
+  expect(md).toContain("Take $\\bar{x}$ and `lm()`");
+  expect(md).toContain("```r\nlm(y ~ x)\nsummary(m)\n```");
+  expect(md).toContain("> **Quiz: Problem 1**");
+});

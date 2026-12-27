@@ -18,6 +18,7 @@
   --pass: light-dark(#bfe285, #48681c);
   /* STIX and Times have the phonetic accents the first two lack. */
   --serif: "Iowan Old Style", "Palatino", "Palatino Linotype", "STIX Two Text", "Times New Roman", Georgia, serif;
+  --mono: "SF Mono", ui-monospace, Menlo, monospace;
   --sans: "Avenir Next", "Avenir", "Segoe UI", "STIX Two Text", system-ui, sans-serif;
   font: 400 18px/1.6 var(--serif);
 }
@@ -115,12 +116,27 @@ button { cursor: pointer; }
   .library ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 20px; }
 }
 
+/* What's open, across the top */
+:root { --strip: 0px; }
+:root:has(.strip) { --strip: 41px; scroll-padding-top: 41px; }
+.strip { position: sticky; top: 0; z-index: 20; display: flex; align-items: stretch; height: 41px; padding: 0 8px; background: var(--side); border-bottom: 1px solid var(--line); font: 14.5px/1.4 var(--sans); }
+.strip a { padding: 0 12px; color: var(--soft); line-height: 40px; text-decoration: none; white-space: nowrap; }
+.strip a:hover, .strip a[aria-current] { color: var(--ink); }
+.strip > a[aria-current] { font-weight: 500; }
+.strip .open { flex: 1; display: flex; min-width: 0; margin-left: 8px; overflow-x: auto; scrollbar-width: none; border-left: 1px solid var(--line); }
+.tab { flex: 0 1 220px; display: flex; min-width: 88px; border-right: 1px solid var(--line); }
+.tab a { flex: 1; min-width: 0; padding-right: 0; overflow: hidden; text-overflow: ellipsis; }
+.tab.on { background: var(--paper); box-shadow: inset 0 2px var(--plum); }
+.tab button { flex: none; width: 28px; padding: 0; border: 0; background: none; color: var(--soft); opacity: 0; }
+.tab:hover button, .tab.on button, .tab button:focus-visible { opacity: 1; }
+.tab button:hover { color: var(--ink); }
+
 /* Shell */
 .shell { display: grid; grid-template-columns: 290px minmax(0, 1fr); }
 .shell > main { padding: 64px 48px 96px; }
 .contents, .scrim { display: none; }
 
-aside { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; background: var(--side); font: 14.5px/1.4 var(--sans); }
+aside { position: sticky; top: var(--strip); height: calc(100vh - var(--strip)); display: flex; flex-direction: column; background: var(--side); font: 14.5px/1.4 var(--sans); }
 aside a { text-decoration: none; }
 aside > header { padding: 20px 20px 14px; border-bottom: 1px solid var(--line); }
 .back { color: var(--soft); }
@@ -216,6 +232,43 @@ figure + .cap { margin: -12px 0 28px; }
 .mid { text-align: center; color: var(--soft); }
 .gap { padding-top: 26px; }
 
+/* Formulas, code and tables of a primer */
+math { font-family: "STIX Two Math", "Cambria Math", math; font-size: 1.04em; }
+math[display="block"] { margin: 0; }
+.eq.mid:has(math) { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
+.eq.mid:has(math) .text { display: block; width: max-content; min-width: 100%; }
+.box :is(.eq, p) math { font-size: 1.1em; }
+:not(pre) > .text .code { padding: 1px 4px; border-radius: 4px; background: light-dark(#0000000d, #ffffff14); font: .84em/1.4 var(--mono); }
+.small { color: var(--soft); font-size: .9em; }
+div.code { position: relative; margin: 0 0 20px; }
+.code pre { margin: 0; overflow-x: auto; padding: 12px 16px; border-radius: 6px; background: var(--side); font: 14px/1.55 var(--mono); tab-size: 2; }
+.code.out { margin-top: -12px; }
+.code.out pre { padding: 4px 16px; border-left: 2px solid var(--line); border-radius: 0; background: none; font-size: 13px; }
+.code > button { position: absolute; top: 6px; right: 6px; padding: 4px 8px; background: var(--side); opacity: 0; font-size: 13px; }
+.code:hover > button, .code > button:focus-visible { opacity: 1; }
+.k-co { color: var(--soft); }
+.k-st, .k-ss, .k-ch { color: light-dark(#2c6e3a, #8fcf9c); }
+.k-kw, .k-cf, .k-im { color: var(--plum); }
+.k-fu, .k-bu { color: var(--blue); }
+.k-dv, .k-fl, .k-cn, .k-bn { color: var(--orange); }
+.k-er { color: var(--red); }
+.grid table { min-width: 0; font-size: .92em; font-variant-numeric: lining-nums tabular-nums; }
+.grid th { padding: 0 20px 6px 0; border-bottom: 1px solid var(--soft); font: 600 .9em/1.4 var(--sans); text-align: left; vertical-align: bottom; }
+.grid td { padding: 6px 20px 6px 0; border-bottom: 1px solid var(--line); }
+.grid :is(th, td):last-child { padding-right: 0; }
+.grid :is(th, td).mid { color: inherit; text-align: center; }
+.grid :is(th, td).end { text-align: right; }
+.grid .text { white-space: pre-line; }
+.case { margin: 28px 0; padding: 2px 0 2px 20px; border: 0; border-left: 3px solid var(--rule); border-radius: 0; background: none; font: inherit; }
+.case > h3:not([data-id]) { color: light-dark(var(--rule), #e08a99); font-size: 17px; }
+.case h3[data-id] { margin: 16px 0 6px; font: 600 16px/1.4 var(--sans); color: var(--ink); }
+.from { margin: 0 0 2px; color: var(--soft); font: 14px/1.4 var(--sans); }
+.from + h3 { margin-top: 0; }
+.tag { padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--soft); font: 500 .8em/1.4 var(--sans); white-space: nowrap; }
+.note { --tone: var(--soft); }
+.solution { margin: 0 0 28px; border-left-color: var(--line); }
+.solution .shown > .eq { margin-bottom: 14px; }
+
 /* Mathematics: equations stand apart, and statements keep a rule beside them */
 .eq { margin-bottom: 8px; padding-left: calc(var(--in, 0) * 16px); text-indent: -14px; margin-left: 14px; }
 .eq.mid { color: inherit; padding: 0; margin: 4px 0 18px; text-indent: 0; }
@@ -251,6 +304,7 @@ h1.lead { font-size: 30px; margin-bottom: 20px; }
 figure { margin: 4px 0 24px; }
 figure img { display: block; max-width: 100%; height: auto; }
 figure:not(.photo) img { mix-blend-mode: multiply; }
+figure.photo img { background: #fff; }
 
 .box { margin: 36px 0; padding: 20px 26px 22px; border-radius: 4px; border-top: 3px solid var(--tone); background: color-mix(in srgb, var(--tone) 6%, var(--paper)); font: 16.5px/1.6 var(--sans); }
 .box h3 { font: 600 19px/1.3 var(--sans); color: var(--tone); margin-bottom: 10px; }
@@ -453,7 +507,7 @@ textarea::placeholder { color: var(--soft); }
 .focusing > main { padding: 45vh 24px 60vh; }
 .focusing article :not(.now, .now *, .pic, textarea, .pop, .pop *) { color: var(--faint) !important; border-color: color-mix(in srgb, currentColor 40%, transparent) !important; }
 .focusing article :is(.hl, .char, .act, .green):not(.now *) { background: color-mix(in srgb, var(--hl, var(--faint)) 45%, transparent); }
-.focusing article :is(figure img, .plate, .pic, .check):not(.now, .now *) { opacity: .12; }
+.focusing article :is(figure img, .plate, .code pre, .pic, .check):not(.now, .now *) { opacity: .12; }
 .focusing article .button:not(.now *, .pop *) { background: none; }
 .focusing article .box:not(.now) { background: none; }
 /* The same as slides. The text is as wide as the screen allows, and what's too tall for the screen shrinks to it. */
@@ -632,6 +686,7 @@ article .word-pop p { margin: 0 0 8px; }
 @media (max-width: 900px) {
   .shell { display: block; }
   .shell:not(.focusing) > main { padding: 20px 22px 80px; }
+  .shell:not(.focusing) p:has(math) { overflow-x: auto; overflow-y: hidden; padding-bottom: 3px; }
   .contents { display: inline-block; margin-bottom: 24px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 6px; background: none; font: 15px var(--sans); }
   aside { position: fixed; z-index: 20; width: min(310px, 86vw); visibility: hidden; transform: translateX(-100%); transition: transform .2s, visibility .2s; }
   .menu aside { visibility: visible; transform: none; }
@@ -644,3 +699,16 @@ article .word-pop p { margin: 0 0 8px; }
 /* Diagrams are pictures on white, so dark mode inverts them and turns the hues back */
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(figure:not(.photo) img, .pic) { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; } }
 :root[data-theme="dark"] :is(figure:not(.photo) img, .pic) { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
+
+/* Courses */
+.courses h2 { margin: 36px 0 4px; color: var(--soft); font: 15px/1.5 var(--sans); }
+.courses li a { display: grid; grid-template-columns: 96px 1fr auto; gap: 2px 16px; align-items: baseline; padding: 16px 0; border-top: 1px solid var(--line); font: 15px/1.5 var(--sans); text-decoration: none; }
+.courses li a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.courses strong { font: 500 20px/1.3 var(--serif); }
+.courses :is(.code, .what, .time) { color: var(--soft); }
+.courses .code { font-variant-numeric: tabular-nums; }
+.courses .time { text-align: right; }
+.courses .what { grid-column: 2 / -1; grid-row: 2; }
+.courses .time { grid-column: 3; grid-row: 1; }
+.courses progress { grid-column: 2 / -1; margin-top: 6px; }
+.leaf { display: grid; place-items: center; width: 140px; height: 200px; border: 1px solid var(--line); background: var(--raised); color: var(--ink); font: 500 18px/1.3 var(--serif); }

@@ -91,6 +91,9 @@ export function serve(port: number, home = defaultHome()) {
     return json({ books: now, folders: allFolders(now) });
   }
 
+  /** The title of a section, or of the first one. A chapter's opening goes by the chapter's name. */
+  const named = (b: Book, section: string | null) => (b.chapters.flatMap((c) => c.sections).find((s) => s.id === section) ?? b.chapters[0]?.sections[0])?.title;
+
   async function summaries(): Promise<BookSummary[]> {
     const out: BookSummary[] = [], moved = store.shelved(), read = store.lastRead(), spent = store.spent();
     for (const id of existsSync(shelf) ? readdirSync(shelf).sort() : []) {
@@ -100,6 +103,7 @@ export function serve(port: number, home = defaultHome()) {
       const saved = store.saved(id);
       out.push({ id, title: b.title, author: b.author, edition: b.edition, sections: ids.size,
         done: saved.done.filter((s) => ids.has(s)).length, last: saved.last, reference: b.reference, folder: folderOf(b, moved),
+        course: b.course && { ...b.course, next: named(b, saved.last) ?? "" },
         added: statSync(join(shelf, id)).birthtimeMs, read: read.get(id) ?? null,
         words: size(b).words, left: left(b, new Set(saved.done), saved.last, saved.at), paragraph: size(b).paragraph, time: spent.get(id) ?? nothing() });
     }
@@ -120,7 +124,7 @@ export function serve(port: number, home = defaultHome()) {
     for (const id of [...existsSync(shelf) ? readdirSync(shelf).sort() : [], ...folder ? [] : articles.ids()]) {
       const b = await load(id);
       if (!b) continue;
-      const kept = b.article ? "Articles" : folderOf(b, moved) ?? "";
+      const kept = b.article ? "Articles" : b.course ? `Courses/${b.course.term}` : folderOf(b, moved) ?? "";
       if (folder && kept !== folder && !kept.startsWith(`${folder}/`)) continue;
       const saved = store.saved(id);
       if (what === "notes" && !hasNotes(saved)) continue;
@@ -137,7 +141,7 @@ export function serve(port: number, home = defaultHome()) {
       const done = new Set(store.saved(id).done);
       if (!b.reference && b.chapters.every((c) => c.sections.every((s) => s.extra || done.has(s.id)))) continue;
       const part = s.title === c.title ? "" : /^(\d+|[IVXLC]+)$/.test(s.title) ? `section ${s.title}` : s.title;
-      out.push({ id, title: b.title, site: b.article && (b.article.site || "Article"), section, block: block ?? "", where: b.article ? "" : [c.label || c.title, part].filter(Boolean).join(", ") });
+      out.push({ id, title: b.title, site: b.article && (b.article.site || "Article"), course: b.course?.code, section, block: block ?? "", where: b.article ? "" : [c.label || c.title, part].filter(Boolean).join(", ") });
       if (out.length === most) break;
     }
     return out;
@@ -223,9 +227,13 @@ export function serve(port: number, home = defaultHome()) {
       if (kind === "books") return json({ ...book, folder: folderOf(book) });
       if (kind === "linked") return json(await finder.linked(id, item));
       if (kind === "saved") return json(store.saved(id));
-      if (kind === "fig" && /^[\w-]+\.png$/.test(item)) {
+      if (kind === "fig" && /^[\w-]+\.(png|gif)$/.test(item)) {
         const f = Bun.file(join(shelf, id, "fig", item));
         if (await f.exists()) return new Response(f);
+      }
+      if (kind === "file" && /^[\w-]+\.csv$/.test(item)) {
+        const f = Bun.file(join(shelf, id, "files", item));
+        if (await f.exists()) return new Response(f, { headers: { "content-disposition": `attachment; filename="${item}"` } });
       }
       if (kind === "export" && (!item || book.chapters.some((c) => c.id === item))) {
         return new Response(exportMarkdown(book, store.saved(id), item, origin), { headers: {

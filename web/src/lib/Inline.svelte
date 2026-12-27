@@ -26,12 +26,15 @@
     const [w, h] = size!.split("x").map(Number);
     return `background-image: url(/api/fig/${app.book!.id}/${name}.png); ${w! > 150 ? `width: min(${w! / 10}em, 100%); aspect-ratio: ${w} / ${h}` : `width: ${w! / 10}em; height: ${h! / 10}em`}; vertical-align: ${-Number(drop ?? 0) / 10}em`;
   }
-  const look = (marks: string) => marks.replace(/\bout:\S+/, "").replace(/\b(term|to):\S+/g, "").trim();
+  const look = (marks: string) => marks.replace(/\bout:\S+/, "").replace(/\b(term|to|go|file|math):\S+/g, "").trim();
   const term = (marks: string) => (app.book!.terms ? marks.match(/term:(\S+)/)?.[1] : undefined);
 </script>
 
 {#snippet piece(p: (typeof parts)[number])}
   {#if p.marks.startsWith("pic:")}<span class="pic" role="img" aria-label={app.book!.reference ? "Ethiopic letter" : p.text} style={picture(p.marks)}>{p.text}</span>
+  {:else if p.marks.includes("math:")}{@html app.book!.math?.[Number(p.marks.match(/math:(\d+)/)![1])]?.m ?? p.text}
+  {:else if p.marks.includes("go:")}<a class="ref" href="#/{p.marks.match(/\bgo:(\S+)/)![1]}" draggable="false">{p.text}</a>
+  {:else if p.marks.includes("file:")}<a class="ref" href="/api/file/{app.book!.id}/{p.marks.match(/\bfile:(\S+)/)![1]}" draggable="false">{p.text}</a>
   {:else if p.marks.includes("out:http")}<a class="ref" href={p.marks.match(/\bout:(\S+)/)![1]} target="_blank" rel="noreferrer" draggable="false">{p.text}</a>
   {:else if p.ref && target(p.ref)}<a class="ref" href={target(p.ref)} draggable="false">{p.text}</a>
   {:else if p.marks.includes("to:")}<a class="ref" href="#/{app.book!.id}/{p.marks.match(/\bto:(\S+)/)![1]}" draggable="false">{p.text}</a>

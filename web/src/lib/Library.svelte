@@ -34,7 +34,7 @@
   const kept = localStorage.getItem("sort")?.split(" ") ?? [];
   let sort = $state<Sort>(kept[0]! in SORTS ? kept[0] as Sort : "title"), back = $state(kept[1] === "back");
   function order(by: Sort, turned: boolean) { sort = by; back = turned; localStorage.setItem("sort", `${by}${turned ? " back" : ""}`); }
-  const books = $derived(found ? found.books : sortBooks((app.shelf ?? []).filter((b) => (b.folder ?? "") === (folder ?? "")), sort, back, app.all));
+  const books = $derived(found ? found.books : sortBooks((app.shelf ?? []).filter((b) => !b.course && (b.folder ?? "") === (folder ?? "")), sort, back, app.all));
   // The folders directly in this one, or in the library.
   const folders = $derived.by(() => {
     if (found) return found.folders.map((path) => ({ name: path.split("/").at(-1)!, path, held: inside(path) }));
@@ -101,7 +101,7 @@
   <header>
     <h1>{trail.at(-1) ?? "Your library"}</h1>
     {#if app.shelf?.length && exists && doing !== "choose"}<div class="seek"><input type="search" placeholder="Search titles and text" aria-label="Search your library by title or author, and the text of every book" bind:value={query} bind:this={field} onkeydown={seek} /></div>{/if}
-    <div class="places"><a href="#/time">Reading time</a><a href="#/articles">Articles</a><a href="#/vocab">Vocab</a></div>
+    <div class="places"><a href="#/time">Reading time</a><a href="#/courses">Courses</a><a href="#/articles">Articles</a><a href="#/vocab">Vocab</a></div>
   </header>
   {#if !folder && !found && app.reading.length}
     <section class="resume" aria-labelledby="resume">
@@ -109,8 +109,8 @@
       <div>
         {#each app.reading as r (r.id)}
           <a href="#/{r.id}/{r.section}{r.block && `/${r.block}`}" onclick={() => resume(r)}>
-            {#if r.site}<span class="page" aria-hidden="true"></span>{:else}<img src="/api/fig/{r.id}/cover.png" alt="" />{/if}
-            <span><strong>{r.site ? r.title : r.title.split(":")[0]}</strong><small>{r.site ?? r.where}</small></span>
+            {#if r.site || r.course}<span class="page" aria-hidden="true"></span>{:else}<img src="/api/fig/{r.id}/cover.png" alt="" />{/if}
+            <span><strong>{r.site ? r.title : r.title.split(":")[0]}</strong><small>{r.site ?? [r.course, r.where].filter(Boolean).join(", ")}</small></span>
           </a>
         {/each}
       </div>
@@ -179,7 +179,7 @@
     {#each books as b (b.id)}
       <li>
         <a href="#/{b.id}" title={[b.title, b.edition, b.done ? `${b.done} of ${b.sections} sections complete` : ""].filter(Boolean).join("\n")}>
-          <span class="cover"><img src="/api/fig/{b.id}/cover.png" alt="" /></span>
+          <span class="cover">{#if b.course}<span class="leaf">{b.course.code}</span>{:else}<img src="/api/fig/{b.id}/cover.png" alt="" />{/if}</span>
           <strong>{b.title.split(":")[0]}</strong>
           {#if found || b.author !== trail.at(-1)}<span>{b.author}</span>{/if}
           {#if found && b.folder && b.folder.split("/").at(-1) !== b.author}<span>In {b.folder.split("/").join(" / ")}</span>{/if}

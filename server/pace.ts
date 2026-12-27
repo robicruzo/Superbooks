@@ -21,12 +21,12 @@ export const plausible = (words: number, seconds: number) => words > 0 && second
 
 export const wordsIn = (s: string) => s.match(/\S+/g)?.length ?? 0;
 
-/** The paragraphs of a section with their words. Footnotes and exercises are left out, since not everyone reads or does them. */
+/** The paragraphs of a section with their words. Footnotes, exercises, solutions and what code prints are left out, since not everyone reads or does them. */
 export function paragraphs(section: Section): [id: string, words: number][] {
   const out: [string, number][] = [];
   const visit = (b: Block) => {
-    if (b.t === "box") { if (b.kind !== "exercise") b.blocks.forEach(visit); }
-    else if (b.t !== "fig" && !("fn" in b && b.fn)) out.push([b.id, texts({ blocks: [b] } as unknown as Section).reduce((n, [, t]) => n + wordsIn(t), 0)]);
+    if (b.t === "box") { if (b.kind !== "exercise" && b.kind !== "solution") b.blocks.forEach(visit); }
+    else if (b.t !== "fig" && !(b.t === "code" && b.out) && !("fn" in b && b.fn)) out.push([b.id, texts({ blocks: [b] } as unknown as Section).reduce((n, [, t]) => n + wordsIn(t), 0)]);
   };
   section.blocks.forEach(visit);
   return out;

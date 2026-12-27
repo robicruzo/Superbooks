@@ -71,6 +71,23 @@ test("exports Markdown in book order", async () => {
   expect((await fetch(`${base}/api/export/demo/none`)).status).toBe(404);
 });
 
+test("knows a course's book from the others, and hands over its files", async () => {
+  const dir = join(home, "books", "stat1");
+  mkdirSync(join(dir, "files"), { recursive: true });
+  writeFileSync(join(dir, "files", "fat.csv"), "a,b\n1,2\n");
+  writeFileSync(join(dir, "book.json"), JSON.stringify({ id: "stat1", title: "Stats", author: "STAT 1", edition: "", pageOffset: 0, answers: {}, answersIntro: [], course: { code: "STAT 1", term: "Fall 2026" },
+    chapters: [{ id: "one", label: "", title: "Welcome", part: null, epigraph: null, sections: [{ id: "one.1", title: "Welcome", page: 1, blocks: [p("one.1.1", "Hi")] }, { id: "one.2", title: "Next", page: 2, blocks: [] }] }] }));
+  const course = async () => ((await (await fetch(`${base}/api/books`)).json()) as { id: string; course?: object }[]).find((b) => b.id === "stat1")!.course;
+  expect(await course()).toEqual({ code: "STAT 1", term: "Fall 2026", next: "Welcome" });
+  await put("/api/last/stat1/one.2", {});
+  expect(await course()).toMatchObject({ next: "Next" });
+  const file = await fetch(`${base}/api/file/stat1/fat.csv`);
+  expect(file.headers.get("content-disposition")).toContain("fat.csv");
+  expect(await file.text()).toBe("a,b\n1,2\n");
+  expect((await fetch(`${base}/api/file/stat1/${encodeURIComponent("../book.json")}`)).status).toBe(404);
+  rmSync(dir, { recursive: true });
+});
+
 test("deletes highlights and clears completion", async () => {
   await fetch(`${base}/api/highlights/demo/a`, { method: "DELETE" });
   await put("/api/done/demo/one.1", { done: false });

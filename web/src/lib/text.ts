@@ -1,4 +1,4 @@
-import { alike, plain, texts } from "../../../server/texts";
+import { alike, every, plain, texts } from "../../../server/texts";
 import type { Book, Highlight, Run, Span } from "../../../server/types";
 import { NOTE, sentences } from "./sentences";
 
@@ -29,6 +29,13 @@ export function pieces(id: string, runs: Run[], highlights: Highlight[], links: 
     const at = locate(text, s);
     return at ? [{ h, s: at[0], e: at[1], tail: s === h.spans.at(-1) }] : [];
   }));
+  // A formula is highlighted whole.
+  let from = 0;
+  for (const [t, m] of runs) {
+    const to = from + t.length;
+    if (m.includes("math:")) for (const x of [...marks, ...slide ? [slide = { ...slide }] : []]) { if (x.s > from && x.s < to) x.s = from; if (x.e > from && x.e < to) x.e = to; }
+    from = to;
+  }
   const refs = links ? [...text.matchAll(links)].map((m) => ({ s: m.index, e: m.index + m[0].length, to: m[1] ?? m[0] })) : [];
   const cuts = new Set([0, text.length]);
   let n = 0;
@@ -63,8 +70,10 @@ export function selectedSpans(root: HTMLElement): Span[] | null {
     const text = el.textContent ?? "";
     const offset = (node: Node, at: number, fallback: number) => {
       if (!el.contains(node)) return fallback;
-      const r = document.createRange();
-      r.selectNodeContents(el); r.setEnd(node, at);
+      const r = document.createRange(), formula = (node instanceof Element ? node : node.parentElement!).closest("math");
+      r.selectNodeContents(el);
+      // A formula is taken whole.
+      if (!formula) r.setEnd(node, at); else if (fallback) r.setEndAfter(formula); else r.setEndBefore(formula);
       return r.toString().length;
     };
     let s = offset(range.startContainer, range.startOffset, 0);
@@ -129,7 +138,7 @@ export function search(book: Book, saved: { highlights: Highlight[]; notes: Reco
     for (const s of c.sections) for (const h of saved.highlights) {
       if (h.section === s.id && h.note) add(h.note, { section: s.id, block: h.spans[0]!.b, where: `${label}, note on “${h.spans[0]!.q.slice(0, 40)}”`, kind: "note" });
     }
-    for (const s of c.sections) for (const b of s.blocks) {
+    for (const s of c.sections) for (const b of every(s.blocks)) {
       if (b.t === "box" && b.ex) for (const [k, v] of Object.entries(saved.answers)) {
         if (k.startsWith(`${b.ex}:`)) add(v, { section: s.id, block: b.id, where: `Your answer, ${b.title}`, kind: "answer" });
       }

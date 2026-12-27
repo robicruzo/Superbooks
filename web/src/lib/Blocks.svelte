@@ -1,6 +1,7 @@
 <script lang="ts">
-  import type { Block } from "../../../server/types";
+  import type { Block, Run } from "../../../server/types";
   import { app } from "./state.svelte";
+  import Code from "./Code.svelte";
   import Exercise from "./Exercise.svelte";
   import Inline from "./Inline.svelte";
   import Proof from "./Proof.svelte";
@@ -26,13 +27,21 @@
   {#if b.t === "box"}
     {#if b.kind === "exercise"}
       <Exercise box={b} />
-    {:else if b.kind === "proof"}
+    {:else if b.kind === "proof" || b.kind === "solution"}
       <Proof box={b} />
     {:else}
-      <section class="box {b.kind}" data-id={b.id}>{#if b.title}<h3>{b.title}</h3>{/if}<Self blocks={b.blocks} {fixed} /></section>
+      <section class="box {b.kind}" data-id={b.id}>{#if b.from}<p class="from">{b.from}</p>{/if}{#if b.title}<h3>{b.title}</h3>{/if}<Self blocks={b.blocks} {fixed} /></section>
     {/if}
   {:else if b.t === "fig"}
     <figure class={{ photo: b.photo, eqs: b.eq }} data-id={b.id}><img src="/api/fig/{app.book!.id}/{b.src}" alt="{b.photo ? "" : "Diagram: "}{b.alt}" style:width="{b.w * 1.62}px" style:aspect-ratio="{b.w} / {b.h}" loading="lazy" /></figure>
+  {:else if b.t === "code"}
+    <Code {b} {fixed} />
+  {:else if b.t === "table" && b.lay}
+    <div class="table grid" data-id={b.id}><table>
+      {#snippet line(row: Run[][], r: number)}<tr>{#each row as cell, c}<svelte:element this={r < (b.hd ?? 0) ? "th" : "td"} class={{ l: "", c: "mid", r: "end" }[b.lay![c] ?? "l"]}>{#if cell.length}<Inline id="{b.id}.r{r}.c{c}" runs={cell} {fixed} />{/if}</svelte:element>{/each}</tr>{/snippet}
+      {#if b.hd}<thead>{#each b.rows.slice(0, b.hd) as row, r}{@render line(row, r)}{/each}</thead>{/if}
+      <tbody>{#each b.rows.slice(b.hd ?? 0) as row, r}{@render line(row, r + (b.hd ?? 0))}{/each}</tbody>
+    </table></div>
   {:else if b.t === "table"}
     <div class="table" data-id={b.id}><table><tbody>
       {#each b.rows as row, r}<tr>

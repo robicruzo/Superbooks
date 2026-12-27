@@ -47,3 +47,11 @@ test("deals a long paragraph into slides at the ends of sentences", () => {
   expect(deal(words(30, 30, 30, 30))).toEqual([[0, 2], [2, 4]]);
   expect(deal(words(10, 150, 10))).toEqual([[0, 1], [1, 2], [2, 3]]);      // too long a sentence stands alone
 });
+
+test("highlights a formula whole, or not at all", () => {
+  const h = (s: number, e: number) => ({ id: "h", section: "", color: "yellow", note: "", created: 1, spans: [{ b: "x", s, e, q: "so x2+1 is".slice(s, e) }] });
+  const lit = (s: number, e: number) => pieces("x", [["so ", ""], ["x2+1", "math:0"], [" is", ""]], [h(s, e)], null).filter((p) => p.h).map((p) => p.text);
+  expect(lit(0, 5)).toEqual(["so ", "x2+1"]);
+  expect(lit(4, 10)).toEqual(["x2+1", " is"]);
+  expect(lit(0, 2)).toEqual(["so"]);
+});

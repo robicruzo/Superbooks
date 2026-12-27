@@ -10,6 +10,7 @@
   import Inline from "./Inline.svelte";
   import { askable, draftKey, heading, withAnswer } from "./recall";
   import { app, COLORS, go } from "./state.svelte";
+  import { tabs } from "./tabs.svelte";
   import { credits, picture, selectedSpans } from "./text";
 
   let { section, block }: { section: Section; block?: string } = $props();
@@ -65,7 +66,7 @@
   $effect(() => {
     const target = block;
     void tick().then(() => {
-      if (!target) { scrollTo(0, 0); return; }
+      if (!target) { if (!tabs.restore()) scrollTo(0, 0); return; }
       const el = article.querySelector<HTMLElement>(`[data-b="${CSS.escape(target)}"]`) ?? article.querySelector<HTMLElement>(`[data-id="${CSS.escape(target)}"]`);
       if (!el) return;
       el.scrollIntoView({ block: "center" });

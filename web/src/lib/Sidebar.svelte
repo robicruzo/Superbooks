@@ -14,7 +14,8 @@
     nav.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
   });
   /** The number beside a chapter's title. A label such as "Prologue" is too wide for that column. */
-  const number = (c: Chapter) => c.label.replace(/^(Lesson|Chapter|Essay|Appendix|Selection) /, "").match(/^.{0,4}$/)?.[0] ?? "";
+  const number = (c: Chapter) => c.label.replace(/^Sections? ([\d.]+).*/, "$1").replace(/^(Lesson|Chapter|Essay|Appendix|Selection) /, "").match(/^.{0,4}$/)?.[0] ?? "";
+  const whole = (c: Chapter) => c.sections.filter((s) => !s.extra || book.reference).length;
   const count = (c: Chapter) => c.sections.filter((s) => app.done.has(s.id)).length;
   const heads = $derived((app.section(current)?.blocks ?? []).filter((b): b is TextBlock => b.t === "h2"));
   const usual = $derived(size(book).paragraph);
@@ -24,7 +25,7 @@
 
 <aside>
   <header>
-    <a class="back" href={book.article ? "#/articles" : book.folder ? folderPath(book.folder) : "#/"}>{book.article ? "Articles" : book.folder?.split("/").at(-1) ?? "Library"}</a>
+    <a class="back" href={book.article ? "#/articles" : book.course ? "#/courses" : book.folder ? folderPath(book.folder) : "#/"}>{book.article ? "Articles" : book.course ? "Courses" : book.folder?.split("/").at(-1) ?? "Library"}</a>
     <p class="book">{short(book)}</p>
     {#if !book.reference && !book.article}<progress max={total} value={done} aria-label="Sections complete"></progress>
     <p class="count">{done} of {total} sections complete</p>{/if}
@@ -45,14 +46,14 @@
       <a class={["chapter", { open: c === here }]} aria-current={c.sections.length === 1 && c.sections[0]!.id === current && !book.reference && c.sections[0]!.title === c.title ? "page" : undefined} href="#/{book.id}/{c.sections[0]!.id}">
         <span class="num">{number(c)}</span>
         <span>{c.title}</span>
-        {#if count(c) === c.sections.length}<Tick />{:else if count(c)}<span class="n">{count(c)}/{c.sections.length}</span>{/if}
+        {#if whole(c) && count(c) >= whole(c)}<Tick />{:else if count(c)}<span class="n">{count(c)}/{whole(c)}</span>{/if}
       </a>
       {#if c === here}
         <ul>
           {#each !book.reference && c.sections.length === 1 && c.sections[0]!.title === c.title ? [] : c.sections as s, j (s.id)}
             <li class={{ nested: s.sub }}>
               <a href="#/{book.id}/{s.id}" aria-current={s.id === current ? "page" : undefined}>
-                <span>{j === 0 && s.title === c.title && c.sections.length > 1 ? "Opening" : s.title}</span>
+                <span>{s.with ? s.with : j === 0 && s.title === c.title && c.sections.length > 1 ? "Opening" : s.title}</span>
                 {#if app.done.has(s.id)}<Tick />{/if}
               </a>
               {#if book.reference && s.id === current && heads.length}
