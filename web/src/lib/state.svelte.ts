@@ -20,7 +20,7 @@ class App {
   folders = $state.raw<string[]>([]);      // "Fiction/Russian Literature" is inside "Fiction"
   all = $state.raw<Spent>(nothing());      // time spent on everything
   book = $state.raw<Book | null>(null);
-  saved = $state<Saved>({ highlights: [], notes: {}, answers: {}, graphs: {}, marks: {}, done: [], last: null, at: null, time: nothing(), all: nothing() });
+  saved = $state<Saved>({ highlights: [], notes: {}, answers: {}, graphs: {}, marks: {}, done: [], last: null, at: null, star: false, tags: [], time: nothing(), all: nothing() });
   error = $state("");
   unsaved = $state(false);
   saving = $state(false);
@@ -91,6 +91,30 @@ class App {
       return "";
     } catch { return "This couldn’t be saved. Check that Superbooks is running, then try again."; }
   }
+
+  /** Changes a tag on several books at once. Returns what went wrong, if anything did. */
+  async retag(change: { do: "set"; tag: string; books: string[] } | { do: "rename"; tag: string; name: string } | { do: "delete"; tag: string }): Promise<string> {
+    try {
+      await flush();
+      const r = await fetch("/api/tags", { method: "PUT", body: JSON.stringify(change) });
+      if (r.status === 409) return "There’s already a tag with this name.";
+      if (!r.ok) throw new Error();
+      this.shelf = await r.json();
+      return "";
+    } catch { return "This couldn’t be saved. Check that Superbooks is running, then try again."; }
+  }
+  /** Makes a book a favorite, from its cover or its own page. */
+  setStar(id: string, on: boolean) {
+    this.shelf = this.shelf?.map((b) => (b.id === id ? { ...b, star: on } : b)) ?? null;
+    if (this.book?.id === id) this.saved.star = on;
+    save(`/api/star/${id}`, { on }, 0);
+  }
+  setTags(tags: string[]) {
+    this.saved.tags = tags;
+    save(`/api/tags/${this.book!.id}`, { tags }, 0);
+  }
+  /** Every tag in use, to suggest. */
+  tagNames = async () => { await flush(); return get<string[]>("/api/tags"); };
 
   async loadArticles() {
     await flush();
@@ -225,6 +249,11 @@ class App {
 function parse() { return location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent); }
 /** A title without its subtitle. An article's colon is part of its headline. */
 export const short = (b: Book) => (b.article ? b.title : b.title.split(":")[0]!);
+/** What a tag is called when it's typed: no commas or stray spaces, and one that's in use keeps its spelling. */
+export const tagName = (typed: string, known: string[]) => {
+  const t = typed.replace(/[\s,]+/g, " ").trim().slice(0, 40).trim();
+  return known.find((k) => k.normalize().toLowerCase() === t.normalize().toLowerCase()) ?? t;
+};
 /** The address of a folder, which may be inside others. */
 export const folderPath = (folder: string) => `#/folder/${folder.split("/").map(encodeURIComponent).join("/")}`;
 

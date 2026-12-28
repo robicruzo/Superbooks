@@ -170,6 +170,15 @@ Choose **New folder** in the library, name it, and tick the books to put in it. 
 
 **Sort by**, on the right, puts books in order of title, author, date added, last read, length, time left or time spent. Choose the words beside it to turn the order around. The choice covers the library and every folder, and is kept in your browser.
 
+## Favorites and tags
+
+The star on a cover, or beside a book's title when it's open, makes it a favorite. A book can also have any number of tags. Add them under its title, or choose **Tags** in the library to put one on many books at once, rename it or delete it.
+
+- The row above the shelves shows **Favorites** and your tags. Pick one to see its books from every folder, and another to see only the books with both. The number is how many books you'd get.
+- Searching for a tag's name finds its books too.
+- Capitals don't make a new tag: "philosophy" joins "Philosophy".
+- Both are kept in `superbooks.db`, so importing a book again doesn't undo them. Courses, Programming and articles don't have them.
+
 ## Reading time
 
 The sidebar shows how long the book will still take you, how long you've spent on it, and how long one of its paragraphs takes you. **Reading time**, at the top right of the library, lists this for every book, with your words a minute beside the average reader's.

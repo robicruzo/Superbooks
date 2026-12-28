@@ -6,6 +6,7 @@ import { nothing } from "./pace";
 import type { Word } from "./words";
 
 type Row = Record<string, any>;
+export const sameTag = (a: string, b: string) => a.normalize().toLowerCase() === b.normalize().toLowerCase();
 
 /** Everything the reader writes, in one SQLite file. */
 export class Store {
@@ -26,6 +27,8 @@ export class Store {
       CREATE TABLE IF NOT EXISTS last (book TEXT PRIMARY KEY, section TEXT);
       CREATE TABLE IF NOT EXISTS folders (path TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS shelved (book TEXT PRIMARY KEY, folder TEXT); -- "" is the library itself
+      CREATE TABLE IF NOT EXISTS stars (book TEXT PRIMARY KEY, at INTEGER);
+      CREATE TABLE IF NOT EXISTS tags (book TEXT, tag TEXT COLLATE NOCASE, PRIMARY KEY (book, tag));
       CREATE TABLE IF NOT EXISTS sittings ( -- time spent reading. "paced" is the seconds that "words" took
         book TEXT, id TEXT, day INTEGER, seconds REAL, words INTEGER, paced REAL, PRIMARY KEY (book, id));
       CREATE TABLE IF NOT EXISTS words (id TEXT PRIMARY KEY, body TEXT, created INTEGER);
@@ -56,6 +59,8 @@ export class Store {
       done: all("SELECT section FROM done WHERE book = ?").map((r) => r.section),
       last: all("SELECT section FROM last WHERE book = ?")[0]?.section ?? null,
       at: all("SELECT block FROM last WHERE book = ?")[0]?.block || null,
+      star: all("SELECT 1 FROM stars WHERE book = ?").length > 0,
+      tags: this.tagged().get(book) ?? [],
       time: this.spent().get(book) ?? nothing(),
       all: this.spentInAll(),
     };
@@ -128,6 +133,36 @@ export class Store {
       for (const [book, folder] of moves) this.db.query("INSERT OR REPLACE INTO shelved VALUES (?, ?)").run(book, folder);
       this.db.query("DELETE FROM folders").run();
       for (const f of new Set(folders)) if (f) this.db.query("INSERT INTO folders VALUES (?)").run(f);
+    })();
+  }
+  stars(): Set<string> { return new Set((this.db.query("SELECT book FROM stars").all() as Row[]).map((r) => r.book)); }
+  setStar(book: string, on: boolean) {
+    if (on) this.db.query("INSERT OR IGNORE INTO stars VALUES (?, ?)").run(book, Date.now());
+    else this.db.query("DELETE FROM stars WHERE book = ?").run(book);
+  }
+  /** Each book's tags, in alphabetical order. */
+  tagged(): Map<string, string[]> {
+    const out = new Map<string, string[]>();
+    for (const r of this.db.query("SELECT book, tag FROM tags").all() as Row[]) out.set(r.book, [...out.get(r.book) ?? [], r.tag]);
+    for (const t of out.values()) t.sort((a, b) => a.localeCompare(b));
+    return out;
+  }
+  tags(): string[] { return [...new Set([...this.tagged().values()].flat())].sort((a, b) => a.localeCompare(b)); }
+  /** A tag that's in use keeps its spelling, so "philosophy" joins "Philosophy". */
+  private spelled(tag: string): string { return this.tags().find((t) => sameTag(t, tag)) ?? tag; }
+  /** Replaces a book's tags. */
+  setTags(book: string, tags: string[]) {
+    this.db.transaction(() => {
+      const put = tags.map((t) => this.spelled(t));
+      this.db.query("DELETE FROM tags WHERE book = ?").run(book);
+      for (const t of put) this.db.query("INSERT OR IGNORE INTO tags VALUES (?, ?)").run(book, t);
+    })();
+  }
+  /** Gives a tag to these books and no others. With none, the tag is gone. */
+  setTagged(tag: string, books: string[], name = this.spelled(tag)) {
+    this.db.transaction(() => {
+      for (const t of this.tags()) if (sameTag(t, tag)) this.db.query("DELETE FROM tags WHERE tag = ?").run(t);
+      for (const b of books) this.db.query("INSERT OR IGNORE INTO tags VALUES (?, ?)").run(b, name);
     })();
   }
   words(): Word[] {

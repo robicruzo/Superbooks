@@ -114,6 +114,8 @@ export interface Saved {
   last: string | null;
   /** The paragraph you were on in the last section, if it's known. */
   at: string | null;
+  /** A favorite, and what you've tagged the book with. */
+  star: boolean; tags: string[];
   time: Spent;
   /** The same for everything you've read. */
   all: Spent;
@@ -124,6 +126,8 @@ export interface Spent { seconds: number; days: number; words: number; paced: nu
 export interface Reading { id: string; title: string; site?: string; course?: string; section: string; block: string; where: string }
 export interface BookSummary {
   id: string; title: string; author: string; edition: string; sections: number; done: number; last: string | null; reference?: true; folder?: string;
+  /** A favorite, and what you've tagged it with. */
+  star?: boolean; tags?: string[];
   course?: { code: string; term: string; /** Where to go on: the section last read, or the first. */ next: string };
   programming?: { about: string; next: string };
   /** When it came into the library, and when it was last read. */

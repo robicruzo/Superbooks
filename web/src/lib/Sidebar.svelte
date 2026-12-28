@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { Chapter, TextBlock } from "../../../server/types";
   import { brief, lasting, pace, size } from "../../../server/pace";
-  import { app, folderPath, short } from "./state.svelte";
+  import { apart, app, folderPath, short } from "./state.svelte";
+  import BookTags from "./BookTags.svelte";
+  import Star from "./Star.svelte";
   import Tick from "./Tick.svelte";
 
   let { current, onsearch, onfocus, onpresent }: { current: string; onsearch: () => void; onfocus?: () => void; onpresent?: () => void } = $props();
@@ -26,7 +28,9 @@
 <aside>
   <header>
     <a class="back" href={book.article ? "#/articles" : book.course ? "#/courses" : book.programming ? "#/programming" : book.folder ? folderPath(book.folder) : "#/"}>{book.article ? "Articles" : book.course ? "Courses" : book.programming ? "Programming" : book.folder?.split("/").at(-1) ?? "Library"}</a>
-    <p class="book">{short(book)}</p>
+    {#if apart(book) || book.article}<p class="book">{short(book)}</p>
+    {:else}<div class="named"><p class="book">{short(book)}</p><Star id={book.id} title={short(book)} on={app.saved.star} /></div>
+    {#key book.id}<BookTags />{/key}{/if}
     {#if !book.reference && !book.article}<progress max={total} value={done} aria-label="Sections complete"></progress>
     <p class="count">{done} of {total} sections complete</p>{/if}
     {#if !book.reference || app.saved.time.seconds >= 60}<p class="count left">

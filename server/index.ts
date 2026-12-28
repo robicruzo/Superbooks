@@ -7,7 +7,7 @@ import { lineText, validDraft } from "./draft";
 import { bookMarkdown, exportMarkdown, fileName, hasNotes } from "./export";
 import { left, nothing, size } from "./pace";
 import { Finder } from "./search";
-import { Store } from "./store";
+import { sameTag, Store } from "./store";
 import { zip } from "./zip";
 import type { ArticleSummary, Book, BookSummary, Graph, Highlight, Reading } from "./types";
 import type { Word } from "./words";
@@ -91,18 +91,33 @@ export function serve(port: number, home = defaultHome()) {
     return json({ books: now, folders: allFolders(now) });
   }
 
+  const validTag = (t: unknown): t is string => typeof t === "string" && t === t.trim() && t.length > 0 && t.length <= 40 && !t.includes(",");
+  /** Puts a tag on several books, renames it or takes it away. */
+  async function retag(body: any): Promise<Response> {
+    const books = await summaries(), has = (t: string) => books.filter((b) => b.tags!.some((x) => sameTag(x, t))).map((b) => b.id);
+    const tag = body?.tag;
+    if (!validTag(tag)) return json({ error: "Bad request" }, 400);
+    if (body.do === "set" && Array.isArray(body.books) && body.books.every((id: unknown) => books.some((b) => b.id === id))) store.setTagged(tag, body.books);
+    else if (body.do === "delete" && has(tag).length) store.setTagged(tag, []);
+    else if (body.do === "rename" && validTag(body.name) && has(tag).length) {
+      if (!sameTag(tag, body.name) && has(body.name).length) return json({ error: "Taken" }, 409);
+      store.setTagged(tag, has(tag), body.name);
+    } else return json({ error: "Bad request" }, 400);
+    return json(await summaries());
+  }
+
   /** The title of a section, or of the first one. A chapter's opening goes by the chapter's name. */
   const named = (b: Book, section: string | null) => (b.chapters.flatMap((c) => c.sections).find((s) => s.id === section) ?? b.chapters[0]?.sections[0])?.title;
 
   async function summaries(): Promise<BookSummary[]> {
-    const out: BookSummary[] = [], moved = store.shelved(), read = store.lastRead(), spent = store.spent();
+    const out: BookSummary[] = [], moved = store.shelved(), read = store.lastRead(), spent = store.spent(), stars = store.stars(), tagged = store.tagged();
     for (const id of existsSync(shelf) ? readdirSync(shelf).sort() : []) {
       const b = await load(id);
       if (!b) continue;
       const ids = new Set(b.chapters.flatMap((c) => c.sections.filter((s) => !s.extra).map((s) => s.id)));
       const saved = store.saved(id);
       out.push({ id, title: b.title, author: b.author, edition: b.edition, sections: ids.size,
-        done: saved.done.filter((s) => ids.has(s)).length, last: saved.last, reference: b.reference, folder: folderOf(b, moved),
+        done: saved.done.filter((s) => ids.has(s)).length, last: saved.last, reference: b.reference, folder: folderOf(b, moved), star: stars.has(id), tags: tagged.get(id) ?? [],
         course: b.course && { ...b.course, next: named(b, saved.last) ?? "" },
         programming: b.programming && { ...b.programming, next: named(b, saved.last) ?? "" },
         added: statSync(join(shelf, id)).birthtimeMs, read: read.get(id) ?? null,
@@ -169,6 +184,10 @@ export function serve(port: number, home = defaultHome()) {
     if (kind === "folders" && !id) {
       if (req.method === "GET") return json(allFolders(await summaries()));
       if (req.method === "PUT") return arrange(await req.json().catch(() => null));
+    }
+    if (kind === "tags" && !id) {
+      if (req.method === "GET") return json(store.tags());
+      if (req.method === "PUT") return retag(await req.json().catch(() => null));
     }
     if (kind === "time" && !id && req.method === "GET") return json(store.spentInAll());
     if (kind === "export" && !id && req.method === "GET") {
@@ -244,6 +263,13 @@ export function serve(port: number, home = defaultHome()) {
     }
 
     if (req.method === "DELETE" && kind === "highlights") { store.deleteHighlight(id, item); return json({ ok: true }); }
+    if (req.method === "PUT" && !item && (kind === "star" || kind === "tags")) {
+      const body = await req.json().catch(() => null) as any;
+      if (kind === "star" && typeof body?.on === "boolean") store.setStar(id, body.on);
+      else if (kind === "tags" && Array.isArray(body?.tags) && body.tags.length <= 30 && body.tags.every(validTag)) store.setTags(id, body.tags);
+      else return json({ error: "Bad request" }, 400);
+      return json({ ok: true });
+    }
     if (req.method !== "PUT" || !item) return json({ error: "Not found" }, 404);
     const body = await req.json().catch(() => null) as any;
     if (kind === "highlights" && validHighlight(body) && body.id === item) store.putHighlight(id, body);

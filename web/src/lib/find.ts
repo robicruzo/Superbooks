@@ -11,7 +11,7 @@ export function findBooks(shelf: BookSummary[], folders: string[], query: string
   const has = (text: string) => words.every((w) => text.includes(w));
   const rank = (b: BookSummary) => { const t = plain(b.title); return t.replace(/^(the|a|an) /, "").startsWith(q) || t.startsWith(q) ? 0 : has(t) ? 1 : 2; };
   return {
-    books: shelf.filter((b) => has(plain([b.title, b.author, b.edition, b.folder ?? ""].join("\n")))).map((b) => ({ b, r: rank(b) }))
+    books: shelf.filter((b) => has(plain([b.title, b.author, b.edition, b.folder ?? "", ...b.tags ?? []].join("\n")))).map((b) => ({ b, r: rank(b) }))
       .sort((x, y) => x.r - y.r || x.b.title.localeCompare(y.b.title)).map(({ b }) => b),
     folders: folders.filter((f) => has(plain(f.split("/").at(-1)!))),
   };
