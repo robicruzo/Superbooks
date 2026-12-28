@@ -171,7 +171,7 @@ function unbranded(title: string, ...sites: string[]): string {
   return m && sites.some((s) => s && (s.toLowerCase().includes(m[2]!.toLowerCase()) || m[2]!.toLowerCase().includes(s.toLowerCase()))) ? m[1]! : title.trim();
 }
 
-const siteName = (url: string, given = "") => SITES[known(url) ?? ""] ?? (given.trim() || host(url));
+export const siteName = (url: string, given = "") => SITES[known(url) ?? ""] ?? (given.trim() || host(url));
 
 /** From what was copied: the whole page, the article alone, or Firefox's Reader View. */
 export async function fromPaste(html: string, plain: string, url: string): Promise<Clip> {

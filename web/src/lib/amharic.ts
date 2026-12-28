@@ -533,4 +533,8 @@ export const AMHARIC: Record<string, string> = {
   "It comes and goes with the keys and the time left.": "ከቁልፎቹና ከቀረው ጊዜ ጋር አብሮ ይታያል፣ አብሮም ይጠፋል።",
   "Part count (1/2) on split paragraphs": "በተከፈሉ አንቀጾች ላይ የክፍል ቁጥር (1/2)",
   "When the mouse moves": "አይጡ ሲንቀሳቀስ",
+  "Get it from the link instead": "በምትኩ ከአገናኙ ያምጡ",
+  "Link saved": "አገናኙ ተቀምጧል",
+  "Original link": "የመጀመሪያው አገናኝ",
+  "Save link": "አገናኙን ያስቀምጡ",
 };
