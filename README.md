@@ -88,7 +88,7 @@ Every book, primer or article you open gets a tab across the top, beside **Libra
 
 - `⌘`-click a book, or a link to another book, to open it in a tab behind the page you're on.
 - `⌥1` to `⌥9` go to a tab. A middle click closes one.
-- The tabs hide while you read one sentence at a time or as slides.
+- The tabs hide while you read one sentence at a time, full screen or as slides.
 
 ## Courses
 
@@ -152,6 +152,14 @@ Each section remembers the sentence you stopped at. That place and your choices 
 At the end of a section, choose **Ask me what each section was about**, or press `A` there when reading by sentence. From then on, each section of that book ends with the question. Your answer goes into the chapter's notes under the section's title when you go on. Leave it empty to skip.
 
 By sentence and on slides, the text is hidden while you answer. `Return` saves and goes on, `Shift` `Return` starts a new line, and `Esc` brings the text back. Sections under 200 words, indexes and reference books don't ask. The choice is kept in your browser for each book, with one for all articles.
+
+## Reading the page full screen
+
+Press `D` in any section, or choose **Read the page full screen** in the sidebar. The whole section fills the screen, with no scroll bar, tabs or sidebar. Scroll it as you like: all the text can be read.
+
+`Space` lights the first sentence in view, and the keys of the other two ways of reading work from there, except `B`. The page keeps still while the lit sentence is well in view. Scroll away from it and the light goes out; `Space` then lights what's in view and `←` goes back to where you were.
+
+`R` hides the text you're not on, `T` shows what you've read, and the choices for hidden text in **Settings** count here too. While text is hidden, it stays hidden as you scroll. `+` and `-` change the size, which is kept apart from the slides'. `S` goes to slides and back to the page with `D`. `Esc` or `D` leaves, where you are.
 
 ## Reading as slides
 

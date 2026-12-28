@@ -49,6 +49,8 @@ class App {
   big = $state(localStorage.getItem("big") !== "off");      // with larger text there
   stops = $state(localStorage.getItem("stops") !== "off");      // where a paragraph is looked back on before the next
   slides = $state(false);      // the same, full screen, with one paragraph at a time
+  full = $state(false);      // the same, full screen, with the whole page to scroll
+  clear = $state(false);      // nothing is lit there, so all of it can be read
   redacted = $state(localStorage.getItem("redacted") === "on");      // with the sentences that aren't lit out of sight
   cover = $state<Cover>(localStorage.getItem("cover") === "nothing" ? "nothing" : "bars");      // and this in their place
   reveal = $state<Reveal>(localStorage.getItem("reveal") === "line" ? "line" : "sentence");      // how much of it shows at a time
@@ -61,7 +63,7 @@ class App {
   recall = $state(false);      // asks what each section of this book was about
   recalling = $state(false);      // and is asking now, with the text out of sight
   passed = new Set<string>();      // paragraphs counted towards it
-  from: string | null = null;      // the paragraph at the top of the page when the slides began
+  from: string | null = null;      // the paragraph at the top of the page when the full screen began or ended
 
   setStops(on: boolean) { this.stops = on; if (on) localStorage.removeItem("stops"); else localStorage.setItem("stops", "off"); }
   setBig(on: boolean) { this.big = on; if (on) localStorage.removeItem("big"); else localStorage.setItem("big", "off"); }
@@ -73,14 +75,21 @@ class App {
   setCountRests(on: boolean) { this.countRests = on; localStorage.setItem("count", on ? "moving" : "always"); }
   setEndMark(to: EndMark) { this.endMark = to; localStorage.setItem("endmark", to); }
 
-  present(on: boolean) {
-    if (on) {
-      const top = scrollY > 200 ? [...document.querySelectorAll("article .text[data-b]")].find((el) => el.getBoundingClientRect().bottom > 90) : undefined;
+  /** Full screen: as slides, or the whole page. */
+  present(on: boolean, full = false) {
+    if (!on) this.from = null;
+    if (on ? !this.focusing : this.clear) {
+      const top = !on || scrollY > 200 ? [...document.querySelectorAll("article .text[data-b]")].find((el) => el.getBoundingClientRect().bottom > 90) : undefined;
       this.from = top?.closest<HTMLElement>("[data-id]")?.dataset.id ?? null;
-      document.documentElement.requestFullscreen?.().catch(() => { /* the slides then fill the window */ });
+    }
+    if (on) {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => { /* it then fills the window */ });
     } else if (document.fullscreenElement) void document.exitFullscreen();
     if (!on && this.goal?.met) this.setGoal(this.goal);
-    this.slides = this.focusing = on;
+    this.clear = on && full && !this.redacted && !this.focusing;
+    this.slides = on && !full;
+    this.full = on && full;
+    this.focusing = on;
   }
 
   articles = $state.raw<ArticleSummary[] | null>(null);      // newest first

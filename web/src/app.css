@@ -612,13 +612,13 @@ textarea::placeholder { color: var(--soft); }
 .focusing.big article .pop { zoom: calc(1 / 1.15 / var(--size, 1)); }
 .focusing aside, .focusing .contents, .focusing .margin { display: none; }
 .focusing > main { padding: 45vh 24px 60vh; }
-.focusing article :not(.now, .now *, .pic, textarea, .pop, .pop *) { color: var(--faint) !important; border-color: color-mix(in srgb, currentColor 40%, transparent) !important; }
-.focusing article :is(.hl, .char, .act, .green):not(.now *) { background: color-mix(in srgb, var(--hl, var(--faint)) 45%, transparent); }
-.focusing article :is(figure img, .plate, .code pre, .pic, .check):not(.now, .now *) { opacity: .12; }
-.focusing article .button:not(.now *, .pop *) { background: none; }
-.focusing article .box:not(.now) { background: none; }
+.dim article :not(.now, .now *, .pic, textarea, .pop, .pop *) { color: var(--faint) !important; border-color: color-mix(in srgb, currentColor 40%, transparent) !important; }
+.dim article :is(.hl, .char, .act, .green):not(.now *) { background: color-mix(in srgb, var(--hl, var(--faint)) 45%, transparent); }
+.dim article :is(figure img, .plate, .code pre, .pic, .check):not(.now, .now *) { opacity: .12; }
+.dim article .button:not(.now *, .pop *) { background: none; }
+.dim article .box:not(.now) { background: none; }
 /* The same as slides. The text is as wide as the screen allows, and what's too tall for the screen shrinks to it. */
-:root:has(.slides) { scrollbar-width: none; }
+:root:has(:is(.slides, .whole)) { scrollbar-width: none; }
 .focusing.slides > main { display: grid; align-content: center; min-height: 100vh; padding: 84px 24px; }
 .focusing.slides article { width: 660px; zoom: var(--zoom, 1); }
 .focusing.slides article:not(:has(.slide)) { visibility: hidden; }
@@ -627,18 +627,22 @@ textarea::placeholder { color: var(--soft); }
 .focusing.slides article :has(.slide) { margin-block: 0; padding-block: 0; }
 .focusing.slides .slide { margin-top: 0; margin-bottom: 14px; }
 .focusing.slides article > .slide:last-of-type { margin-bottom: 0; }
-.slides .pace { min-height: 0; transition: opacity .25s; }
+:is(.slides, .whole) .pace { min-height: 0; transition: opacity .25s; }
 /* Clear of the time left and the part count in the corners. */
-.slides .keys-list { margin-inline: 150px; transition: opacity .25s; }
-@media (max-width: 900px) { .slides .keys-list { margin: 0 0 36px; } }
-.slides .pace.still .keys-list { opacity: 0; pointer-events: none; }
-.slides .pace.still:not(:has(strong)) { opacity: 0; pointer-events: none; }
-.slides:has(.pace.still) { cursor: none; }
-.slides .pace:not(:has(p, form)) { display: none; }
+:is(.slides, .whole) .keys-list { margin-inline: 150px; transition: opacity .25s; }
+@media (max-width: 900px) { :is(.slides, .whole) .keys-list { margin: 0 0 36px; } }
+:is(.slides, .whole) .pace.still .keys-list { opacity: 0; pointer-events: none; }
+:is(.slides, .whole) .pace.still:not(:has(strong)) { opacity: 0; pointer-events: none; }
+:is(.slides, .whole):has(.pace.still) { cursor: none; }
+:is(.slides, .whole) .pace:not(:has(p, form)) { display: none; }
+/* The whole page, full screen. It scrolls, but without a scroll bar. */
+.focusing.whole > main { padding: 14vh 24px 50vh; }
+.focusing.whole article { zoom: calc(var(--zoom, 1.25) * var(--size, 1)); }
+.focusing.whole article .pop { zoom: calc(1 / var(--zoom, 1.25) / var(--size, 1)); }
 /* Bars in place of the words that aren't lit. The lit sentence is drawn over its own stretch of them. */
 .redacted:not(.bare) .slide:not(.now, .now *) .text, .redacted:not(.bare) .slide.text:not(.now) { background: linear-gradient(transparent 24%, var(--faint) 24% 80%, transparent 80%); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.redacted article :is(.text, .text *, .mk):not(.now, .now *, .pop *) { color: transparent !important; text-decoration-color: transparent; }
-.redacted article :is(.pic, .check):not(.now, .now *) { opacity: 0; }
+.redacted article :is(.text, .text *, .mk):not(.now, .now *, .past, .past *, .pop *, header *, .foot *, .suggested *) { color: transparent !important; text-decoration-color: transparent; }
+.redacted article :is(.pic, .check):not(.now, .now *, .past *) { opacity: 0; }
 .redacted.trail article .pic.read { opacity: .12; background-color: var(--paper); }
 .redacted article .pic.now { background-color: var(--paper); }
 .redacted article :is(.hl, .char, .act, .green):not(.now *) { background: color-mix(in srgb, var(--hl, var(--faint)) 45%, var(--paper)); }
@@ -648,6 +652,12 @@ textarea::placeholder { color: var(--soft); }
 .redacted.trail :is(.hl, .char, .act, .green)::highlight(read), .redacted.trail :is(.hl, .char, .act, .green) *::highlight(read) { background-color: transparent; }
 .redacted :is(.hl, .char, .act, .green, .pic)::highlight(now), .redacted :is(.hl, .char, .act, .green) *::highlight(now) { background-color: transparent; }
 .redacted.trail :is(.hl, .char, .act, .green)::highlight(read), .redacted.trail :is(.hl, .char, .act, .green) *::highlight(read) { color: color-mix(in srgb, var(--ink) 34%, var(--paper)); }
+.redacted.whole:not(.bare) article .text:not(.now, .now *, .past, .past *, .pop *, header *, .foot *, .suggested *) { background: linear-gradient(transparent 24%, var(--faint) 24% 80%, transparent 80%); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.redacted.whole article :is(figure img, .plate, .code pre):not(.now, .now *, .past, .past *) { opacity: 0; }
+.redacted.whole article .past .code { background: none; }
+.redacted.whole:not(.bare) article :is(figure, div.code):not(.now, .now *, .past) { border-radius: 6px; background: var(--faint); }
+/* A list item's text is one block, so it needs a bar for each of its lines. */
+.redacted:not(.bare) .item > .text { background-size: 100% 1lh !important; }
 /* A note's number is raised, and wider than it looks so that it's easy to click. The bar mustn't show around it. */
 .redacted .slide :is(.sup.now, .trail .sup.read) { box-shadow: 0 .5em 0 var(--paper); }
 .redacted .slide :is(.sup.now, .trail .sup.read) .term { background: linear-gradient(transparent 35%, var(--paper) 35%) center / calc(100% - 4px) 100% no-repeat; }
@@ -665,6 +675,9 @@ textarea::placeholder { color: var(--soft); }
 .counted .said.split.closing > .text::after { content: "\a0■" / ""; color: var(--plum); background: var(--paper); }
 .redacted.ends .said.ended > .text::after, .redacted.ahead .said.closing > .text::after { color: var(--plum); }
 .redacted.framed .said { outline: 1px solid var(--soft); outline-offset: 18px; }
+.redacted.whole.framed .said { outline-offset: 8px; }
+/* Takes no room on the whole page, where a line more would move what follows. */
+.redacted.whole.ends .said > .text::after { margin-right: -2em; }
 .redacted.framed article .slide:has(+ .said), .redacted.framed article .said:has(+ .slide) { margin-bottom: 34px; }
 .time-left { position: fixed; left: 26px; bottom: 20px; z-index: 10; margin: 0; color: var(--soft); font: 15px/1.4 var(--sans); font-variant-numeric: tabular-nums; transition: opacity .25s; }
 .part-of { transition: opacity .25s; }

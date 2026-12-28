@@ -42,7 +42,7 @@
     untrack(() => { app.clock.begin(book.id); from = app.clock.read(); breaks = app.clock.breaks; });
     return () => app.clock.end();
   });
-  $effect(() => { if (app.focusing) stepped = true; });
+  $effect(() => { if (app.focusing && !app.clear) stepped = true; });
   function timed() {
     if (stepped || isDone || section.extra || app.clock.breaks !== breaks) return;
     const all = (size(app.book!).sections.get(section.id) ?? []).reduce((n, [, w]) => n + w, 0);
@@ -53,7 +53,7 @@
   $effect(() => {
     let settled: ReturnType<typeof setTimeout> | undefined, reading = false;
     const keep = () => {
-      if (!reading || app.focusing || document.hidden) return;
+      if (!reading || app.focusing && !app.clear || document.hidden) return;
       // The middle of the screen, which is also where the paragraph is put on the way back.
       const el = scrollY > 100 && [...article.querySelectorAll(".text[data-b]")].find((x) => !x.closest(".pop") && x.getBoundingClientRect().bottom > innerHeight / 2);
       app.place(section.id, (el && el.closest<HTMLElement>("[data-id]")?.dataset.id) || "");
@@ -250,4 +250,4 @@
     </div>
   {/if}
 </article>
-{#if app.focusing}{#key app.slides}<Focus {article} {section} {block} {arriving} last={!next} {asks} bind:gist onend={finish} />{/key}{/if}
+{#if app.focusing}{#key app.slides ? "slides" : app.full}<Focus {article} {section} {block} {arriving} last={!next} {asks} bind:gist onend={finish} />{/key}{/if}

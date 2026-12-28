@@ -589,4 +589,7 @@ export const AMHARIC: Record<string, string> = {
   "Your highlights": "ያደመቋቸው",
   "Look inside": "ውስጡን ይመልከቱ",
   "Mentioned in": "የተጠቀሰባቸው ማስታወሻዎች",
+  "Read the page full screen": "ገጹን በሙሉ ስክሪን ያንብቡ",
+  "The same choices count when you read the page full screen, with D.": "እነዚህ ምርጫዎች በ D ገጹን በሙሉ ስክሪን ሲያነቡም ይሠራሉ።",
+  "light a sentence": "ዓረፍተ ነገር ያብሩ",
 };

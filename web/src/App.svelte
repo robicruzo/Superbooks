@@ -48,7 +48,7 @@
   $effect(() => { if (ready && page && (section || chapter || page === "notes" || page === "missed")) untrack(() => tabs.visit(page)); });
   $effect(() => { void app.route; menu = false; });
   $effect(() => { if (!notes) untrack(() => { tabs.note = ""; }); });
-  $effect(() => { if (app.slides && (!bookId || ready && page && !section)) app.present(false); });
+  $effect(() => { if ((app.slides || app.full) && (!bookId || ready && page && !section)) app.present(false); });
   $effect(() => {
     const name = section?.title ?? (chapter ? tr`Notes on ${chapter.title}` : page === "notes" ? tr`All notes` : page === "missed" ? (app.book?.graphs ? tr`Come back to these` : tr`Missed items`) : "");
     document.title = notes ? (app.route[1] ? `${app.route.at(-1)} · Superbooks` : tr`Notes · Superbooks`) : articles ? tr`Articles · Superbooks` : vocab ? tr`Vocab · Superbooks` : time ? tr`Reading time · Superbooks` : courses ? tr`Courses · Superbooks` : programming ? tr`Programming · Superbooks` : settings ? tr`Settings · Superbooks` : app.book && name ? app.book.article && section ? name : `${name} · ${short(app.book)}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
@@ -62,6 +62,7 @@
     if (typing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !section) return;
     if (app.focusing) return;      // the arrows move by sentence there
     if (e.key === "f") { e.preventDefault(); app.focusing = true; return; }
+    if (e.key === "d") { e.preventDefault(); app.present(true, true); return; }
     if (e.key === "s") { e.preventDefault(); app.present(true); return; }
     const i = app.sections.indexOf(section);
     const to = e.key === "ArrowRight" ? app.sections[i + 1] : e.key === "ArrowLeft" ? app.sections[i - 1] : undefined;
@@ -70,8 +71,8 @@
 </script>
 
 <svelte:window onkeydown={keys} />
-<!-- Esc leaves the full screen, and the slides with it, unless there's something open that it was meant for. -->
-<svelte:document onclickcapture={tabs.click} onauxclickcapture={tabs.click} onfullscreenchange={() => { if (!document.fullscreenElement && app.slides && !document.querySelector(".pace form, .goals, .pop")) app.present(false); }} />
+<!-- Esc leaves the full screen, and the slides or the page with it, unless there's something open that it was meant for. -->
+<svelte:document onclickcapture={tabs.click} onauxclickcapture={tabs.click} onfullscreenchange={() => { if (!document.fullscreenElement && (app.slides || app.full) && !document.querySelector(".pace form, .goals, .pop")) app.present(false); }} />
 
 {#if tabs.list.length && !(app.focusing && section)}<Strip />{/if}
 
@@ -98,8 +99,8 @@
 {:else if !bookId}
   {#key folder}<Library {folder} />{/key}
 {:else if ready}
-  <div class={["shell", { menu, focusing: app.focusing && section, big: app.big, slides: app.slides && section, redacted: app.slides && app.redacted, bare: app.cover !== "bars", ends: app.endMark === "last" || app.endMark === "always", ahead: app.endMark === "always", counted: app.endMark === "count", framed: app.framed, recalling: app.recalling, trail: app.trail }]}>
-    <Sidebar current={page ?? ""} onsearch={() => (searching = true)} onfocus={section ? () => { menu = false; app.focusing = true; } : undefined} onpresent={section ? () => { menu = false; app.present(true); } : undefined} />
+  <div class={["shell", { menu, focusing: app.focusing && section, dim: app.focusing && section && !app.clear, big: app.big, slides: app.slides && section, whole: app.full && section, redacted: (app.slides || app.full) && app.redacted, bare: app.cover !== "bars", ends: app.endMark === "last" || app.endMark === "always", ahead: app.endMark === "always", counted: app.endMark === "count", framed: app.framed, recalling: app.recalling, trail: app.trail }]}>
+    <Sidebar current={page ?? ""} onsearch={() => (searching = true)} onfocus={section ? () => { menu = false; app.focusing = true; } : undefined} onpresent={section ? (full) => { menu = false; app.present(true, full); } : undefined} />
     <button class="scrim" aria-label={tr`Close contents`} onclick={() => (menu = false)}></button>
     <main>
       <button class="contents" onclick={() => (menu = true)}>{tr`Contents`}</button>

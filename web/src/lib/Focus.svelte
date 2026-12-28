@@ -16,7 +16,7 @@
 
   /** Words on a slide. At the size of the slides, that's about ten lines. */
   const MOST = 100;
-  const slides = untrack(() => app.slides);
+  const slides = untrack(() => app.slides), full = untrack(() => app.full), screen = slides || full;
   /** How far you are towards a goal, and the keys and the time left on the slides, show only while the mouse moves, and for two seconds after. */
   let stirred = $state(false);
   let rest: ReturnType<typeof setTimeout> | undefined;
@@ -29,7 +29,8 @@
     clearTimeout(rest);
     rest = setTimeout(() => (stirred = false), 2000);
   }
-  let size = $state(Number(localStorage.getItem("slide-size")) || 1);
+  const sized = full ? "page-size" : "slide-size";
+  let size = $state(Number(localStorage.getItem(sized)) || (full ? 1.25 : 1));
 
   const chapter = untrack(() => app.chapterOf(section.id)!);
   const key = untrack(() => `place:${app.book!.id}:${section.id}`);
@@ -55,8 +56,8 @@
     if (goal.unit === "paragraphs" && !app.passed.has(id)) { app.passed.add(id); goal.done++; }
     return (goal.met = goal.done >= goal.of * (goal.unit === "minutes" ? 60 : 1));
   }
-  /** With the rest of a slide hidden, the text can come a line at a time. The steps are still its sentences: "at" is how far into the paragraph you are, and "row" the line that's lit. */
-  const lined = () => slides && app.redacted && app.reveal === "line";
+  /** With the rest hidden, the text can come a line at a time. The steps are still its sentences: "at" is how far into the paragraph you are, and "row" the line that's lit. */
+  const lined = () => screen && app.redacted && app.reveal === "line";
   let at = 0;
   let row = $state.raw<[number, number] | null>(null);
   const linesOf = (step: Step) => lines(step.els[0]!, step.slide?.part?.s ?? 0, Math.min(step.slide?.part?.e ?? Infinity, masked(step.els[0]!).length));
@@ -66,8 +67,8 @@
   function steps(): Step[] {
     const out: Step[] = [];
     const seen = new Set<HTMLElement>();
-    for (const el of article.querySelectorAll<HTMLElement>("figure, .table, .plate, div.code, .text[data-b]" + (slides ? ", .cards" : ""))) {
-      if (el.closest(".foot, .pop, .suggested" + (slides ? "" : ", .cards")) || el.parentElement!.closest(".table, .plate, div.code, .cards")) continue;
+    for (const el of article.querySelectorAll<HTMLElement>("figure, .table, .plate, div.code, .text[data-b]" + (screen ? ", .cards" : ""))) {
+      if (el.closest(".foot, .pop, .suggested" + (screen ? "" : ", .cards")) || el.parentElement!.closest(".table, .plate, div.code, .cards")) continue;
       const p = el.matches(".text") ? el.parentElement! : el;
       if (seen.has(p)) continue;
       seen.add(p);
@@ -139,9 +140,17 @@
     for (const el of article.querySelectorAll(".read")) el.classList.remove("read");
     for (const el of article.querySelectorAll(".now")) el.classList.remove("now");
     for (const el of article.querySelectorAll(".said")) el.classList.remove("said", "ended", "closing", "split");
+    for (const el of article.querySelectorAll(".past")) el.classList.remove("past");
   }
   function light(step: Step) {
     dark();
+    if (app.clear) { row = null; return range(step); }
+    // On the whole page, what's been read is every paragraph before this one too.
+    if (full && app.redacted && app.trail) for (const x of steps()) {
+      if (x.p === step.p) break;
+      for (const el of x.els) el.classList.add("past");
+      x.p.querySelector(":scope > .mk")?.classList.add("past");
+    }
     row = lined() && step.kind === "sentence" ? linesOf(step).findLast(([s], i) => !i || s <= at) ?? null : null;
     if (row) {
       at = Math.min(at, row[1] - 1);
@@ -150,18 +159,19 @@
     const lit = row ? { ...step, s: row[0], e: row[1] } : step, r = range(lit);
     if (step.kind === "sentence" && CSS.highlights) {
       // With the space on either side, so that a bar next to it doesn't touch the words.
-      CSS.highlights.set("now", new Highlight(slides && !row ? range({ ...step, s: Math.max(0, step.s - 1), e: Math.min(masked(step.els[0]!).length, step.e + 1) }) : r));
-      const before = slides && lit.s > 0 ? range({ ...step, s: 0, e: lit.s }) : undefined;
+      CSS.highlights.set("now", new Highlight(screen && !row ? range({ ...step, s: Math.max(0, step.s - 1), e: Math.min(masked(step.els[0]!).length, step.e + 1) }) : r));
+      const before = screen && lit.s > 0 ? range({ ...step, s: 0, e: lit.s }) : undefined;
       if (before) CSS.highlights.set("read", new Highlight(before));
-      for (const pic of step.els[0]!.querySelectorAll(slides ? ".pic, .sup" : ".pic")) if (r.intersectsNode(pic)) pic.classList.add("now"); else if (before?.intersectsNode(pic)) pic.classList.add("read");
+      for (const pic of step.els[0]!.querySelectorAll(screen ? ".pic, .sup" : ".pic")) if (r.intersectsNode(pic)) pic.classList.add("now"); else if (before?.intersectsNode(pic)) pic.classList.add("read");
     } else for (const el of step.els) el.classList.add("now");
-    if (slides && (step.kind === "sentence" || step.kind === "back")) { step.p.classList.add("said"); step.p.classList.toggle("ended", step.kind === "back" || closes(step)); step.p.classList.toggle("closing", step.slide?.n === step.slide?.of); step.p.classList.toggle("split", step.slide!.of > 1); }
+    if (screen && (step.kind === "sentence" || step.kind === "back")) { step.p.classList.add("said"); step.p.classList.toggle("ended", step.kind === "back" || closes(step)); step.p.classList.toggle("closing", step.slide?.n === step.slide?.of); step.p.classList.toggle("split", (step.slide?.of ?? 1) > 1); }
     for (const el of step.slide?.els ?? []) if (el !== step.p) el.classList.add("now");
     return r;
   }
 
   /** Text at the size of the slides, or smaller if what's on this one is too tall for the screen. A long table stays large enough to read, and the key moves down it. */
   function fit() {
+    if (full) { article.style.setProperty("--zoom", String(size)); if (now && lined()) light(now); }
     if (!slides) return;
     const zoom = Math.min(innerWidth * 0.85 / 660, innerHeight / 500) * size, room = innerHeight - 168;
     article.style.setProperty("--zoom", String(zoom));
@@ -199,6 +209,7 @@
 
   function show(step: Step | undefined, glide = true, to = step?.s ?? 0) {
     if (!step) return;
+    byHand = false;
     at = lined() ? to : step.s;
     clocked(step);
     now = step;
@@ -209,16 +220,39 @@
       return;
     }
     const box = light(step).getBoundingClientRect(), room = innerHeight;
-    if (step.kind !== "end") localStorage.setItem(key, JSON.stringify([step.id, step.s]));
+    if (row) at = row[0];
+    if (step.kind !== "end" && !app.clear) localStorage.setItem(key, JSON.stringify([step.id, at]));
     // A paragraph looked back on stays where it is, if all of it is in view.
     if (step.kind === "back" && box.top > 40 && box.bottom < room - 110) return;
-    const top = box.height > room * 0.7 || step.kind === "back" ? box.top - 60 : box.top + box.height / 2 - room * 0.45;
+    // The whole page keeps still while what's lit is well in view.
+    if (full && box.top > 70 && box.bottom < room * 0.75) return;
+    const top = full ? box.top - room * (app.clear || box.height > room * 0.5 ? 0.12 : 0.25) : box.height > room * 0.7 || step.kind === "back" ? box.top - 60 : box.top + box.height / 2 - room * 0.45;
     const still = !glide || matchMedia("(prefers-reduced-motion: reduce)").matches;
     scrollTo({ top: scrollY + top, behavior: still ? "instant" : "smooth" });
   }
 
+  /** On the whole page, which you can scroll away from what's lit. */
+  let byHand = false;
+  const away = () => { if (!now) return true; const box = range(row ? { ...now, s: row[0], e: row[1] } : now).getBoundingClientRect(); return box.bottom < 0 || box.top > innerHeight; };
+  const inView = (all: Step[]) => all.find((x) => x.kind !== "back" && range(x).getBoundingClientRect().top > 8) ?? all.at(-1);
+  function scrolled() {
+    if (!full || !byHand || app.clear || app.redacted || writing || choosing || app.recalling || app.goal?.met || !away()) return;
+    app.clear = true;
+    timing = undefined;
+    dark();
+    row = null;
+  }
+  /** Lights what's in view, or what was lit before you scrolled away. */
+  function pickUp(back: boolean) {
+    const to = now && (back || !away()) ? now : inView(steps());
+    app.clear = false;
+    moves++;
+    show(to, true, to === now ? at : undefined);
+  }
+
   const same = (a: Step, b: Step) => a.id === b.id && a.s === b.s && a.kind === b.kind;
   function move(by: 1 | -1) {
+    if (full && !app.goal?.met && (app.clear || away())) { pickUp(by < 0); return; }
     const all = steps();
     let i = now ? all.findIndex((x) => same(x, now!)) : -1;
     moves++;
@@ -268,6 +302,7 @@
 
   function redact() {
     app.setRedacted(!app.redacted);
+    if (app.redacted && app.clear) pickUp(false);
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
@@ -285,9 +320,11 @@
   }
 
   function resize(by: number) {
-    size = Math.min(1.6, Math.max(0.5, Math.round((size + by) * 100) / 100));
-    localStorage.setItem("slide-size", String(size));
+    const held = full ? now && !app.clear && !away() ? now : inView(steps()) : undefined, was = held && range(held).getBoundingClientRect().top;
+    size = Math.min(full ? 2.2 : 1.6, Math.max(0.5, Math.round((size + by) * 100) / 100));
+    localStorage.setItem(sized, String(size));
     fit();
+    if (held) scrollBy({ top: range(held).getBoundingClientRect().top - was!, behavior: "instant" });
   }
 
   function keep() {
@@ -313,17 +350,19 @@
       return;
     }
     if (e.key === " " && on.closest("button, a, [data-term]")) return;
+    if (/^(ArrowDown|ArrowUp|PageDown|PageUp|Home|End)$/.test(e.key)) byHand = true;
+    if (app.clear && /^(ArrowUp|n|a)$/.test(e.key)) return;
     const act = e.key === "ArrowRight" || e.key === " " && !e.shiftKey ? () => move(1) : e.key === "ArrowLeft" || e.key === " " ? () => move(-1) : e.key === "ArrowUp" ? again
       : e.key === "n" && (now?.kind === "back" || !app.stops && now?.kind === "sentence" && closes(now)) ? () => { writing = true; }
-      : e.key === "a" && asks && now?.kind === "end" ? turnRecall : e.key === "g" ? () => { choosing = true; } : e.key === "p" ? turnStops : e.key === "s" ? () => app.present(!slides)
-      : slides ? (e.key === "r" ? redact : e.key === "t" && app.redacted ? turnTrail : e.key === "+" || e.key === "=" ? () => resize(0.05) : e.key === "-" ? () => resize(-0.05) : undefined) : e.key === "b" ? turnBig : undefined;
+      : e.key === "a" && asks && now?.kind === "end" ? turnRecall : e.key === "g" ? () => { choosing = true; } : e.key === "p" ? turnStops : e.key === "s" ? () => app.present(!slides) : e.key === "d" ? () => app.present(!full, true)
+      : screen ? (e.key === "r" ? redact : e.key === "t" && app.redacted ? turnTrail : e.key === "+" || e.key === "=" ? () => resize(0.05) : e.key === "-" ? () => resize(-0.05) : undefined) : e.key === "b" ? turnBig : undefined;
     if (act) { e.preventDefault(); if (now) act(); }      // not before the place has been found
   }
 
   /** Clicking a sentence goes to it. */
   function click(e: MouseEvent) {
     const on = e.target as HTMLElement;
-    if (app.recalling || !article.contains(on) || on.closest("a, button, textarea, input, [data-term], [data-h], .pop") || !getSelection()?.isCollapsed) return;
+    if (app.recalling || app.clear || !article.contains(on) || on.closest("a, button, textarea, input, [data-term], [data-h], .pop") || !getSelection()?.isCollapsed) return;
     const all = steps(), spot = document.caretRangeFromPoint?.(e.clientX, e.clientY);
     const to = all.find((x) => x.kind === "sentence" ? spot && range(x).isPointInRange(spot.startContainer, spot.startOffset) : x.kind === "whole" && x.els.some((el) => el.contains(on)));
     if (!to) return;
@@ -337,12 +376,16 @@
   onMount(() => {
     (document.activeElement as HTMLElement | null)?.blur();
     // After the page has settled, so that its own scrolling doesn't win.
+    fit();
     const frame = requestAnimationFrame(() => {
       const all = steps();
       let kept: [string, number] | null = null;
       try { kept = JSON.parse(localStorage.getItem(key) ?? "null"); } catch { /* start afresh */ }
       const place = kept && all.findLast((x) => x.kind !== "end" && x.id === kept[0] && x.s <= kept[1]);
       const view = all.find((x) => range(x).getBoundingClientRect().bottom > 90);
+      const from = full && !arriving && app.from ? all.find((x) => x.id === app.from) : undefined;
+      if (from && !(place && range(place).getBoundingClientRect().top > 0 && range(place).getBoundingClientRect().bottom < innerHeight)) { show(from, false); return; }
+      if (full && app.clear && !place && !block) { now = all[0]; scrollTo(0, 0); return; }
       show(place ?? (slides && !arriving && app.from ? all.find((x) => x.id === app.from) : undefined) ?? (block ? all.find((x) => x.id === block || x.els.some((el) => el.dataset.id === block)) : undefined) ?? (!slides && !arriving && scrollY > 200 ? view : undefined) ?? all[0], false, place && place.kind === "sentence" ? Math.max(kept![1], place.s) : undefined);
     });
     const clock = setInterval(() => { if (app.goal?.unit === "minutes" && !app.goal.met && !choosing && !document.hidden) app.goal.done++; }, 1000);
@@ -351,11 +394,11 @@
     if (slides) watch.observe(article);
     return () => {
       cancelAnimationFrame(frame); clearInterval(clock); app.recalling = false; clearTimeout(rest); watch.disconnect(); dark();
-      if (!slides) return;
-      const was = now;
+      if (!screen) return;
+      const here = app.from, was = here ? steps().find((x) => x.id === here) : now;
       for (const el of article.querySelectorAll(".slide")) el.classList.remove("slide");
       app.slide = app.from = null;
-      void tick().then(() => { if (!app.focusing && was?.p.isConnected) scrollBy({ top: range(was).getBoundingClientRect().top - innerHeight / 3, behavior: "instant" }); });      // back on the page, where you were
+      void tick().then(() => { if (!app.focusing && was?.p.isConnected) scrollBy({ top: range(was).getBoundingClientRect().top - (here ? 90 : innerHeight / 3), behavior: "instant" }); });      // back on the page, where you were
     };
   });
 
@@ -363,7 +406,7 @@
   $effect(() => {
     for (const h of app.saved.highlights) void h.color;
     void app.editing;
-    void [app.redacted, app.reveal];
+    void [app.redacted, app.reveal, app.trail];
     void tick().then(() => {
       if (!now) return;
       const step = steps().find((x) => same(x, now!));
@@ -373,7 +416,7 @@
   const attend = (el: HTMLElement) => el.focus({ preventScroll: true });
 </script>
 
-<svelte:window onkeydown={keys} onclick={click} onresize={fit} onmousemove={stir} />
+<svelte:window onkeydown={keys} onclick={click} onresize={fit} onmousemove={stir} onscroll={scrolled} onwheel={() => (byHand = true)} ontouchmove={() => (byHand = true)} />
 
 {#snippet choice()}<button onclick={turnStops}><kbd>P</kbd> {app.stops ? tr`don’t stop after paragraphs` : tr`stop after paragraphs`}</button>{/snippet}
 
@@ -383,11 +426,11 @@
   <p class={["goal", { still: !stirred }]}>{app.goal.unit === "paragraphs" ? tr`${app.goal.done} of ${app.goal.of} paragraphs` : left > 1 ? tr`${left} minutes left` : left === 1 ? tr`Last minute` : tr`Time’s up after this paragraph`}</p>
 {/if}
 
-{#if slides && !app.book!.reference && app.minutesLeft}
+{#if screen && !app.book!.reference && app.minutesLeft}
   <p class={["time-left", { away: !stirred }]}>{tr`${lasting(app.minutesLeft, true)} left`}</p>
 {/if}
 
-<div class={["pace", { still: slides && quiet }]}>
+<div class={["pace", { still: screen && quiet }]}>
   {#if app.recalling}
     <form onsubmit={(e) => { e.preventDefault(); answer(); }}>
       <label for="recall">{app.book!.article ? tr`What was this article about?` : tr`What was this section about?`}</label>
@@ -406,6 +449,8 @@
       <input bind:value={line} {@attach attend} aria-label={tr`Its point, in your words`} placeholder={tr`Its point, in your words`} onkeydown={(e) => { if (e.key === "Escape") { e.stopPropagation(); writing = false; } }} />
       <span><kbd>Return</kbd> {app.book!.article ? tr`saves it to this article’s notes` : tr`saves it to this chapter’s notes`}</span>
     </form>
+  {:else if app.clear}
+    <p class="keys-list"><kbd>Space</kbd> {tr`light a sentence`} <button onclick={redact}><kbd>R</kbd> {app.reveal === "line" ? tr`hide the other lines` : tr`hide the other sentences`}</button> {@render aim()} <kbd>+</kbd><kbd>-</kbd> {tr`size`} <kbd>Esc</kbd> {tr`leave`}</p>
   {:else if now?.kind === "back"}
     <p><strong>{tr`What was the point?`}</strong></p>
     <p class="keys-list"><kbd>Space</kbd> {tr`go on`} <kbd>↑</kbd> {tr`read it again`} <kbd>N</kbd> {tr`write it down`} {@render choice()}</p>
@@ -413,8 +458,8 @@
     <p><strong>{app.book!.article ? tr`That’s the end of this article.` : tr`That’s the end of this section.`}</strong></p>
     <p class="keys-list"><kbd>Space</kbd> {app.book!.article ? tr`move it to the archive` : last ? tr`finish` : tr`go on to the next one`} <kbd>Esc</kbd> {tr`stop here`}{#if asks} <button onclick={turnRecall}><kbd>A</kbd> {app.recall ? app.book!.article ? tr`stop asking about articles` : tr`stop asking about sections` : app.book!.article ? tr`ask me what each article was about` : tr`ask me what each section was about`}</button>{/if}</p>
   {:else if now}
-    {#if !slides}<p>{now.kind === "whole" ? "\u00a0" : now.left ? now.left === 1 ? tr`1 more sentence in this paragraph` : tr`${now.left} more sentences in this paragraph` : tr`Last sentence of this paragraph`}</p>{/if}
-    {#if slides || moves < 4}<p class="keys-list"><kbd>Space</kbd> {tr`next`} <kbd>←</kbd> {tr`back`} <kbd>↑</kbd> {tr`start of the paragraph`} {@render choice()} {@render aim()} {#if slides}<button onclick={redact}><kbd>R</kbd> {app.reveal === "line" ? app.redacted ? tr`show the other lines` : tr`hide the other lines` : app.redacted ? tr`show the other sentences` : tr`hide the other sentences`}</button>{#if app.redacted} <button onclick={turnTrail}><kbd>T</kbd> {app.trail ? tr`hide what you’ve read too` : tr`show what you’ve read`}</button>{/if} <kbd>+</kbd><kbd>-</kbd> {tr`size`}{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? tr`smaller text` : tr`bigger text`}</button>{/if} <kbd>Esc</kbd> {tr`leave`}</p>{/if}
+    {#if !screen}<p>{now.kind === "whole" ? "\u00a0" : now.left ? now.left === 1 ? tr`1 more sentence in this paragraph` : tr`${now.left} more sentences in this paragraph` : tr`Last sentence of this paragraph`}</p>{/if}
+    {#if screen || moves < 4}<p class="keys-list"><kbd>Space</kbd> {tr`next`} <kbd>←</kbd> {tr`back`} <kbd>↑</kbd> {tr`start of the paragraph`} {@render choice()} {@render aim()} {#if screen}<button onclick={redact}><kbd>R</kbd> {app.reveal === "line" ? app.redacted ? tr`show the other lines` : tr`hide the other lines` : app.redacted ? tr`show the other sentences` : tr`hide the other sentences`}</button>{#if app.redacted} <button onclick={turnTrail}><kbd>T</kbd> {app.trail ? tr`hide what you’ve read too` : tr`show what you’ve read`}</button>{/if} <kbd>+</kbd><kbd>-</kbd> {tr`size`}{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? tr`smaller text` : tr`bigger text`}</button>{/if} <kbd>Esc</kbd> {tr`leave`}</p>{/if}
   {/if}
 </div>
 {#if now?.slide && now.slide.of > 1 && app.endMark !== "count"}<p class={["part-of", { away: app.countRests && !stirred }]} aria-label={tr`Part ${now.slide.n} of ${now.slide.of} of this paragraph`}>{now.slide.n}/{now.slide.of}</p>{/if}

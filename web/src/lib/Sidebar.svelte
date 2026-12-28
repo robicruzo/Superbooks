@@ -7,7 +7,7 @@
   import Star from "./Star.svelte";
   import Tick from "./Tick.svelte";
 
-  let { current, onsearch, onfocus, onpresent }: { current: string; onsearch: () => void; onfocus?: () => void; onpresent?: () => void } = $props();
+  let { current, onsearch, onfocus, onpresent }: { current: string; onsearch: () => void; onfocus?: () => void; onpresent?: (full: boolean) => void } = $props();
   const book = $derived(app.book!);
   const here = $derived(book.chapters.find((c) => current.startsWith(c.id + ".")));
   let nav: HTMLElement;
@@ -40,7 +40,8 @@
     </p>{/if}
     <button class="find" onclick={onsearch}><span>{book.article ? tr`Search article and notes` : tr`Search book and notes`}</span><kbd>/</kbd></button>
     {#if onfocus}<button class="find" onclick={onfocus}><span>{tr`Read one sentence at a time`}</span><kbd>F</kbd></button>{/if}
-    {#if onpresent}<button class="find" onclick={onpresent}><span>{tr`Read as slides`}</span><kbd>S</kbd></button>{/if}
+    {#if onpresent}<button class="find" onclick={() => onpresent(true)}><span>{tr`Read the page full screen`}</span><kbd>D</kbd></button>
+    <button class="find" onclick={() => onpresent(false)}><span>{tr`Read as slides`}</span><kbd>S</kbd></button>{/if}
   </header>
 
   <nav bind:this={nav} aria-label={tr`Contents`}>

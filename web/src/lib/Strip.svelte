@@ -4,9 +4,13 @@
   import { tabs } from "./tabs.svelte";
 
   const here = $derived(app.route[0] ?? "");
-  // The tab that's open is kept in sight.
+  // The tab that's open is kept in sight. Only the strip scrolls: scrollIntoView would take the page along.
   let list: HTMLElement;
-  $effect(() => { void tabs.here; void tabs.list.length; list.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" }); });
+  $effect(() => {
+    void tabs.here; void tabs.list.length;
+    const tab = list.querySelector("[aria-current]")?.closest(".tab")?.getBoundingClientRect(), box = list.getBoundingClientRect();
+    if (tab) list.scrollLeft += Math.min(0, tab.left - box.left) || Math.max(0, tab.right - box.right);
+  });
 </script>
 
 <div class="strip">
