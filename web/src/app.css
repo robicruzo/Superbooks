@@ -575,7 +575,9 @@ textarea::placeholder { color: var(--soft); }
 .focusing.slides .slide { margin-top: 0; margin-bottom: 14px; }
 .focusing.slides article > .slide:last-of-type { margin-bottom: 0; }
 .slides .pace { min-height: 0; transition: opacity .25s; }
-.slides .keys-list { transition: opacity .25s; }
+/* Clear of the time left and the part count in the corners. */
+.slides .keys-list { margin-inline: 150px; transition: opacity .25s; }
+@media (max-width: 900px) { .slides .keys-list { margin: 0 0 36px; } }
 .slides .pace.still .keys-list { opacity: 0; pointer-events: none; }
 .slides .pace.still:not(:has(strong)) { opacity: 0; pointer-events: none; }
 .slides:has(.pace.still) { cursor: none; }
@@ -612,7 +614,8 @@ textarea::placeholder { color: var(--soft); }
 .redacted.framed .said { outline: 1px solid var(--soft); outline-offset: 18px; }
 .redacted.framed article .slide:has(+ .said), .redacted.framed article .said:has(+ .slide) { margin-bottom: 34px; }
 .time-left { position: fixed; left: 26px; bottom: 20px; z-index: 10; margin: 0; color: var(--soft); font: 15px/1.4 var(--sans); font-variant-numeric: tabular-nums; transition: opacity .25s; }
-.time-left.away { opacity: 0; }
+.part-of { transition: opacity .25s; }
+:is(.time-left, .part-of).away { opacity: 0; }
 .part-of { position: fixed; right: 26px; bottom: 20px; z-index: 10; color: var(--soft); font: 20px/1 var(--sans); font-variant-numeric: tabular-nums; }
 ::highlight(now) { color: var(--ink); }
 .pic::highlight(now) { color: transparent; }

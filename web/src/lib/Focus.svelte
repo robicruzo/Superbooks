@@ -17,7 +17,7 @@
   /** Words on a slide. At the size of the slides, that's about ten lines. */
   const MOST = 100;
   const slides = untrack(() => app.slides);
-  /** How far you are towards a goal, and the keys on the slides, show only while the mouse moves, and for two seconds after. */
+  /** How far you are towards a goal, and the keys and the time left on the slides, show only while the mouse moves, and for two seconds after. */
   let stirred = $state(false);
   let rest: ReturnType<typeof setTimeout> | undefined;
   let spot = "";
@@ -364,7 +364,7 @@
 {/if}
 
 {#if slides && !app.book!.reference && app.minutesLeft}
-  <p class={["time-left", { away: !quiet }]}>{tr`${lasting(app.minutesLeft, true)} left`}</p>
+  <p class={["time-left", { away: !stirred }]}>{tr`${lasting(app.minutesLeft, true)} left`}</p>
 {/if}
 
 <div class={["pace", { still: slides && quiet }]}>
@@ -397,4 +397,4 @@
     {#if slides || moves < 4}<p class="keys-list"><kbd>Space</kbd> {tr`next`} <kbd>←</kbd> {tr`back`} <kbd>↑</kbd> {tr`start of the paragraph`} {@render choice()} {@render aim()} {#if slides}<button onclick={redact}><kbd>R</kbd> {app.redacted ? tr`show the other sentences` : tr`hide the other sentences`}</button>{#if app.redacted} <button onclick={turnTrail}><kbd>T</kbd> {app.trail ? tr`hide what you’ve read too` : tr`show what you’ve read`}</button>{/if} <kbd>+</kbd><kbd>-</kbd> {tr`size`}{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? tr`smaller text` : tr`bigger text`}</button>{/if} <kbd>Esc</kbd> {tr`leave`}</p>{/if}
   {/if}
 </div>
-{#if now?.slide && now.slide.of > 1 && app.endMark !== "count"}<p class="part-of" aria-label={tr`Part ${now.slide.n} of ${now.slide.of} of this paragraph`}>{now.slide.n}/{now.slide.of}</p>{/if}
+{#if now?.slide && now.slide.of > 1 && app.endMark !== "count"}<p class={["part-of", { away: app.countRests && !stirred }]} aria-label={tr`Part ${now.slide.n} of ${now.slide.of} of this paragraph`}>{now.slide.n}/{now.slide.of}</p>{/if}

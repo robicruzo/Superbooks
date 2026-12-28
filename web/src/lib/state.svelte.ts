@@ -51,6 +51,7 @@ class App {
   cover = $state<Cover>(localStorage.getItem("cover") === "nothing" ? "nothing" : "bars");      // and this in their place
   framed = $state(localStorage.getItem("framed") === "on");      // with a box around the paragraph
   endMark = $state<EndMark>(endMark());
+  countRests = $state(localStorage.getItem("count") === "moving");      // the 1/2 shows only while the mouse moves
   trail = $state(localStorage.getItem("trail") === "on");      // hiding only the sentences still to come
   slide = $state.raw<{ id: string; s: number; e: number } | null>(null);      // the part of a long paragraph that's on the screen
   goal = $state<Goal | null>(goal());
@@ -61,6 +62,7 @@ class App {
 
   setCover(to: Cover) { this.cover = to; localStorage.setItem("cover", to); }
   setFramed(on: boolean) { this.framed = on; localStorage.setItem("framed", on ? "on" : "off"); }
+  setCountRests(on: boolean) { this.countRests = on; localStorage.setItem("count", on ? "moving" : "always"); }
   setEndMark(to: EndMark) { this.endMark = to; localStorage.setItem("endmark", to); }
 
   present(on: boolean) {

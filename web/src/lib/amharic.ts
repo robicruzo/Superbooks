@@ -531,4 +531,7 @@ export const AMHARIC: Record<string, string> = {
   "When a paragraph is split over several slides, the ■ shows on the slide where it ends, and the count in the corner goes away.": "አንድ አንቀጽ በብዙ ስላይዶች ሲከፈል፣ ■ በሚያበቃበት ስላይድ ላይ ይታያል፤ በጥጉ ያለው ቁጥርም ይጠፋል።",
   "You see from the first sentence how far the paragraph goes.": "አንቀጹ እስከ የት እንደሚሄድ ከመጀመሪያው ዓረፍተ ነገር ጀምሮ ይታያል።",
   "■ where the paragraph ends": "■ አንቀጹ በሚያበቃበት ቦታ",
+  "It comes and goes with the keys and the time left.": "ከቁልፎቹና ከቀረው ጊዜ ጋር አብሮ ይታያል፣ አብሮም ይጠፋል።",
+  "Part count (1/2) on split paragraphs": "በተከፈሉ አንቀጾች ላይ የክፍል ቁጥር (1/2)",
+  "When the mouse moves": "አይጡ ሲንቀሳቀስ",
 };

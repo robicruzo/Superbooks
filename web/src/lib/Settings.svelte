@@ -77,13 +77,20 @@
       {#each MARKS as m (m.is)}<label><input type="radio" name="endmark" value={m.is} checked={app.endMark === m.is} onchange={() => app.setEndMark(m.is)} />{m.name}</label>{/each}
       {#if app.endMark !== "off"}<p>{MARKS.find((m) => m.is === app.endMark)!.what}</p>{/if}
     </fieldset>
+    {#if app.endMark !== "count"}
+      <fieldset class="choice">
+        <legend>{tr`Part count (1/2) on split paragraphs`}</legend>
+        {#each [[false, tr`Always`], [true, tr`When the mouse moves`]] as const as [is, name] (is)}<label><input type="radio" name="count" value={is} checked={app.countRests === is} onchange={() => app.setCountRests(is)} />{name}</label>{/each}
+        {#if app.countRests}<p>{tr`It comes and goes with the keys and the time left.`}</p>{/if}
+      </fieldset>
+    {/if}
     <!-- The last slide of a split paragraph, on its first sentence and on its last. -->
     <div class="samples">
       {#each [false, true] as end}
         <figure>
           <div class={["sample", app.cover, { framed: app.framed }]} aria-hidden="true">
             <p>{#if end}<i>{tr`One paragraph fills the screen.`} {tr`You read it a sentence at a time.`}</i> {tr`The last one ends it.`}{:else}{tr`One paragraph fills the screen.`} <i>{tr`You read it a sentence at a time.`} {tr`The last one ends it.`}</i>{/if}{#if app.endMark === "always" || app.endMark === "count" || end && app.endMark === "last"}<b>&nbsp;■</b>{/if}</p>
-            {#if app.endMark !== "count"}<small>2/2</small>{/if}
+            {#if app.endMark !== "count" && !app.countRests}<small>2/2</small>{/if}
           </div>
           <figcaption>{end ? tr`On the last sentence` : tr`On the first sentence`}</figcaption>
         </figure>
