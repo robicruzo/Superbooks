@@ -58,10 +58,10 @@ def main():
     if import_sosis.find(pdf): return report(import_sosis.Sosis(pdf, shelf).run())
     if import_tetlock.find(pdf): return report(import_tetlock.Tetlock(pdf, shelf).run())
     if import_tooze.find(pdf): return report(import_tooze.Tooze(pdf, shelf).run())
-    import import_ancients, import_austen, import_bewketu, import_elements, import_ethics, import_ideas, import_lolita, import_novels, import_scans, import_worlds
+    import import_ancients, import_austen, import_bewketu, import_elements, import_ethics, import_hanson, import_ideas, import_lolita, import_novels, import_scans, import_worlds
     if import_lolita.find(pdf): return report(import_lolita.Lolita(pdf, shelf).run())
     if import_bewketu.find(pdf): return report(import_bewketu.Beyond(pdf, shelf).run())
-    if book := import_novels.find(pdf) or import_ideas.find(pdf) or import_worlds.find(pdf) or import_ancients.find(pdf) or import_ethics.find(pdf) or import_elements.find(pdf) or import_scans.find(pdf): return report(book(pdf, shelf).run())
+    if book := import_novels.find(pdf) or import_ideas.find(pdf) or import_worlds.find(pdf) or import_ancients.find(pdf) or import_ethics.find(pdf) or import_elements.find(pdf) or import_scans.find(pdf) or import_hanson.find(pdf): return report(book(pdf, shelf).run())
     if import_austen.find(pdf):
         for book in import_austen.run(pdf, shelf): report(book)
         return
