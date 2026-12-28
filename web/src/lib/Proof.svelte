@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./lang";
   import { untrack } from "svelte";
   import type { BoxBlock } from "../../../server/types";
   import Blocks from "./Blocks.svelte";
@@ -17,13 +18,13 @@
 </script>
 
 <section class={["proof", { solution: solved }]} data-id={box.id} aria-label={box.title}>
-  {#if !solved || !["Solution", "Answer", "Answers"].includes(box.title) || mark && !shown}<h3>{box.title}{#if mark && !shown}<span class="mark {mark}">{mark === "right" ? "Right" : "Missed"}</span>{/if}</h3>{/if}
-  <textarea class="grow" rows="1" aria-label={solved ? "Your own answer" : "Your own proof"} placeholder={solved ? "Try it yourself first" : "Try the proof yourself"} value={app.saved.answers[item] ?? ""} oninput={(e) => app.setAnswer(item, e.currentTarget.value)}></textarea>
+  {#if !solved || !["Solution", "Answer", "Answers"].includes(box.title) || mark && !shown}<h3>{box.title}{#if mark && !shown}<span class="mark {mark}">{mark === "right" ? tr`Right` : tr`Missed`}</span>{/if}</h3>{/if}
+  <textarea class="grow" rows="1" aria-label={solved ? tr`Your own answer` : tr`Your own proof`} placeholder={solved ? tr`Try it yourself first` : tr`Try the proof yourself`} value={app.saved.answers[item] ?? ""} oninput={(e) => app.setAnswer(item, e.currentTarget.value)}></textarea>
   {#if shown}
     <div class="shown"><Blocks blocks={box.blocks} /></div>
-    <div class="judge" role="group" aria-label="How did you do?">
-      {#each [["right", "I got it right"], ["missed", "I missed it"]] as const as [m, words]}<button class={m} aria-pressed={mark === m} onclick={() => app.setMark(item, mark === m ? null : m)}>{words}</button>{/each}
+    <div class="judge" role="group" aria-label={tr`How did you do?`}>
+      {#each [["right", tr`I got it right`], ["missed", tr`I missed it`]] as const as [m, words]}<button class={m} aria-pressed={mark === m} onclick={() => app.setMark(item, mark === m ? null : m)}>{words}</button>{/each}
     </div>
   {/if}
-  <button class="quiet" aria-expanded={shown} onclick={() => (shown = !shown)}>{shown ? "Hide" : "Show"} {solved ? `the ${/^answer/i.test(box.title) ? box.title.toLowerCase().replace(/ and hints$/, "") : "solution"}` : "the book’s proof"}</button>
+  <button class="quiet" aria-expanded={shown} onclick={() => (shown = !shown)}>{!solved ? (shown ? tr`Hide the book’s proof` : tr`Show the book’s proof`) : !/^answer/i.test(box.title) ? (shown ? tr`Hide the solution` : tr`Show the solution`) : /^answers/i.test(box.title) ? (shown ? tr`Hide the answers` : tr`Show the answers`) : shown ? tr`Hide the answer` : tr`Show the answer`}</button>
 </section>

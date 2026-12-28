@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { brief, lasting, tr, word } from "./lang";
   import type { Chapter, TextBlock } from "../../../server/types";
-  import { brief, lasting, pace, size } from "../../../server/pace";
+  import { pace, size } from "../../../server/pace";
   import { apart, app, folderPath, short } from "./state.svelte";
   import BookTags from "./BookTags.svelte";
   import Star from "./Star.svelte";
@@ -27,25 +28,25 @@
 
 <aside>
   <header>
-    <a class="back" href={book.article ? "#/articles" : book.course ? "#/courses" : book.programming ? "#/programming" : book.folder ? folderPath(book.folder) : "#/"}>{book.article ? "Articles" : book.course ? "Courses" : book.programming ? "Programming" : book.folder?.split("/").at(-1) ?? "Library"}</a>
+    <a class="back" href={book.article ? "#/articles" : book.course ? "#/courses" : book.programming ? "#/programming" : book.folder ? folderPath(book.folder) : "#/"}>{book.article ? tr`Articles` : book.course ? tr`Courses` : book.programming ? tr`Programming` : book.folder?.split("/").at(-1) ?? tr`Library`}</a>
     {#if apart(book) || book.article}<p class="book">{short(book)}</p>
     {:else}<div class="named"><p class="book">{short(book)}</p><Star id={book.id} title={short(book)} on={app.saved.star} /></div>
     {#key book.id}<BookTags />{/key}{/if}
-    {#if !book.reference && !book.article}<progress max={total} value={done} aria-label="Sections complete"></progress>
-    <p class="count">{done} of {total} sections complete</p>{/if}
+    {#if !book.reference && !book.article}<progress max={total} value={done} aria-label={tr`Sections complete`}></progress>
+    <p class="count">{tr`${done} of ${total} sections complete`}</p>{/if}
     {#if !book.reference || app.saved.time.seconds >= 60}<p class="count left">
-      {#if !book.reference && app.minutesLeft}<span>About {lasting(app.minutesLeft, true)} left</span>{/if}
-      {#if app.saved.time.seconds >= 60}<a href="#/time" title="Your reading time">{lasting(app.saved.time.seconds / 60)} spent{usual ? `, about ${brief(usual / pace(app.saved.all, app.saved.time) * 60)} a paragraph` : ""}</a>{/if}
+      {#if !book.reference && app.minutesLeft}<span>{tr`About ${lasting(app.minutesLeft, true)} left`}</span>{/if}
+      {#if app.saved.time.seconds >= 60}<a href="#/time" title={tr`Your reading time`}>{tr`${lasting(app.saved.time.seconds / 60)} spent`}{usual ? tr`, about ${brief(usual / pace(app.saved.all, app.saved.time) * 60)} a paragraph` : ""}</a>{/if}
     </p>{/if}
-    <button class="find" onclick={onsearch}><span>Search {book.article ? "article" : "book"} and notes</span><kbd>/</kbd></button>
-    {#if onfocus}<button class="find" onclick={onfocus}><span>Read one sentence at a time</span><kbd>F</kbd></button>{/if}
-    {#if onpresent}<button class="find" onclick={onpresent}><span>Read as slides</span><kbd>S</kbd></button>{/if}
+    <button class="find" onclick={onsearch}><span>{book.article ? tr`Search article and notes` : tr`Search book and notes`}</span><kbd>/</kbd></button>
+    {#if onfocus}<button class="find" onclick={onfocus}><span>{tr`Read one sentence at a time`}</span><kbd>F</kbd></button>{/if}
+    {#if onpresent}<button class="find" onclick={onpresent}><span>{tr`Read as slides`}</span><kbd>S</kbd></button>{/if}
   </header>
 
-  <nav bind:this={nav} aria-label="Contents">
+  <nav bind:this={nav} aria-label={tr`Contents`}>
     {#each book.chapters as c, i (c.id)}
       {#if i > 0 && c.part !== book.chapters[i - 1]!.part}
-        <p class="part">{c.part ?? "Reference"}</p>
+        <p class="part">{c.part ?? tr`Reference`}</p>
       {/if}
       <a class={["chapter", { open: c === here }]} aria-current={c.sections.length === 1 && c.sections[0]!.id === current && !book.reference && c.sections[0]!.title === c.title ? "page" : undefined} href="#/{book.id}/{c.sections[0]!.id}">
         <span class="num">{number(c)}</span>
@@ -57,7 +58,7 @@
           {#each !book.reference && c.sections.length === 1 && c.sections[0]!.title === c.title ? [] : c.sections as s, j (s.id)}
             <li class={{ nested: s.sub }}>
               <a href="#/{book.id}/{s.id}" aria-current={s.id === current ? "page" : undefined}>
-                <span>{s.with ? s.with : j === 0 && s.title === c.title && c.sections.length > 1 ? "Opening" : s.title}</span>
+                <span>{s.with ? s.with : j === 0 && s.title === c.title && c.sections.length > 1 ? tr`Opening` : s.title}</span>
                 {#if app.done.has(s.id)}<Tick />{/if}
               </a>
               {#if book.reference && s.id === current && heads.length}
@@ -66,7 +67,7 @@
             </li>
           {/each}
           <li class="mine">
-            <a href="#/{book.id}/{c.id}.notes" aria-current={current === `${c.id}.notes` ? "page" : undefined}>My notes on this {c.label.match(/^(Lesson|Essay|Selection) /)?.[1]!.toLowerCase() ?? (book.article ? "article" : "chapter")}</a>
+            <a href="#/{book.id}/{c.id}.notes" aria-current={current === `${c.id}.notes` ? "page" : undefined}>{tr`My notes on this ${word(c.label.match(/^(Lesson|Essay|Selection) /)?.[1]!.toLowerCase() ?? (book.article ? "article" : "chapter"))}`}</a>
           </li>
         </ul>
       {/if}
@@ -74,11 +75,11 @@
   </nav>
 
   <footer>
-    <a href="#/{book.id}/notes" aria-current={current === "notes" ? "page" : undefined}>All notes</a>
-    {#if app.missed.length}<a href="#/{book.id}/missed" aria-current={current === "missed" ? "page" : undefined}>{book.graphs ? "Come back to" : "Missed items"} ({app.missed.length})</a>{/if}
-    <label>Theme
+    <a href="#/{book.id}/notes" aria-current={current === "notes" ? "page" : undefined}>{tr`All notes`}</a>
+    {#if app.missed.length}<a href="#/{book.id}/missed" aria-current={current === "missed" ? "page" : undefined}>{book.graphs ? tr`Come back to` : tr`Missed items`} ({app.missed.length})</a>{/if}
+    <label>{tr`Theme`}
       <select value={app.theme} onchange={(e) => app.setTheme(e.currentTarget.value)}>
-        <option value="auto">Match Mac</option><option value="light">Light</option><option value="dark">Dark</option>
+        <option value="auto">{tr`Match Mac`}</option><option value="light">{tr`Light`}</option><option value="dark">{tr`Dark`}</option>
       </select>
     </label>
   </footer>

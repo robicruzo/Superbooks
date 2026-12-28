@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr, words as many } from "./lang";
   import { around, blank, same, sitting, today, type Word } from "../../../server/words";
   import ImportWords from "./ImportWords.svelte";
   import Meaning from "./Meaning.svelte";
@@ -32,27 +33,27 @@
   function drop(w: Word) { gone = w; edited = null; app.dropWord(w.id); }
 
   const when = (w: Word) => {
-    if (w.known) return "You know it";
-    if (!w.def.trim()) return "No meaning yet";
-    if (!w.step) return "New";
+    if (w.known) return tr`You know it`;
+    if (!w.def.trim()) return tr`No meaning yet`;
+    if (!w.step) return tr`New`;
     const n = w.due - day;
-    return n <= 0 ? "Due today" : n === 1 ? "Due tomorrow" : n < 14 ? `Due in ${n} days` : n < 60 ? `Due in ${Math.round(n / 7)} weeks` : `Due in ${Math.round(n / 30)} months`;
+    return n <= 0 ? tr`Due today` : n === 1 ? tr`Due tomorrow` : n < 14 ? tr`Due in ${n} days` : n < 60 ? tr`Due in ${Math.round(n / 7)} weeks` : tr`Due in ${Math.round(n / 30)} months`;
   };
   const focus = (el: HTMLElement) => el.focus();
 </script>
 
 {#snippet form()}
   <form class="edit" onsubmit={(e) => { e.preventDefault(); save(); }}>
-    <input aria-label="Word" placeholder="Word" bind:value={edited!.word} {@attach isNew ? focus : undefined} />
-    {#if twin}<p class="none">Already in your vocab.</p>{/if}
+    <input aria-label={tr`Word`} placeholder={tr`Word`} bind:value={edited!.word} {@attach isNew ? focus : undefined} />
+    {#if twin}<p class="none">{tr`Already in your vocab.`}</p>{/if}
     <Meaning word={edited!.word} first={isNew} bind:def={edited!.def} bind:pos={edited!.pos} bind:say={edited!.say} />
-    <textarea class="grow" rows="2" aria-label="Sentence" placeholder="A sentence it’s used in (optional)" bind:value={edited!.sentence}></textarea>
+    <textarea class="grow" rows="2" aria-label={tr`Sentence`} placeholder={tr`A sentence it’s used in (optional)`} bind:value={edited!.sentence}></textarea>
     <div class="bar">
-      <button class="button" disabled={!edited!.word.trim() || !!twin}>Save</button>
-      <button type="button" class="quiet" onclick={() => (edited = null)}>Cancel</button>
+      <button class="button" disabled={!edited!.word.trim() || !!twin}>{tr`Save`}</button>
+      <button type="button" class="quiet" onclick={() => (edited = null)}>{tr`Cancel`}</button>
       {#if !isNew}
-        <button type="button" class="quiet far" onclick={() => { edited!.known = !edited!.known; save(); }}>{edited!.known ? "Study it again" : "Already know it"}</button>
-        <button type="button" class="quiet" onclick={() => drop(words.find((w) => w.id === edited!.id)!)}>Delete</button>
+        <button type="button" class="quiet far" onclick={() => { edited!.known = !edited!.known; save(); }}>{edited!.known ? tr`Study it again` : tr`Already know it`}</button>
+        <button type="button" class="quiet" onclick={() => drop(words.find((w) => w.id === edited!.id)!)}>{tr`Delete`}</button>
       {/if}
     </div>
   </form>
@@ -60,52 +61,52 @@
 
 <main class="vocab">
   {#if page === "import"}
-    <a class="up" href="#/vocab">Vocab</a>
-    <h1>Import words</h1>
+    <a class="up" href="#/vocab">{tr`Vocab`}</a>
+    <h1>{tr`Import words`}</h1>
     {#if app.words}<ImportWords />{/if}
   {:else if page === "cards" || page === "quiz"}
-    <a class="up" href="#/vocab">Vocab</a>
+    <a class="up" href="#/vocab">{tr`Vocab`}</a>
     {#if app.words}<Practice quiz={page === "quiz"} />{/if}
   {:else}
-    <a class="up" href="#/">Library</a>
-    <h1>Vocab</h1>
+    <a class="up" href="#/">{tr`Library`}</a>
+    <h1>{tr`Vocab`}</h1>
     {#if app.words}
       {#if words.length}
         <div class="today">
-          <p>{now ? `${now} ${now === 1 ? "word" : "words"} for now` : "Nothing to study for now"}</p>
-          <a class="button" href="#/vocab/cards">Flashcards</a>
-          <a class="button second" href="#/vocab/quiz">Multiple choice</a>
+          <p>{now ? tr`${many(now)} for now` : tr`Nothing to study for now`}</p>
+          <a class="button" href="#/vocab/cards">{tr`Flashcards`}</a>
+          <a class="button second" href="#/vocab/quiz">{tr`Multiple choice`}</a>
         </div>
       {:else}
-        <p class="empty">No words yet. While reading, select a word and choose <strong>Add to vocab</strong>. You can also add one here, or import a list.</p>
+        <p class="empty">{tr`No words yet. While reading, select a word and choose “Add to vocab”. You can also add one here, or import a list.`}</p>
       {/if}
       <div class="tools">
         {#if words.length}
-          <input type="search" aria-label="Search your words" placeholder="Search {words.length} {words.length === 1 ? 'word' : 'words'}" bind:value={query} />
-          <select aria-label="Show" bind:value={only}>
-            <option value="all">All words</option><option value="new">New</option><option value="learning">Learning</option><option value="known">Known</option>
-            {#if bare || only === "bare"}<option value="bare">No meaning yet ({bare})</option>{/if}
+          <input type="search" aria-label={tr`Search your words`} placeholder={tr`Search ${many(words.length)}`} bind:value={query} />
+          <select aria-label={tr`Show`} bind:value={only}>
+            <option value="all">{tr`All words`}</option><option value="new">{tr`New`}</option><option value="learning">{tr`Learning`}</option><option value="known">{tr`Known`}</option>
+            {#if bare || only === "bare"}<option value="bare">{tr`No meaning yet (${bare})`}</option>{/if}
           </select>
         {/if}
-        <button class="quiet" onclick={() => { edited = blank("", day); }}>Add a word</button>
-        <a class="quiet" href="#/vocab/import">Import</a>
+        <button class="quiet" onclick={() => { edited = blank("", day); }}>{tr`Add a word`}</button>
+        <a class="quiet" href="#/vocab/import">{tr`Import`}</a>
       </div>
-      {#if gone}<p class="none" role="status">Deleted “{gone.word}”. <button class="quiet" onclick={() => { app.putWord(gone!); gone = null; }}>Undo</button></p>{/if}
+      {#if gone}<p class="none" role="status">{tr`Deleted “${gone.word}”.`} <button class="quiet" onclick={() => { app.putWord(gone!); gone = null; }}>{tr`Undo`}</button></p>{/if}
       {#if isNew}{@render form()}{/if}
       <ul class="words">
         {#each rows as { w, parts } (w.id)}
           <li>
             {#if edited?.id === w.id}{@render form()}{:else}
-              <div class="head"><strong>{w.word}</strong> <span>{w.say}</span> <small>{when(w)}</small><button class="quiet" aria-label="Edit {w.word}" onclick={() => { edited = { ...w }; }}>Edit</button></div>
+              <div class="head"><strong>{w.word}</strong> <span>{w.say}</span> <small>{when(w)}</small><button class="quiet" aria-label={tr`Edit ${w.word}`} onclick={() => { edited = { ...w }; }}>{tr`Edit`}</button></div>
               {#if w.def}<p>{#if w.pos}<em>{w.pos}</em>{" "}{/if}{w.def}</p>{/if}
               {#if w.sentence}<blockquote>{#if parts}{parts[0]}<mark>{parts[1]}</mark>{parts[2]}{:else}{w.sentence}{/if}{#if w.from}<cite>{#if w.at}<a href="#/{w.at}">{w.from}</a>{:else}{w.from}{/if}</cite>{/if}</blockquote>{/if}
             {/if}
           </li>
         {:else}
-          {#if words.length}<li class="none">No words match.</li>{/if}
+          {#if words.length}<li class="none">{tr`No words match.`}</li>{/if}
         {/each}
       </ul>
-      {#if shown.length > room}<button class="quiet" onclick={() => (room += 200)}>Show more ({shown.length - room})</button>{/if}
+      {#if shown.length > room}<button class="quiet" onclick={() => (room += 200)}>{tr`Show more (${shown.length - room})`}</button>{/if}
     {/if}
   {/if}
 </main>

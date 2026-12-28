@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./lang";
   import type { ArticleSummary } from "../../../server/types";
   import AddArticle from "./AddArticle.svelte";
   import { app } from "./state.svelte";
@@ -25,37 +26,37 @@
 
 <main class="vocab">
   {#if page === "add"}
-    <a class="up" href="#/articles">Articles</a>
-    <h1>Add an article</h1>
+    <a class="up" href="#/articles">{tr`Articles`}</a>
+    <h1>{tr`Add an article`}</h1>
     {#if app.articles}<AddArticle />{/if}
   {:else}
-    <a class="button top" href="#/articles/add">Add article</a>
-    <a class="up" href="#/">Library</a>
-    <h1>Articles</h1>
+    <a class="button top" href="#/articles/add">{tr`Add article`}</a>
+    <a class="up" href="#/">{tr`Library`}</a>
+    <h1>{tr`Articles`}</h1>
     {#if app.articles}
-      <nav class="tabs" aria-label="Lists">
-        <a href="#/articles" aria-current={archived ? undefined : "page"}>To read</a>
-        <a href="#/articles/archive" aria-current={archived ? "page" : undefined}>Archive</a>
+      <nav class="tabs" aria-label={tr`Lists`}>
+        <a href="#/articles" aria-current={archived ? undefined : "page"}>{tr`To read`}</a>
+        <a href="#/articles/archive" aria-current={archived ? "page" : undefined}>{tr`Archive`}</a>
       </nav>
-      {#if archived && (list.length || query)}<div class="tools"><input type="search" aria-label="Search the archive" placeholder="Search the archive" bind:value={query} /></div>{/if}
+      {#if archived && (list.length || query)}<div class="tools"><input type="search" aria-label={tr`Search the archive`} placeholder={tr`Search the archive`} bind:value={query} /></div>{/if}
       <ul class="articles">
         {#each list.slice(0, room) as a (a.id)}
           <li>
             <a class="what" href="#/{a.id}">{a.title}</a>
             {#if asking === a.id}
-              <span class="none">Delete this article and your notes on it?</span>
-              <button class="quiet" onclick={() => { asking = null; tabs.close(a.id); app.dropArticle(a.id); }}>Delete</button>
-              <button class="quiet" onclick={() => (asking = null)}>Keep</button>
+              <span class="none">{tr`Delete this article and your notes on it?`}</span>
+              <button class="quiet" onclick={() => { asking = null; tabs.close(a.id); app.dropArticle(a.id); }}>{tr`Delete`}</button>
+              <button class="quiet" onclick={() => (asking = null)}>{tr`Keep`}</button>
             {:else}
               <span class="none">{credits(a)}</span>
-              <button class="quiet" onclick={() => app.archive(a.id, !a.done)}>{a.done ? "Move back" : "Archive"}</button>
-              <button class="quiet" onclick={() => (asking = a.id)}>Delete</button>
+              <button class="quiet" onclick={() => app.archive(a.id, !a.done)}>{a.done ? tr`Move back` : tr`Archive`}</button>
+              <button class="quiet" onclick={() => (asking = a.id)}>{tr`Delete`}</button>
             {/if}
           </li>
         {/each}
       </ul>
-      {#if !list.length}<p class="none">{query ? "Nothing in the archive matches." : archived ? "Articles you’ve finished are kept here." : "Nothing to read. Add an article with its link."}</p>{/if}
-      {#if list.length > room}<button class="quiet" onclick={() => (room += 20)}>Show more ({list.length - room})</button>{/if}
+      {#if !list.length}<p class="none">{query ? tr`Nothing in the archive matches.` : archived ? tr`Articles you’ve finished are kept here.` : tr`Nothing to read. Add an article with its link.`}</p>{/if}
+      {#if list.length > room}<button class="quiet" onclick={() => (room += 20)}>{tr`Show more (${list.length - room})`}</button>{/if}
     {/if}
   {/if}
 </main>

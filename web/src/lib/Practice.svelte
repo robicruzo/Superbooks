@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr, words as count } from "./lang";
   import { untrack } from "svelte";
   import { around, FRESH, judged, ready, sitting, today, type Word } from "../../../server/words";
   import { app } from "./state.svelte";
@@ -73,44 +74,43 @@
     e.preventDefault();
     act();
   }
-  const count = (n: number) => `${n} ${n === 1 ? "word" : "words"}`;
 </script>
 
 <svelte:window onkeydown={keys} />
 
 {#if quiz && !enough}
-  <h1>Multiple choice</h1>
-  <p>This needs at least four words with meanings, to have something to choose from. <a href="#/vocab/cards">Use flashcards</a> until then.</p>
+  <h1>{tr`Multiple choice`}</h1>
+  <p>{tr`This needs at least four words with meanings, to have something to choose from.`} <a href="#/vocab/cards">{tr`Use flashcards`}</a> {tr`until then.`}</p>
 {:else if card}
-  <section class="practice" aria-label={quiz ? "Multiple choice" : "Flashcards"}>
-    <p class="none">{done + 1 > size ? size : done + 1} of {size}{missed.includes(card.id) ? ", once more" : !card.step ? ", new" : ""}</p>
+  <section class="practice" aria-label={quiz ? tr`Multiple choice` : tr`Flashcards`}>
+    <p class="none">{tr`${done + 1 > size ? size : done + 1} of ${size}`}{missed.includes(card.id) ? tr`, once more` : !card.step ? tr`, new` : ""}</p>
     <h1>{card.word}</h1>
     {#if card.say}<p class="none">{card.say}</p>{/if}
     {#if card.sentence}<blockquote>{#if parts}{parts[0]}<mark>{parts[1]}</mark>{parts[2]}{:else}{card.sentence}{/if}{#if card.from && (shown || choice !== null)}<cite>{#if card.at}<a href="#/{card.at}">{card.from}</a>{:else}{card.from}{/if}</cite>{/if}</blockquote>{/if}
     {#if quiz}
       <ol class="options">
         {#each options as o, i}
-          <li><button disabled={choice !== null} class={{ right: choice !== null && o.right, wrong: choice === i && !o.right }} onclick={() => (choice = i)}><kbd>{i + 1}</kbd><span>{o.text}{#if choice !== null && o.right}<small>Correct</small>{:else if choice === i}<small>Your answer</small>{/if}</span></button></li>
+          <li><button disabled={choice !== null} class={{ right: choice !== null && o.right, wrong: choice === i && !o.right }} onclick={() => (choice = i)}><kbd>{i + 1}</kbd><span>{o.text}{#if choice !== null && o.right}<small>{tr`Correct`}</small>{:else if choice === i}<small>{tr`Your answer`}</small>{/if}</span></button></li>
         {/each}
       </ol>
-      {#if choice !== null}<div class="bar"><button class="button" onclick={() => judge(options[choice!]!.right)}>Next</button><span class="none"><kbd>Space</kbd></span></div>{/if}
+      {#if choice !== null}<div class="bar"><button class="button" onclick={() => judge(options[choice!]!.right)}>{tr`Next`}</button><span class="none"><kbd>Space</kbd></span></div>{/if}
     {:else if shown}
       <p class="meaning">{#if card.pos}<em>{card.pos}</em>{" "}{/if}{card.def}</p>
-      <div class="judge" role="group" aria-label="Did you know it?">
-        <button onclick={() => judge(false)}><kbd>←</kbd> Not yet</button>
-        <button onclick={() => judge(true)}>I knew it <kbd>→</kbd></button>
+      <div class="judge" role="group" aria-label={tr`Did you know it?`}>
+        <button onclick={() => judge(false)}><kbd>←</kbd> {tr`Not yet`}</button>
+        <button onclick={() => judge(true)}>{tr`I knew it`} <kbd>→</kbd></button>
       </div>
     {:else}
-      <div class="bar"><button class="button" onclick={() => (shown = true)}>Show meaning</button><span class="none"><kbd>Space</kbd></span></div>
+      <div class="bar"><button class="button" onclick={() => (shown = true)}>{tr`Show meaning`}</button><span class="none"><kbd>Space</kbd></span></div>
     {/if}
-    {#if !missed.includes(card.id)}<button class="quiet knows" onclick={known}>Already know it, don’t show it again</button>{/if}
+    {#if !missed.includes(card.id)}<button class="quiet knows" onclick={known}>{tr`Already know it, don’t show it again`}</button>{/if}
   </section>
 {:else}
-  <h1>{size ? "Done" : "Nothing to study for now"}</h1>
-  {#if size}<p>{count(size)}.{back ? ` ${back === size ? (size === 1 ? "It comes" : "They come") : `${back} ${back === 1 ? "comes" : "come"}`} back tomorrow.` : " You knew them all."}</p>{/if}
+  <h1>{size ? tr`Done` : tr`Nothing to study for now`}</h1>
+  {#if size}<p>{tr`${count(size)}.`} {!back ? tr`You knew them all.` : back === size ? (size === 1 ? tr`It comes back tomorrow.` : tr`They come back tomorrow.`) : back === 1 ? tr`1 comes back tomorrow.` : tr`${back} come back tomorrow.`}</p>{/if}
   <div class="bar">
-    {#if waiting}<button class="button" onclick={() => again()}>{waiting} more</button>
-    {:else if fresh}<button class="button second" onclick={() => again(true)}>{Math.min(FRESH, fresh)} new {Math.min(FRESH, fresh) === 1 ? "word" : "words"}</button>{/if}
-    <a class="quiet" href="#/vocab">Back to your words</a>
+    {#if waiting}<button class="button" onclick={() => again()}>{tr`${waiting} more`}</button>
+    {:else if fresh}<button class="button second" onclick={() => again(true)}>{Math.min(FRESH, fresh) === 1 ? tr`1 new word` : tr`${Math.min(FRESH, fresh)} new words`}</button>{/if}
+    <a class="quiet" href="#/vocab">{tr`Back to your words`}</a>
   </div>
 {/if}

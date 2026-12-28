@@ -1,4 +1,5 @@
 /** The notes page: Markdown that is formatted as it's typed. A line shows its symbols only while the cursor is on it. */
+import { tr } from "./lang";
 import { acceptCompletion, autocompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { deleteMarkupBackward, insertNewlineContinueMarkupCommand, markdown, markdownLanguage } from "@codemirror/lang-markdown";
@@ -18,7 +19,7 @@ class Box extends WidgetType {
     const el = document.createElement("span"), box = document.createElement("input");
     el.className = "md-mark";
     box.type = "checkbox"; box.checked = this.on; box.disabled = view.state.readOnly;
-    box.setAttribute("aria-label", "Done");
+    box.setAttribute("aria-label", tr`Done`);
     box.onmousedown = (e) => e.preventDefault();      // the cursor stays where it was
     box.onclick = (e) => {
       e.preventDefault();
@@ -173,7 +174,7 @@ const targets = (from: string) => async (c: CompletionContext): Promise<Completi
   const abort = new AbortController();
   c.addEventListener("abort", () => abort.abort());
   const found: Target[] = await fetch(`/api/targets?${new URLSearchParams({ q: typed.text.slice(2), from })}`, { signal: abort.signal }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
-  const names = { note: "Your notes", book: "Books", chapter: "Chapters", passage: "Passages" };
+  const names = { note: tr`Your notes`, book: tr`Books`, chapter: tr`Chapters`, passage: tr`Passages` };
   return { from: typed.from, filter: false, options: found.map((t): Completion => ({
     label: t.label, detail: t.where, section: { name: names[t.kind], rank: Object.keys(names).indexOf(t.kind) },
     apply(view, _, from, to) {

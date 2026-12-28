@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr, word } from "./lang";
   import type { Graph, GraphItem } from "../../../server/types";
   import { app } from "./state.svelte";
 
@@ -8,7 +9,7 @@
   const [W, H, L, T, PW, PH] = [480, 380, 46, 18, 404, 312];
   const X = (n: number) => L + (n / 100) * PW, Y = (n: number) => T + PH - (n / 100) * PH;
   const COLORS = ["blue", "red", "green", "black"] as const;
-  const NAMES = { line: "Line", curve: "Curve", point: "Point" };
+  const NAMES = { line: tr`Line`, curve: tr`Curve`, point: tr`Point` };
 
   const graph = $derived(app.saved.graphs[item]);
   let open = $state(false);
@@ -89,18 +90,18 @@
 </script>
 
 {#if !graph && !open}
-  <button class="quiet" onclick={() => (open = true)}>Draw a graph</button>
+  <button class="quiet" onclick={() => (open = true)}>{tr`Draw a graph`}</button>
 {:else}
-  <div class="pad" role="group" aria-label="Your graph for {name}">
+  <div class="pad" role="group" aria-label={tr`Your graph for ${name}`}>
     <div class="tools">
-      <button onclick={() => add("line")}>Add line</button>
-      <button onclick={() => add("curve")}>Add curve</button>
-      <button onclick={() => add("point")}>Add point</button>
-      {#if !graph?.items.length}<button onclick={market}>Start with supply and demand</button>{/if}
-      <button class="quiet" onclick={discard}>{graph ? "Delete graph" : "Cancel"}</button>
+      <button onclick={() => add("line")}>{tr`Add line`}</button>
+      <button onclick={() => add("curve")}>{tr`Add curve`}</button>
+      <button onclick={() => add("point")}>{tr`Add point`}</button>
+      {#if !graph?.items.length}<button onclick={market}>{tr`Start with supply and demand`}</button>{/if}
+      <button class="quiet" onclick={discard}>{graph ? tr`Delete graph` : tr`Cancel`}</button>
     </div>
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <svg bind:this={svg} viewBox="0 0 {W} {H}" role="application" aria-label="Graph. Drag shapes and handles, or move them with the arrow keys."
+    <svg bind:this={svg} viewBox="0 0 {W} {H}" role="application" aria-label={tr`Graph. Drag shapes and handles, or move them with the arrow keys.`}
       onpointerdown={() => (chosen = null)} onpointermove={move} onpointerup={() => (drag = null)} onpointercancel={() => (drag = null)}>
       <path class="grid" d={[20, 40, 60, 80, 100].map((n) => `M${X(n)} ${Y(0)}V${Y(100)}M${X(0)} ${Y(n)}H${X(100)}`).join("")} />
       <path class="axes" d="M{X(0)} {T - 6}V{Y(0)}H{X(100) + 8}" />
@@ -113,12 +114,12 @@
           {:else}
             <path class="stroke" d={path(g)} />
             <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-            <path class="reach" d={path(g)} role="button" tabindex="0" aria-label="Move {title(g)}" onpointerdown={(e) => grab(e, i, null)} onkeydown={(e) => keys(e, i, null)} />
+            <path class="reach" d={path(g)} role="button" tabindex="0" aria-label={tr`Move ${title(g)}`} onpointerdown={(e) => grab(e, i, null)} onkeydown={(e) => keys(e, i, null)} />
           {/if}
           {#each g.p as [x, y], k}
             {#if g.t === "point"}<circle class="dot" cx={X(x)} cy={Y(y)} r="5" />{/if}
             <circle class={["handle", { solid: g.t === "point" }]} cx={X(x)} cy={Y(y)} r="9" role="button" tabindex="0"
-              aria-label="{title(g)}, handle {k + 1} of {g.p.length}" onpointerdown={(e) => grab(e, i, k)} onkeydown={(e) => keys(e, i, k)} />
+              aria-label={tr`${title(g)}, handle ${k + 1} of ${g.p.length}`} onpointerdown={(e) => grab(e, i, k)} onkeydown={(e) => keys(e, i, k)} />
           {/each}
           {#if g.label}<text x={X(ex) + (ex > 90 ? -12 : 12)} y={Y(ey) + (ey > 95 ? 16 : -8)} text-anchor={ex > 90 ? "end" : "start"}>{g.label}</text>{/if}
         </g>
@@ -126,14 +127,14 @@
     </svg>
     {#if picked}
       <div class="picked">
-        <label>{NAMES[picked.t]} label <input bind:this={label} value={picked.label} maxlength="24" oninput={(e) => { const v = e.currentTarget.value; change((g) => { g.items[chosen!]!.label = v; }); }} /></label>
-        {#each COLORS as c}<button class={["ink", c, { on: picked.color === c }]} aria-label="Make it {c}" aria-pressed={picked.color === c} title="Make it {c}" onclick={() => change((g) => { g.items[chosen!]!.color = c; })}></button>{/each}
-        <button class="quiet" onclick={remove}>Remove</button>
+        <label>{tr`${NAMES[picked.t]} label`} <input bind:this={label} value={picked.label} maxlength="24" oninput={(e) => { const v = e.currentTarget.value; change((g) => { g.items[chosen!]!.label = v; }); }} /></label>
+        {#each COLORS as c}<button class={["ink", c, { on: picked.color === c }]} aria-label={tr`Make it ${word(c)}`} aria-pressed={picked.color === c} title={tr`Make it ${word(c)}`} onclick={() => change((g) => { g.items[chosen!]!.color = c; })}></button>{/each}
+        <button class="quiet" onclick={remove}>{tr`Remove`}</button>
       </div>
     {:else}
       <div class="picked">
-        <label>Vertical axis <input value={graph?.y ?? "Price"} maxlength="40" oninput={(e) => { const v = e.currentTarget.value; change((g) => { g.y = v; }); }} /></label>
-        <label>Horizontal axis <input value={graph?.x ?? "Quantity"} maxlength="40" oninput={(e) => { const v = e.currentTarget.value; change((g) => { g.x = v; }); }} /></label>
+        <label>{tr`Vertical axis`} <input value={graph?.y ?? "Price"} maxlength="40" oninput={(e) => { const v = e.currentTarget.value; change((g) => { g.y = v; }); }} /></label>
+        <label>{tr`Horizontal axis`} <input value={graph?.x ?? "Quantity"} maxlength="40" oninput={(e) => { const v = e.currentTarget.value; change((g) => { g.x = v; }); }} /></label>
       </div>
     {/if}
   </div>

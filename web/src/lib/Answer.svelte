@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr, word as said } from "./lang";
   import type { Block, Mark } from "../../../server/types";
   import Blocks from "./Blocks.svelte";
   import GraphPad from "./GraphPad.svelte";
@@ -32,29 +33,29 @@
 </script>
 
 <div class={["answer", { symbols }]}>
-  <textarea bind:this={box} class={["grow", { mono: app.book!.programming }]} rows={tall ? 4 : 1} aria-label="Your answer to {name}" placeholder={app.book!.translations ? "Write your translation" : "Write your answer"}
+  <textarea bind:this={box} class={["grow", { mono: app.book!.programming }]} rows={tall ? 4 : 1} aria-label={tr`Your answer to ${name}`} placeholder={app.book!.translations ? tr`Write your translation` : tr`Write your answer`}
     spellcheck={!symbols && !app.book!.programming} value={app.saved.answers[item] ?? ""} oninput={input}></textarea>
   {#if symbols}
-    <div class="keys" role="toolbar" aria-label="Logic symbols">
-      {#each SYMBOLS as [s, word, keys]}<button aria-label="Insert {word}" title="{word}, or type {keys}" onpointerdown={(e) => e.preventDefault()} onclick={() => insert(s)}>{s}</button>{/each}
+    <div class="keys" role="toolbar" aria-label={tr`Logic symbols`}>
+      {#each SYMBOLS as [s, word, keys]}<button aria-label={tr`Insert ${said(word)}`} title={tr`${said(word)}, or type ${keys}`} onpointerdown={(e) => e.preventDefault()} onclick={() => insert(s)}>{s}</button>{/each}
     </div>
   {/if}
   {#if app.book!.graphs}<GraphPad {item} {name} />{/if}
   {#if unsure}
-    <div class="judge" role="group" aria-label="How sure are you?">
-      <button class="right" aria-pressed={mark === "right"} onclick={() => judge("right")}>Confident</button>
-      <button class="missed" aria-pressed={mark === "missed"} onclick={() => judge("missed")}>Come back to this</button>
+    <div class="judge" role="group" aria-label={tr`How sure are you?`}>
+      <button class="right" aria-pressed={mark === "right"} onclick={() => judge("right")}>{tr`Confident`}</button>
+      <button class="missed" aria-pressed={mark === "missed"} onclick={() => judge("missed")}>{tr`Come back to this`}</button>
     </div>
   {/if}
   {#if suggested.length}
-    <button class="quiet" aria-expanded={shown} onclick={() => (shown = !shown)}>{shown ? "Hide" : "Show"} {app.book!.translations ? "the book’s translation" : "suggested answer"}</button>
-    {#if mark && !shown}<span class="mark {mark}">{mark === "right" ? "Right" : "Missed"}</span>{/if}
+    <button class="quiet" aria-expanded={shown} onclick={() => (shown = !shown)}>{app.book!.translations ? (shown ? tr`Hide the book’s translation` : tr`Show the book’s translation`) : shown ? tr`Hide suggested answer` : tr`Show suggested answer`}</button>
+    {#if mark && !shown}<span class="mark {mark}">{mark === "right" ? tr`Right` : tr`Missed`}</span>{/if}
     {#if shown}
       <div class="suggested"><Blocks blocks={suggested} fixed /></div>
       {#if app.book!.marking}
-        <div class="judge" role="group" aria-label="How did you do?">
-          <button class="right" aria-pressed={mark === "right"} onclick={() => judge("right")}>I got it right</button>
-          <button class="missed" aria-pressed={mark === "missed"} onclick={() => judge("missed")}>I missed it</button>
+        <div class="judge" role="group" aria-label={tr`How did you do?`}>
+          <button class="right" aria-pressed={mark === "right"} onclick={() => judge("right")}>{tr`I got it right`}</button>
+          <button class="missed" aria-pressed={mark === "missed"} onclick={() => judge("missed")}>{tr`I missed it`}</button>
         </div>
       {/if}
     {/if}

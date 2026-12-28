@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./lang";
   import { app, go } from "./state.svelte";
   import { search, searchable } from "./text";
 
@@ -29,9 +30,9 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog class="search" {@attach open} onclose={onclose} onclick={(e) => { if (e.target === e.currentTarget) onclose(); }}>
   <!-- svelte-ignore a11y_autofocus -->
-  <input type="search" autofocus placeholder={app.book!.article ? "Search the article and your notes" : app.book!.reference ? "Search the book and your notes" : "Search the book, your notes and answers"} aria-label="Search" bind:value={query} onkeydown={keys} />
+  <input type="search" autofocus placeholder={app.book!.article ? tr`Search the article and your notes` : app.book!.reference ? tr`Search the book and your notes` : tr`Search the book, your notes and answers`} aria-label={tr`Search`} bind:value={query} onkeydown={keys} />
   {#if searchable(query)}
-    <p class="count" role="status">{found.total === 0 ? `Nothing matches “${query.trim()}”.` : `${found.total} ${found.total === 1 ? "match" : "matches"}${found.total > found.hits.length ? `, showing the first ${found.hits.length}` : ""}`}</p>
+    <p class="count" role="status">{found.total === 0 ? tr`Nothing matches “${query.trim()}”.` : found.total > found.hits.length ? tr`${found.total} matches, showing the first ${found.hits.length}` : found.total === 1 ? tr`1 match` : tr`${found.total} matches`}</p>
     <ol bind:this={list}>
       {#each found.hits as h, i}
         <li><button class={{ on: i === at }} onclick={() => choose(i)}><small class={{ yours: h.kind !== "book" }}>{h.where}</small><span>{h.before}<b>{h.match}</b>{h.after}</span></button></li>

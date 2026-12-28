@@ -1,3 +1,4 @@
+import { tr } from "./lang";
 import type { ArticleSummary, Book, BookSummary, Chapter, Graph, Highlight, Mark, Reading, Saved, Section, Span, Spent } from "../../../server/types";
 import type { Word } from "../../../server/words";
 import { left, nothing, pace } from "../../../server/pace";
@@ -96,12 +97,12 @@ class App {
   async arrange(change: { do: "make" | "rename"; folder: string; name: string } | { do: "delete"; folder: string } | { do: "move"; books: Record<string, string> }): Promise<string> {
     try {
       const r = await fetch("/api/folders", { method: "PUT", body: JSON.stringify(change) });
-      if (r.status === 409) return "There’s already a folder with this name here.";
+      if (r.status === 409) return tr`There’s already a folder with this name here.`;
       if (!r.ok) throw new Error();
       const now = await r.json();
       this.shelf = now.books; this.folders = now.folders;
       return "";
-    } catch { return "This couldn’t be saved. Check that Superbooks is running, then try again."; }
+    } catch { return tr`This couldn’t be saved. Check that Superbooks is running, then try again.`; }
   }
 
   /** Changes a tag on several books at once. Returns what went wrong, if anything did. */
@@ -109,11 +110,11 @@ class App {
     try {
       await flush();
       const r = await fetch("/api/tags", { method: "PUT", body: JSON.stringify(change) });
-      if (r.status === 409) return "There’s already a tag with this name.";
+      if (r.status === 409) return tr`There’s already a tag with this name.`;
       if (!r.ok) throw new Error();
       this.shelf = await r.json();
       return "";
-    } catch { return "This couldn’t be saved. Check that Superbooks is running, then try again."; }
+    } catch { return tr`This couldn’t be saved. Check that Superbooks is running, then try again.`; }
   }
   /** Makes a book a favorite, from its cover or its own page. */
   setStar(id: string, on: boolean) {
@@ -283,7 +284,7 @@ export const go = (path: string) => { location.hash = `#/${path}`; };
 
 async function get<T>(url: string): Promise<T> {
   const r = await fetch(url);
-  if (!r.ok) throw new Error(r.status === 404 ? "That book isn’t in your library." : "Superbooks couldn’t load this page.");
+  if (!r.ok) throw new Error(r.status === 404 ? tr`That book isn’t in your library.` : tr`Superbooks couldn’t load this page.`);
   return r.json();
 }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./lang";
   import type { Block, BoxBlock } from "../../../server/types";
   import Answer from "./Answer.svelte";
   import Blocks from "./Blocks.svelte";
@@ -44,7 +45,7 @@
 
 <section class="box exercise" data-id={box.id}>
   {#if only || box.title !== app.section(app.route[1] ?? "")?.title}<h3>{box.title}</h3>{/if}
-  {#if !only && right + missed}<p class="score">{#if unkeyed}{right} confident, {missed} to come back to, of {Math.max(items.length, 1)}{:else}{right} right, {missed} missed, of {answered} with answers in the book{/if}</p>{/if}
+  {#if !only && right + missed}<p class="score">{#if unkeyed}{tr`${right} confident, ${missed} to come back to, of ${Math.max(items.length, 1)}`}{:else}{tr`${right} right, ${missed} missed, of ${answered} with answers in the book`}{/if}</p>{/if}
   {#each parts as p (p.blocks[0]!.id)}
     {#if !only || !p.item || only.has(`${box.ex}:${p.item}`)}
       <Blocks blocks={p.blocks} />
@@ -52,5 +53,5 @@
     {/if}
   {/each}
   {#if !items.length}<Answer item="{box.ex}:" name={box.title} suggested={general} symbols={!!box.sym} tall />
-  {:else if general.length}<details class="remark"><summary>Note on the suggested answers</summary><Blocks blocks={general} fixed /></details>{/if}
+  {:else if general.length}<details class="remark"><summary>{tr`Note on the suggested answers`}</summary><Blocks blocks={general} fixed /></details>{/if}
 </section>

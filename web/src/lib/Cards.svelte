@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./lang";
   import Inline from "./Inline.svelte";
   import { app } from "./state.svelte";
 
@@ -27,23 +28,23 @@
   }
 </script>
 
-<section class="cards" aria-label="Flashcards">
+<section class="cards" aria-label={tr`Flashcards`}>
   {#if card}
-    <p class="left">{queue!.length} {queue!.length === 1 ? "card" : "cards"} left</p>
+    <p class="left">{queue!.length === 1 ? tr`1 card left` : tr`${queue!.length} cards left`}</p>
     <p class="face">{card.term}</p>
     {#if shown}
       <p class="back-face"><Inline id="card" runs={card.def} fixed /></p>
-      <div class="judge" role="group" aria-label="Did you know it?">
-        <button class="right" onclick={() => judge(true)}>I knew it</button>
-        <button class="missed" onclick={() => judge(false)}>Not yet</button>
+      <div class="judge" role="group" aria-label={tr`Did you know it?`}>
+        <button class="right" onclick={() => judge(true)}>{tr`I knew it`}</button>
+        <button class="missed" onclick={() => judge(false)}>{tr`Not yet`}</button>
       </div>
     {:else}
-      <button class="button" bind:this={turned} onclick={() => (shown = true)}>Show definition</button>
+      <button class="button" bind:this={turned} onclick={() => (shown = true)}>{tr`Show definition`}</button>
     {/if}
-    <button class="quiet stop" onclick={() => (queue = null)}>Stop</button>
+    <button class="quiet stop" onclick={() => (queue = null)}>{tr`Stop`}</button>
   {:else}
-    <p class="face">{queue || known.length === cards.length ? "You know all of these terms." : "Flashcards"}</p>
-    <p class="left">{known.length} of {cards.length} terms known</p>
-    <button class="button" onclick={begin}>{known.length === cards.length ? "Go through them again" : known.length ? "Continue" : "Start"}</button>
+    <p class="face">{queue || known.length === cards.length ? tr`You know all of these terms.` : tr`Flashcards`}</p>
+    <p class="left">{tr`${known.length} of ${cards.length} terms known`}</p>
+    <button class="button" onclick={begin}>{known.length === cards.length ? tr`Go through them again` : known.length ? tr`Continue` : tr`Start`}</button>
   {/if}
 </section>

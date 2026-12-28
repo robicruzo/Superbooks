@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./lang";
   import type { Block, BoxBlock } from "../../../server/types";
   import Blocks from "./Blocks.svelte";
   import Exercise from "./Exercise.svelte";
@@ -26,11 +27,11 @@
 </script>
 
 <article>
-  <header><h1>{app.book!.graphs ? "Come back to these" : "Missed items"}</h1></header>
+  <header><h1>{app.book!.graphs ? tr`Come back to these` : tr`Missed items`}</h1></header>
   {#if groups.length}
-    <p>Try these again. An item leaves this list once you mark it right{app.book!.graphs ? " or say you’re confident" : ""}.</p>
+    <p>{app.book!.graphs ? tr`Try these again. An item leaves this list once you mark it right or say you’re confident.` : tr`Try these again. An item leaves this list once you mark it right.`}</p>
   {:else}
-    <p class="empty">Nothing here. When you {app.book!.graphs ? "mark a question missed, or choose “Come back to this”" : "reveal a suggested answer and mark an item missed"}, it’s listed on this page.</p>
+    <p class="empty">{app.book!.graphs ? tr`Nothing here. When you mark a question missed, or choose “Come back to this”, it’s listed on this page.` : tr`Nothing here. When you reveal a suggested answer and mark an item missed, it’s listed on this page.`}</p>
   {/if}
   {#each groups as { section, box, claim } (box.id)}
     <p class="origin"><a href="#/{app.book!.id}/{section.id}/{box.id}">{section.title}</a></p>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./lang";
   import { app, tagName } from "./state.svelte";
   // The open book's tags, in the sidebar.
   let editing = $state(false), typed = $state(""), known = $state.raw<string[]>([]);
@@ -15,12 +16,12 @@
 
 <div class="booktags">
   {#if editing}
-    {#if tags.length}<ul>{#each tags as t (t)}<li>{t}<button aria-label="Remove {t}" onclick={() => app.setTags(tags.filter((x) => x !== t))}>×</button></li>{/each}</ul>{/if}
+    {#if tags.length}<ul>{#each tags as t (t)}<li>{t}<button aria-label={tr`Remove ${t}`} onclick={() => app.setTags(tags.filter((x) => x !== t))}>×</button></li>{/each}</ul>{/if}
     <form onsubmit={(e) => { e.preventDefault(); if (typed.trim()) add(); else editing = false; }}>
-      <input list="tag-names" aria-label="Add a tag" placeholder="Add a tag" maxlength="40" bind:value={typed} {@attach focus}
+      <input list="tag-names" aria-label={tr`Add a tag`} placeholder={tr`Add a tag`} maxlength="40" bind:value={typed} {@attach focus}
         onkeydown={(e) => { if (e.key === ",") { e.preventDefault(); add(); } else if (e.key === "Escape") { typed = ""; editing = false; } }} />
       <datalist id="tag-names">{#each known.filter((k) => !tags.includes(k)) as k (k)}<option value={k}></option>{/each}</datalist>
-      <button type="button" class="quiet" onclick={close}>Done</button>
+      <button type="button" class="quiet" onclick={close}>{tr`Done`}</button>
     </form>
-  {:else}{#if tags.length}{tags.join(", ")} · {/if}<button class="quiet" onclick={edit}>{tags.length ? "Edit tags" : "Add tags"}</button>{/if}
+  {:else}{#if tags.length}{tags.join(", ")}{" · "}{/if}<button class="quiet" onclick={edit}>{tags.length ? tr`Edit tags` : tr`Add tags`}</button>{/if}
 </div>

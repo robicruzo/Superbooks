@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./lang";
   import type { CodeBlock } from "../../../server/types";
   import Inline from "./Inline.svelte";
   import { plain } from "./text";
@@ -26,5 +27,5 @@
 <div class={["code", { out: b.out }]} data-id={b.id}>
   {#if b.name || b.note}<p>{b.name}{#if b.note}<em>{b.note}</em>{/if}</p>{/if}
   <pre><Inline id={b.id} runs={b.r} {fixed} /></pre>
-  {#if !b.out}<button class="quiet" aria-label="Copy code" onclick={copy}>{copied ? "Copied" : "Copy"}</button>{/if}
+  {#if !b.out}<button class="quiet" aria-label={tr`Copy code`} onclick={copy}>{copied ? tr`Copied` : tr`Copy`}</button>{/if}
 </div>

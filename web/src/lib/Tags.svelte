@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { books as many, tr } from "./lang";
   import { apart, app, tagName } from "./state.svelte";
   import ChooseBooks from "./ChooseBooks.svelte";
 
@@ -27,35 +28,35 @@
 {:else}
   <div class="tags">
     <form class="arrange" onsubmit={(e) => { e.preventDefault(); choosing = tagName(fresh, tags); }}>
-      <input type="text" aria-label="New tag" placeholder="New tag" maxlength="40" bind:value={fresh} />
-      <button class="button" disabled={!tagName(fresh, tags)}>Choose books</button>
-      <button type="button" class="quiet" onclick={onclose}>Close</button>
+      <input type="text" aria-label={tr`New tag`} placeholder={tr`New tag`} maxlength="40" bind:value={fresh} />
+      <button class="button" disabled={!tagName(fresh, tags)}>{tr`Choose books`}</button>
+      <button type="button" class="quiet" onclick={onclose}>{tr`Close`}</button>
     </form>
     {#if tags.length}
       <ul>
         {#each tags as t (t)}
           <li>
-            <span>{t}<small>{count(t)} {count(t) === 1 ? "book" : "books"}</small></span>
+            <span>{t}<small>{many(count(t))}</small></span>
             {#if doing && at === t}
               {#if doing === "rename"}
                 <form class="arrange" onsubmit={(e) => { e.preventDefault(); void change(); }}>
-                  <input type="text" aria-label="Tag name" maxlength="40" bind:value={name} onkeydown={(e) => { if (e.key === "Escape") doing = ""; }} {@attach ready} />
-                  <button class="button" disabled={busy || !name.trim()}>Rename</button>
-                  <button type="button" class="quiet" onclick={() => (doing = "")}>Cancel</button>
+                  <input type="text" aria-label={tr`Tag name`} maxlength="40" bind:value={name} onkeydown={(e) => { if (e.key === "Escape") doing = ""; }} {@attach ready} />
+                  <button class="button" disabled={busy || !name.trim()}>{tr`Rename`}</button>
+                  <button type="button" class="quiet" onclick={() => (doing = "")}>{tr`Cancel`}</button>
                 </form>
               {:else}
-                <div class="arrange"><span>Delete this tag? The books stay.</span>
-                  <button class="quiet" disabled={busy} onclick={change}>Delete</button><button class="quiet" onclick={() => (doing = "")}>Keep</button></div>
+                <div class="arrange"><span>{tr`Delete this tag? The books stay.`}</span>
+                  <button class="quiet" disabled={busy} onclick={change}>{tr`Delete`}</button><button class="quiet" onclick={() => (doing = "")}>{tr`Keep`}</button></div>
               {/if}
               {#if problem}<p role="alert">{problem}</p>{/if}
             {:else}
-              <button class="quiet" aria-label="Add or remove books: {t}" onclick={() => (choosing = t)}>Add or remove books</button>
-              <button class="quiet" aria-label="Rename {t}" onclick={() => start("rename", t)}>Rename</button>
-              <button class="quiet" aria-label="Delete {t}" onclick={() => start("delete", t)}>Delete</button>
+              <button class="quiet" aria-label={tr`Add or remove books: ${t}`} onclick={() => (choosing = t)}>{tr`Add or remove books`}</button>
+              <button class="quiet" aria-label={tr`Rename ${t}`} onclick={() => start("rename", t)}>{tr`Rename`}</button>
+              <button class="quiet" aria-label={tr`Delete ${t}`} onclick={() => start("delete", t)}>{tr`Delete`}</button>
             {/if}
           </li>
         {/each}
       </ul>
-    {:else}<p>No tags yet. Name one, then tick the books it fits. A book can have several.</p>{/if}
+    {:else}<p>{tr`No tags yet. Name one, then tick the books it fits. A book can have several.`}</p>{/if}
   </div>
 {/if}

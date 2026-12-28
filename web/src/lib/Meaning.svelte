@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./lang";
   import type { Definition } from "../../../server/entries";
 
   let { word, found = $bindable(), def = $bindable(), pos = $bindable(), say = $bindable(), first = false }:
@@ -25,12 +26,12 @@
 </script>
 
 {#if found}
-  <ul class="senses" aria-label="Meanings">
+  <ul class="senses" aria-label={tr`Meanings`}>
     {#each found.senses as s, i}
       <li><button type="button" aria-pressed={def === s.def} onclick={() => choose(i)}><em>{s.pos}</em> {s.def}{#if s.eg}<small>{s.eg}</small>{/if}</button></li>
     {/each}
   </ul>
 {:else if found === null && word.trim()}
-  <p class="none">Your Mac’s dictionary doesn’t have this. Write what it means.</p>
+  <p class="none">{tr`Your Mac’s dictionary doesn’t have this. Write what it means.`}</p>
 {/if}
-<textarea class="grow" rows="2" aria-label="Meaning" placeholder="Meaning" bind:value={def} oninput={() => (chosen = false)}></textarea>
+<textarea class="grow" rows="2" aria-label={tr`Meaning`} placeholder={tr`Meaning`} bind:value={def} oninput={() => (chosen = false)}></textarea>

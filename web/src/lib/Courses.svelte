@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./lang";
   import type { BookSummary } from "../../../server/types";
   import Shelf from "./Shelf.svelte";
   import { app } from "./state.svelte";
@@ -14,10 +15,10 @@
 </script>
 
 <main class="vocab courses">
-  <a class="up" href="#/">Library</a>
-  <h1>Courses</h1>
+  <a class="up" href="#/">{tr`Library`}</a>
+  <h1>{tr`Courses`}</h1>
   {#each terms as { term, books } (term)}
     <h2>{term}</h2>
     <Shelf {books} />
-  {:else}{#if app.shelf}<p class="none">No courses yet. Import your primers from the terminal:</p><pre>superbooks import path/to/primers</pre>{/if}{/each}
+  {:else}{#if app.shelf}<p class="none">{tr`No courses yet. Import your primers from the terminal:`}</p><pre>superbooks import path/to/primers</pre>{/if}{/each}
 </main>

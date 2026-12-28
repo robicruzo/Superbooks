@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr, word } from "./lang";
   import { untrack } from "svelte";
   import type { BookSummary } from "../../../server/types";
   import { apart, app } from "./state.svelte";
@@ -30,20 +31,20 @@
 </script>
 
 <div class="choose">
-  <p>{#if tag !== undefined}Tick the books to tag “{tag}”.{:else}Tick the books to keep in this folder. A book is in one folder at a time, so ticking it moves it here. Unticking moves it to {above ? last(above) : "your library"}.{/if}</p>
-  <input type="search" aria-label="Find a book" placeholder="Find a book" bind:value={query} {@attach focus} />
+  <p>{#if tag !== undefined}{tr`Tick the books to tag “${tag}”.`}{:else}{tr`Tick the books to keep in this folder. A book is in one folder at a time, so ticking it moves it here. Unticking moves it to ${above ? last(above) : word("your library")}.`}{/if}</p>
+  <input type="search" aria-label={tr`Find a book`} placeholder={tr`Find a book`} bind:value={query} {@attach focus} />
   <div class="list">
     {#each shown as b (b.id)}
       <label>
         <input type="checkbox" checked={picked.includes(b.id)} onchange={(e) => toggle(b.id, e.currentTarget.checked)} />
         <strong>{b.title.split(":")[0]}</strong>
-        <span>{b.author}{#if tag !== undefined}{#if b.tags?.length}. {b.tags.join(", ")}{/if}{:else if b.folder && b.folder !== folder}. Now in {last(b.folder)}{/if}</span>
+        <span>{b.author}{#if tag !== undefined}{#if b.tags?.length}. {b.tags.join(", ")}{/if}{:else if b.folder && b.folder !== folder}{tr`. Now in ${last(b.folder)}`}{/if}</span>
       </label>
-    {:else}<p>No books match.</p>{/each}
+    {:else}<p>{tr`No books match.`}</p>{/each}
   </div>
   {#if problem}<p role="alert">{problem}</p>{/if}
   <div class="arrange">
-    <button class="button" disabled={busy || !count} onclick={save}>Save{count ? ` ${count} ${count === 1 ? "change" : "changes"}` : ""}</button>
-    <button class="quiet" onclick={onclose}>{count ? "Cancel" : "Close"}</button>
+    <button class="button" disabled={busy || !count} onclick={save}>{!count ? tr`Save` : count === 1 ? tr`Save 1 change` : tr`Save ${count} changes`}</button>
+    <button class="quiet" onclick={onclose}>{count ? tr`Cancel` : tr`Close`}</button>
   </div>
 </div>

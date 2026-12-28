@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr, word as named } from "./lang";
   import { tick, untrack } from "svelte";
   import type { Highlight, Section, Span } from "../../../server/types";
   import { before, size } from "../../../server/pace";
@@ -181,7 +182,7 @@
       {#if chapter.label}<p>{chapter.label}</p>{/if}
       <h1>{chapter.title}</h1>
       {#if chapter.by}<p class="by">{chapter.by}</p>{/if}
-      {#if app.book!.article}<p>{credits(app.book!.article)}{#if app.book!.article.url}. <a class="ref" href={app.book!.article.url} target="_blank" rel="noreferrer">Original</a>{/if}</p>{/if}
+      {#if app.book!.article}<p>{credits(app.book!.article)}{#if app.book!.article.url}. <a class="ref" href={app.book!.article.url} target="_blank" rel="noreferrer">{tr`Original`}</a>{/if}</p>{/if}
       {#each chapter.epigraph ?? [] as e}
         <blockquote><Inline id="epigraph" runs={e.q} fixed /><cite><Inline id="epigraph" runs={e.by} fixed /></cite></blockquote>
       {/each}
@@ -201,25 +202,25 @@
   <footer class="turn">
     {#if asks}<div class="recall">
       {#if app.recall}
-        <label for="gist">What was this {app.book!.article ? "article" : "section"} about?</label>
-        <textarea id="gist" class="grow" rows="3" placeholder="From memory, in a sentence or two" bind:value={gist}></textarea>
+        <label for="gist">{app.book!.article ? tr`What was this article about?` : tr`What was this section about?`}</label>
+        <textarea id="gist" class="grow" rows="3" placeholder={tr`From memory, in a sentence or two`} bind:value={gist}></textarea>
         <p>
-          {#if gist.trim() && isDone}<button class="button" onclick={() => { keepGist(); }}>Save to notes</button>{/if}
-          <span role="status">{kept && !gist ? "Saved to your notes." : isDone ? "" : `Goes into your notes on this ${app.book!.article ? "article" : "chapter"} when you continue. Leave it empty to skip.`}</span>
-          <button class="quiet" onclick={() => app.setRecall(false)}>Stop asking in {app.book!.article ? "articles" : "this book"}</button>
+          {#if gist.trim() && isDone}<button class="button" onclick={() => { keepGist(); }}>{tr`Save to notes`}</button>{/if}
+          <span role="status">{kept && !gist ? tr`Saved to your notes.` : isDone ? "" : app.book!.article ? tr`Goes into your notes on this article when you continue. Leave it empty to skip.` : tr`Goes into your notes on this chapter when you continue. Leave it empty to skip.`}</span>
+          <button class="quiet" onclick={() => app.setRecall(false)}>{app.book!.article ? tr`Stop asking in articles` : tr`Stop asking in this book`}</button>
         </p>
-      {:else}<button class="quiet" onclick={() => app.setRecall(true)}>Ask me what each {app.book!.article ? "article" : "section"} was about</button>{/if}
+      {:else}<button class="quiet" onclick={() => app.setRecall(true)}>{app.book!.article ? tr`Ask me what each article was about` : tr`Ask me what each section was about`}</button>{/if}
     </div>{/if}
     {#if !app.book!.reference && !section.extra}<div class="finish">
       {#if isDone}
-        <span>{app.book!.article ? "This is in your archive." : "You completed this section."}</span><button class="quiet" onclick={() => app.setDone(section.id, false)}>{app.book!.article ? "Move it back to your list" : "Mark as not done"}</button>
+        <span>{app.book!.article ? tr`This is in your archive.` : tr`You completed this section.`}</span><button class="quiet" onclick={() => app.setDone(section.id, false)}>{app.book!.article ? tr`Move it back to your list` : tr`Mark as not done`}</button>
       {:else}
-        <button class="button" onclick={finish}>{app.book!.article ? "Done, move to archive" : next ? "Complete and continue" : "Complete"}</button>
+        <button class="button" onclick={finish}>{app.book!.article ? tr`Done, move to archive` : next ? tr`Complete and continue` : tr`Complete`}</button>
       {/if}
     </div>{/if}
     <div class="ways">
-      {#if prev}<a href="#/{app.book!.id}/{prev.id}"><small>Previous</small>{prev.title}</a>{:else}<span></span>{/if}
-      {#if next}<a href="#/{app.book!.id}/{next.id}"><small>Next</small>{next.title}</a>{/if}
+      {#if prev}<a href="#/{app.book!.id}/{prev.id}"><small>{tr`Previous`}</small>{prev.title}</a>{:else}<span></span>{/if}
+      {#if next}<a href="#/{app.book!.id}/{next.id}"><small>{tr`Next`}</small>{next.title}</a>{/if}
     </div>
   </footer>
 
@@ -230,21 +231,21 @@
   </div>
 
   {#if picked}
-    <div class="pop bar" role="toolbar" aria-label="Highlight" style:left="{picked.x}px" style:top="{picked.y}px">
-      {#each COLORS as c}<button class="swatch {c}" aria-label="Highlight in {c}" title="Highlight in {c}" onpointerdown={(e) => e.preventDefault()} onclick={() => highlight(c)}></button>{/each}
-      <button class="quiet" onpointerdown={(e) => e.preventDefault()} onclick={() => highlight("yellow", true)}>Add note</button>
-      {#if word}<button class="quiet" onpointerdown={(e) => e.preventDefault()} onclick={addWord}>Add to vocab</button>{/if}
+    <div class="pop bar" role="toolbar" aria-label={tr`Highlight`} style:left="{picked.x}px" style:top="{picked.y}px">
+      {#each COLORS as c}<button class="swatch {c}" aria-label={tr`Highlight in ${named(c)}`} title={tr`Highlight in ${named(c)}`} onpointerdown={(e) => e.preventDefault()} onclick={() => highlight(c)}></button>{/each}
+      <button class="quiet" onpointerdown={(e) => e.preventDefault()} onclick={() => highlight("yellow", true)}>{tr`Add note`}</button>
+      {#if word}<button class="quiet" onpointerdown={(e) => e.preventDefault()} onclick={addWord}>{tr`Add to vocab`}</button>{/if}
     </div>
   {:else if adding}
     <AddWord {...adding} onclose={() => (adding = null)} />
   {:else if editing && spot}
-    <div class="pop" role="dialog" aria-label="Edit highlight" style:left="{spot.x}px" style:top="{spot.y}px">
+    <div class="pop" role="dialog" aria-label={tr`Edit highlight`} style:left="{spot.x}px" style:top="{spot.y}px">
       {#if about && app.book!.terms?.[about]}<p class="about-term"><Definition slug={about} /></p>{/if}
-      {#key editing.id}<textarea class="grow" rows="3" placeholder="Add a note" aria-label="Note" {@attach focus} value={editing.note} oninput={(e) => remember(editing, e.currentTarget.value)}></textarea>{/key}
+      {#key editing.id}<textarea class="grow" rows="3" placeholder={tr`Add a note`} aria-label={tr`Note`} {@attach focus} value={editing.note} oninput={(e) => remember(editing, e.currentTarget.value)}></textarea>{/key}
       <div class="bar">
-        {#each COLORS as c}<button class={["swatch", c, { on: editing.color === c }]} aria-label="Change to {c}" title="Change to {c}" onclick={() => recolor(editing, c)}></button>{/each}
-        <button class="quiet" onclick={() => app.removeHighlight(editing.id)}>Remove</button>
-        <button class="quiet" onclick={() => (app.editing = null)}>Done</button>
+        {#each COLORS as c}<button class={["swatch", c, { on: editing.color === c }]} aria-label={tr`Change to ${named(c)}`} title={tr`Change to ${named(c)}`} onclick={() => recolor(editing, c)}></button>{/each}
+        <button class="quiet" onclick={() => app.removeHighlight(editing.id)}>{tr`Remove`}</button>
+        <button class="quiet" onclick={() => (app.editing = null)}>{tr`Done`}</button>
       </div>
     </div>
   {/if}

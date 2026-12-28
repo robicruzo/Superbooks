@@ -1,14 +1,15 @@
+import { tr } from "./lang";
 import { pace } from "../../../server/pace";
 import type { BookSummary, Spent } from "../../../server/types";
 
 export const SORTS = {
-  title: { name: "Title", ways: ["A to Z", "Z to A"] },
-  author: { name: "Author", ways: ["A to Z", "Z to A"] },
-  added: { name: "Date added", ways: ["Newest first", "Oldest first"] },
-  read: { name: "Last read", ways: ["Latest first", "Earliest first"] },
-  length: { name: "Length", ways: ["Shortest first", "Longest first"] },
-  left: { name: "Time left", ways: ["Least first", "Most first"] },
-  spent: { name: "Time spent", ways: ["Most first", "Least first"] },
+  title: { name: tr`Title`, ways: [tr`A to Z`, tr`Z to A`] },
+  author: { name: tr`Author`, ways: [tr`A to Z`, tr`Z to A`] },
+  added: { name: tr`Date added`, ways: [tr`Newest first`, tr`Oldest first`] },
+  read: { name: tr`Last read`, ways: [tr`Latest first`, tr`Earliest first`] },
+  length: { name: tr`Length`, ways: [tr`Shortest first`, tr`Longest first`] },
+  left: { name: tr`Time left`, ways: [tr`Least first`, tr`Most first`] },
+  spent: { name: tr`Time spent`, ways: [tr`Most first`, tr`Least first`] },
 } as const;
 export type Sort = keyof typeof SORTS;
 

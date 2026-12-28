@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./lib/lang";
   import { untrack } from "svelte";
   import { app, go, short } from "./lib/state.svelte";
   import Articles from "./lib/Articles.svelte";
@@ -30,7 +31,7 @@
 
   $effect(() => {
     app.error = "";
-    (articles ? app.loadArticles() : vocab ? app.loadWords() : bookId ? app.open(bookId) : app.loadShelf()).catch((e) => { app.error = e instanceof TypeError ? "Superbooks isn’t running. Start it from your terminal, then reload." : e.message; });
+    (articles ? app.loadArticles() : vocab ? app.loadWords() : bookId ? app.open(bookId) : app.loadShelf()).catch((e) => { app.error = e instanceof TypeError ? tr`Superbooks isn’t running. Start it from your terminal, then reload.` : e.message; });
   });
 
   const ready = $derived(app.book && app.book.id === bookId);
@@ -46,8 +47,8 @@
   $effect(() => { void app.route; menu = false; });
   $effect(() => { if (app.slides && (!bookId || ready && page && !section)) app.present(false); });
   $effect(() => {
-    const name = section?.title ?? (chapter ? `Notes on ${chapter.title}` : page === "notes" ? "All notes" : page === "missed" ? (app.book?.graphs ? "Come back to these" : "Missed items") : "");
-    document.title = articles ? "Articles · Superbooks" : vocab ? "Vocab · Superbooks" : time ? "Reading time · Superbooks" : courses ? "Courses · Superbooks" : programming ? "Programming · Superbooks" : settings ? "Settings · Superbooks" : app.book && name ? app.book.article && section ? name : `${name} · ${short(app.book)}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
+    const name = section?.title ?? (chapter ? tr`Notes on ${chapter.title}` : page === "notes" ? tr`All notes` : page === "missed" ? (app.book?.graphs ? tr`Come back to these` : tr`Missed items`) : "");
+    document.title = articles ? tr`Articles · Superbooks` : vocab ? tr`Vocab · Superbooks` : time ? tr`Reading time · Superbooks` : courses ? tr`Courses · Superbooks` : programming ? tr`Programming · Superbooks` : settings ? tr`Settings · Superbooks` : app.book && name ? app.book.article && section ? name : `${name} · ${short(app.book)}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
   });
 
   function keys(e: KeyboardEvent) {
@@ -72,11 +73,11 @@
 {#if tabs.list.length && !(app.focusing && section)}<Strip />{/if}
 
 {#if app.unsaved}
-  <p class="banner" role="alert">Your latest changes aren’t saved yet. Check that Superbooks is still running in your terminal. It will keep trying while this page is open.</p>
+  <p class="banner" role="alert">{tr`Your latest changes aren’t saved yet. Check that Superbooks is still running in your terminal. It will keep trying while this page is open.`}</p>
 {/if}
 
 {#if app.error}
-  <main class="message"><p>{app.error}</p><a href="#/">Go to your library</a></main>
+  <main class="message"><p>{app.error}</p><a href="#/">{tr`Go to your library`}</a></main>
 {:else if articles}
   {#key app.route[1]}<Articles page={app.route[1]} />{/key}
 {:else if vocab}
@@ -94,9 +95,9 @@
 {:else if ready}
   <div class={["shell", { menu, focusing: app.focusing && section, big: app.big, slides: app.slides && section, redacted: app.slides && app.redacted, bare: app.cover !== "bars", ends: app.cover === "mark" || app.cover === "end", ahead: app.cover === "end", framed: app.cover === "box", recalling: app.recalling, trail: app.trail }]}>
     <Sidebar current={page ?? ""} onsearch={() => (searching = true)} onfocus={section ? () => { menu = false; app.focusing = true; } : undefined} onpresent={section ? () => { menu = false; app.present(true); } : undefined} />
-    <button class="scrim" aria-label="Close contents" onclick={() => (menu = false)}></button>
+    <button class="scrim" aria-label={tr`Close contents`} onclick={() => (menu = false)}></button>
     <main>
-      <button class="contents" onclick={() => (menu = true)}>Contents</button>
+      <button class="contents" onclick={() => (menu = true)}>{tr`Contents`}</button>
       {#if section}
         {#key section.id}<SectionPage {section} {block} />{/key}
       {:else if page === "missed"}

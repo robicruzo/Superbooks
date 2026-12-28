@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { tr, words as count } from "./lang";
   import { tidy } from "../../../server/entries";
   import { around, blank, type Word } from "../../../server/words";
   import { app } from "./state.svelte";
   import { read, ROLES, type Role, type Table } from "./table";
 
-  const LABELS: Record<Role, string> = { word: "Word", def: "Meaning", sentence: "Sentence", from: "Book" };
+  const LABELS: Record<Role, string> = { word: tr`Word`, def: tr`Meaning`, sentence: tr`Sentence`, from: tr`Book` };
   let table = $state.raw<Table | null>(null);
   let pick = $state<Record<Role, number>>({ word: -1, def: -1, sentence: -1, from: -1 });
   let problem = $state(""), sent = $state<number | null>(null);
@@ -13,11 +14,11 @@
   async function open(file: File | undefined) {
     table = null; problem = ""; result = null;
     if (!file) return;
-    if (/\.(apkg|colpkg)$/i.test(file.name)) { problem = "That’s an Anki package. In Anki, choose File, Export, then “Notes in Plain Text (.txt)”, and import that file."; return; }
+    if (/\.(apkg|colpkg)$/i.test(file.name)) { problem = tr`That’s an Anki package. In Anki, choose File, Export, then “Notes in Plain Text (.txt)”, and import that file.`; return; }
     const text = await file.text();
-    if (text.includes("\0")) { problem = "This isn’t a text file. Export your list as CSV, or from Anki as “Notes in Plain Text (.txt)”."; return; }
+    if (text.includes("\0")) { problem = tr`This isn’t a text file. Export your list as CSV, or from Anki as “Notes in Plain Text (.txt)”.`; return; }
     const t = read(text);
-    if (!t.rows.length) { problem = "There are no rows in this file."; return; }
+    if (!t.rows.length) { problem = tr`There are no rows in this file.`; return; }
     pick = { word: t.guess.word ?? 0, def: t.guess.def ?? -1, sentence: t.guess.sentence ?? -1, from: t.guess.from ?? -1 };
     table = t;
   }
@@ -53,36 +54,35 @@
         sent = out.length;
       }
       result = out;
-    } catch { problem = `Superbooks stopped answering after ${out.length} words. Import the file again to add the rest.`; }
+    } catch { problem = tr`Superbooks stopped answering after ${out.length} words. Import the file again to add the rest.`; }
     table = null; sent = null;
     await app.loadWords().catch(() => {});
   }
-  const count = (n: number) => `${n} ${n === 1 ? "word" : "words"}`;
   const without = $derived(result?.filter((w) => !w.def.trim()) ?? []);
 </script>
 
 {#if problem}<p role="alert">{problem}</p>{/if}
 {#if result}
-  <p role="status">Added {count(result.length)}. They come in five a day.</p>
-  {#if without.length}<p>{without.length === 1 ? "This one has" : `These ${without.length} have`} no meaning in your list or your Mac’s dictionary: {without.slice(0, 30).map((w) => w.word).join(", ")}{without.length > 30 ? "…" : ""}. Until you write one, {without.length === 1 ? "it stays" : "they stay"} out of the flashcards.</p>{/if}
-  <a class="button" href="#/vocab">See your words</a>
+  <p role="status">{tr`Added ${count(result.length)}. They come in five a day.`}</p>
+  {#if without.length}<p>{without.length === 1 ? tr`This one has no meaning in your list or your Mac’s dictionary: ${without[0]!.word}. Until you write one, it stays out of the flashcards.` : tr`These ${without.length} have no meaning in your list or your Mac’s dictionary: ${`${without.slice(0, 30).map((w) => w.word).join(", ")}${without.length > 30 ? "…" : ""}`}. Until you write one, they stay out of the flashcards.`}</p>{/if}
+  <a class="button" href="#/vocab">{tr`See your words`}</a>
 {:else if sent !== null}
-  <p role="status">Adding words: {sent} of {plan?.list.length}</p>
+  <p role="status">{tr`Adding words: ${sent} of ${plan?.list.length}`}</p>
 {:else}
-  <p>Choose a CSV file, or notes exported from Anki as <strong>Notes in Plain Text (.txt)</strong>. Your Anki deck stays as it is.</p>
-  <input type="file" aria-label="File to import" accept=".txt,.csv,.tsv,.apkg,.colpkg,text/plain,text/csv" onchange={(e) => open(e.currentTarget.files?.[0])} />
+  <p>{tr`Choose a CSV file, or notes exported from Anki as “Notes in Plain Text (.txt)”. Your Anki deck stays as it is.`}</p>
+  <input type="file" aria-label={tr`File to import`} accept=".txt,.csv,.tsv,.apkg,.colpkg,text/plain,text/csv" onchange={(e) => open(e.currentTarget.files?.[0])} />
   {#if table && plan}
     <div class="match">
       {#each ROLES as r}
-        <label>{LABELS[r]} <select bind:value={pick[r]}>{#if r !== "word"}<option value={-1}>None</option>{/if}{#each table.names as n, i}<option value={i}>{n}</option>{/each}</select></label>
+        <label>{LABELS[r]} <select bind:value={pick[r]}>{#if r !== "word"}<option value={-1}>{tr`None`}</option>{/if}{#each table.names as n, i}<option value={i}>{n}</option>{/each}</select></label>
       {/each}
     </div>
     <ul class="words">
       {#each plan.list.slice(0, 5) as w (w.id)}
-        <li><div class="head"><strong>{w.word}</strong> <span>{w.say}</span></div><p>{#if w.pos}<em>{w.pos}</em>{" "}{/if}{w.def || "No meaning in the file"}</p>{#if w.sentence}<blockquote>{w.sentence}{#if w.from}<cite>{w.from}</cite>{/if}</blockquote>{/if}</li>
+        <li><div class="head"><strong>{w.word}</strong> <span>{w.say}</span></div><p>{#if w.pos}<em>{w.pos}</em>{" "}{/if}{w.def || tr`No meaning in the file`}</p>{#if w.sentence}<blockquote>{w.sentence}{#if w.from}<cite>{w.from}</cite>{/if}</blockquote>{/if}</li>
       {/each}
     </ul>
-    <p>{[plan.list.length > 5 && `The first 5 of ${count(plan.list.length)}.`, plan.had && `${count(plan.had)} already in your vocab, left as ${plan.had === 1 ? "it is" : "they are"}.`, plan.twice && `${plan.twice} repeated in the file, added once.`, plan.bare && `${plan.bare} without a meaning, to look up in your Mac’s dictionary.`].filter(Boolean).join(" ")}</p>
-    <button class="button" disabled={!plan.list.length} onclick={send}>{plan.list.length ? `Add ${count(plan.list.length)}` : "Nothing new to add"}</button>
+    <p>{[plan.list.length > 5 && tr`The first 5 of ${count(plan.list.length)}.`, plan.had && (plan.had === 1 ? tr`1 word already in your vocab, left as it is.` : tr`${plan.had} words already in your vocab, left as they are.`), plan.twice && tr`${plan.twice} repeated in the file, added once.`, plan.bare && tr`${plan.bare} without a meaning, to look up in your Mac’s dictionary.`].filter(Boolean).join(" ")}</p>
+    <button class="button" disabled={!plan.list.length} onclick={send}>{plan.list.length ? tr`Add ${count(plan.list.length)}` : tr`Nothing new to add`}</button>
   {/if}
 {/if}

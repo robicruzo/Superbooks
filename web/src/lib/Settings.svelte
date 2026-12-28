@@ -1,52 +1,68 @@
 <script lang="ts">
+  import { lang, tr, type Lang } from "./lang";
   import { app, type Cover } from "./state.svelte";
 
   const FONTS = [["iowan", "Iowan Old Style"], ["charter", "Charter"], ["georgia", "Georgia"], ["libron", "Libron"], ["palatino", "Palatino"], ["seravek", "Seravek"], ["avenir", "Avenir Next"]] as const;
-  const SIZES = [[0.9, "Smaller"], [1, "Regular"], [1.15, "Large"], [1.3, "Larger"], [1.5, "Largest"]] as const;
+  const SIZES = [[0.9, tr`Smaller`], [1, tr`Regular`], [1.15, tr`Large`], [1.3, tr`Larger`], [1.5, tr`Largest`]] as const;
+  /** The page's words are read once, so it loads again. What's still being saved goes first. */
+  async function speak(to: Lang) {
+    if (!await app.settle()) return;
+    if (to === "en") localStorage.removeItem("lang"); else localStorage.setItem("lang", to);
+    location.reload();
+  }
   /** Libron doesn't come with the Mac, so it's offered only where it's installed. */
   let libron = $state(app.font === "libron");
   new FontFace("Libron there", 'local("Libron-Regular"), local("Libron Regular"), local("Libron")').load().then(() => (libron = true), () => {});
 
   const COVERS: { is: Cover; name: string; what: string }[] = [
-    { is: "bars", name: "Bars", what: "A bar over every line that’s hidden." },
-    { is: "nothing", name: "Nothing", what: "Only the sentence you’re on, where it stands on the page." },
-    { is: "end", name: "End mark", what: "The same, with a ■ where the paragraph ends, so you can see how far it goes." },
-    { is: "mark", name: "End mark, last sentence only", what: "The ■ stays hidden until you reach the paragraph’s last sentence." },
-    { is: "box", name: "Box", what: "A rectangle around the paragraph, so you can see how long it is." },
+    { is: "bars", name: tr`Bars`, what: tr`A bar over every line that’s hidden.` },
+    { is: "nothing", name: tr`Nothing`, what: tr`Only the sentence you’re on, where it stands on the page.` },
+    { is: "end", name: tr`End mark`, what: tr`The same, with a ■ where the paragraph ends, so you can see how far it goes.` },
+    { is: "mark", name: tr`End mark, last sentence only`, what: tr`The ■ stays hidden until you reach the paragraph’s last sentence.` },
+    { is: "box", name: tr`Box`, what: tr`A rectangle around the paragraph, so you can see how long it is.` },
   ];
 </script>
 
 <main class="vocab settings">
-  <a class="up" href="#/">Library</a>
-  <h1>Settings</h1>
+  <a class="up" href="#/">{tr`Library`}</a>
+  <h1>{tr`Settings`}</h1>
   <section>
-    <h2>Text of your books</h2>
+    <h2 id="language">{tr`Language`}</h2>
+    <p>{tr`Menus, buttons and messages. Your books stay in their own language.`}</p>
+    <fieldset class="choice" aria-labelledby="language">
+      {#each [["en", "English"], ["am", "አማርኛ"]] as const as [is, name] (is)}
+        <label lang={is}><input type="radio" name="lang" value={is} checked={lang === is} onchange={() => speak(is)} />{name}</label>
+      {/each}
+    </fieldset>
+  </section>
+  <section>
+    <h2>{tr`Text of your books`}</h2>
     <fieldset class="choice">
-      <legend>Font</legend>
+      <legend>{tr`Font`}</legend>
       {#each FONTS.filter(([is]) => is !== "libron" || libron) as [is, name] (is)}
         <label data-font={is}><input type="radio" name="font" value={is} checked={(app.font || "iowan") === is} onchange={() => app.setFont(is === "iowan" ? "" : is)} />{name}</label>
       {/each}
-      <button class="quiet" aria-label="Default font" disabled={!app.font} onclick={() => app.setFont("")}>Default</button>
+      <button class="quiet" aria-label={tr`Default font`} disabled={!app.font} onclick={() => app.setFont("")}>{tr`Default`}</button>
     </fieldset>
     <fieldset class="choice sizes">
-      <legend>Size</legend>
+      <legend>{tr`Size`}</legend>
       {#each SIZES as [is, name] (is)}
         <label><input type="radio" name="size" value={is} checked={app.size === is} onchange={() => app.setSize(is)} />{name}</label>
       {/each}
-      <button class="quiet" aria-label="Default size" disabled={app.size === 1} onclick={() => app.setSize(1)}>Default</button>
+      <button class="quiet" aria-label={tr`Default size`} disabled={app.size === 1} onclick={() => app.setSize(1)}>{tr`Default`}</button>
     </fieldset>
     <div class="specimen"><div>
-      <h3>How a page will look</h3>
+      <h3>{tr`How a page will look`}</h3>
       <p>Every book, article and primer is set this way. A sentence can hold <em>a title in italics</em>, <strong>a word in bold</strong> or a year such as 1936, and it should still read easily after an hour. Pick the font and size that you stop noticing.</p>
     </div></div>
   </section>
   <fieldset>
-    <legend>Hidden sentences on slides</legend>
-    <p>What you see in place of the sentences you’re not on. On a slide, <kbd>R</kbd> hides them or shows them again.</p>
+    <legend>{tr`Hidden sentences on slides`}</legend>
+    <p>{tr`What you see in place of the sentences you’re not on. On a slide,`} <kbd>R</kbd> {tr`hides them or shows them again.`}</p>
     <div class="covers">
       {#each COVERS as c (c.is)}
         <label>
-          <span class={["sample", `as-${c.is}`]} aria-hidden="true">{#if c.is === "end"}<span>One paragraph fills the screen. <i>You read it a sentence at a time. The last one ends it.</i><b>&nbsp;■</b></span>{:else}<span><i>One paragraph fills the screen. You read it a sentence at a time.</i> The last one ends it.{#if c.is === "mark"}<b>&nbsp;■</b>{/if}</span>{/if}</span>
+          <span class={["sample", `as-${c.is}`]} aria-hidden="true">{#if c.is === "end"}<span>{tr`One paragraph fills the screen.`} <i>{tr`You read it a sentence at a time.`} {tr`The last one ends it.`}</i><b>&nbsp;■</b></span>{:else}<span><i>{tr`One paragraph fills the screen.`} {tr`You read it a sentence at a time.`}</i> {tr`The last one ends it.`}{#if c.is === "mark"}<b>&nbsp;■</b>{/if}</span>{/if}</span>
           <span class="name"><input type="radio" name="cover" aria-label={c.name} aria-describedby="cover-{c.is}" value={c.is} checked={app.cover === c.is} onchange={() => app.setCover(c.is)} /> {c.name}</span>
           <span class="what" id="cover-{c.is}">{c.what}</span>
         </label>

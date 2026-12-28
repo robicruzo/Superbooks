@@ -1,3 +1,4 @@
+import { tr } from "./lang";
 import { around } from "../../../server/words";
 
 export const ROLES = ["word", "def", "sentence", "from"] as const;
@@ -61,5 +62,5 @@ export function read(file: string): Table {
     if (guess.sentence === undefined) guess.sentence = columns.filter(free).find((i) => share((r) => (r[i] ?? "").split(/\s+/).length > 4 && !!around(r[i]!, r[w] ?? "")) > 0.5);
     if (guess.def === undefined) guess.def = columns.filter(free).find((i) => share((r) => (r[i] ?? "").split(/\s+/).length > 1) > 0.5);
   }
-  return { rows, guess, names: columns.map((i) => (own.has(i) ? Object.entries(head).find(([k, v]) => / column$/.test(k) && Number(v) - 1 === i)![0].replace(" column", "") : names[i]?.trim()) || `Column ${i + 1}`) };
+  return { rows, guess, names: columns.map((i) => (own.has(i) ? Object.entries(head).find(([k, v]) => / column$/.test(k) && Number(v) - 1 === i)![0].replace(" column", "") : names[i]?.trim()) || tr`Column ${i + 1}`) };
 }

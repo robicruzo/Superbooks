@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./lang";
   import { tick, untrack } from "svelte";
   import type { Definition } from "../../../server/entries";
   import { blank, same, today } from "../../../server/words";
@@ -26,18 +27,18 @@
   }
 </script>
 
-<div class="pop word-pop" role="dialog" aria-label="Add to vocab" style:left="{x}px" style:top="{y}px" bind:this={box}>
+<div class="pop word-pop" role="dialog" aria-label={tr`Add to vocab`} style:left="{x}px" style:top="{y}px" bind:this={box}>
   <p class="head"><strong>{word}</strong> {#if w.say}<span>{w.say}</span>{/if}</p>
   {#if had}
-    <p>{had.def || "No meaning yet."}</p>
-    <p class="none">Already in your vocab.</p>
-    <div class="bar"><button class="quiet" bind:this={button} onclick={onclose}>Done</button></div>
+    <p>{had.def || tr`No meaning yet.`}</p>
+    <p class="none">{tr`Already in your vocab.`}</p>
+    <div class="bar"><button class="quiet" bind:this={button} onclick={onclose}>{tr`Done`}</button></div>
   {:else}
     <Meaning word={form} first bind:found bind:def={w.def} bind:pos={w.pos} bind:say={w.say} />
-    {#if failed}<p class="none">Superbooks isn’t answering, so this can’t be saved.</p>{/if}
+    {#if failed}<p class="none">{tr`Superbooks isn’t answering, so this can’t be saved.`}</p>{/if}
     <div class="bar">
-      <button class="quiet" onclick={onclose}>Cancel</button>
-      <button class="button" bind:this={button} disabled={!app.words} onclick={save}>Add to vocab</button>
+      <button class="quiet" onclick={onclose}>{tr`Cancel`}</button>
+      <button class="button" bind:this={button} disabled={!app.words} onclick={save}>{tr`Add to vocab`}</button>
     </div>
   {/if}
 </div>

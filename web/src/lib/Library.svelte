@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { books as many, lasting, locale, tr, word } from "./lang";
   import type { BookSummary, Reading } from "../../../server/types";
   import { untrack } from "svelte";
   import ChooseBooks from "./ChooseBooks.svelte";
@@ -6,7 +7,6 @@
   import Tags from "./Tags.svelte";
   import { findBooks } from "./find";
   import Passages from "./Passages.svelte";
-  import { lasting } from "../../../server/pace";
   import { minutesLeft, plainTitle, sortBooks, sortFolders, SORTS, type Sort } from "./sort";
   import { apart, app, folderPath } from "./state.svelte";
 
@@ -66,7 +66,7 @@
   async function change() {
     const to = name.trim();
     if (busy || (doing !== "delete" && !to)) return;
-    if (doing !== "delete" && to.includes("/")) { problem = "A folder’s name can’t have a slash in it."; return; }
+    if (doing !== "delete" && to.includes("/")) { problem = tr`A folder’s name can’t have a slash in it.`; return; }
     busy = true;
     const was = doing, path = was === "delete" ? above : [was === "make" ? folder : above, to].filter(Boolean).join("/");
     problem = await app.arrange(was === "delete" ? { do: "delete", folder: folder! } : { do: was as "make" | "rename", folder: folder ?? "", name: to });
@@ -75,17 +75,18 @@
     doing = "";
     location.hash = path ? folderPath(path) : "#/";
   }
-  const day = (at: number) => new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const day = (at: number) => new Date(at).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" });
   /** One line under a book: what it's sorted by, or how long it will take. */
   function status(b: BookSummary): string {
     if (!found) {
-      if (sort === "added") return `Added ${day(b.added)}`;
-      if (sort === "read" && b.read) return `Read ${day(b.read)}`;
-      if (sort === "spent" && b.time.seconds) return `${lasting(b.time.seconds / 60)} spent`;
+      if (sort === "added") return tr`Added ${day(b.added)}`;
+      if (sort === "read" && b.read) return tr`Read ${day(b.read)}`;
+      if (sort === "spent" && b.time.seconds) return tr`${lasting(b.time.seconds / 60)} spent`;
     }
-    if (b.reference) return "Reference";
-    if (b.done === b.sections) return "Finished";
-    return `${lasting(minutesLeft(b, app.all), true)} ${b.read || b.done ? "left" : "to read"}`;
+    if (b.reference) return tr`Reference`;
+    if (b.done === b.sections) return tr`Finished`;
+    const time = lasting(minutesLeft(b, app.all), true);
+    return b.read || b.done ? tr`${time} left` : tr`${time} to read`;
   }
   /** Asks first, so that a page never opens on "nothing to export". */
   async function take(what: "notes" | "text") {
@@ -93,11 +94,11 @@
     problem = "";
     try {
       const r = await fetch(`${url}&check`);
-      if (r.status === 404) { problem = what === "notes" ? `You haven’t written or highlighted anything ${folder ? "in this folder" : "yet"}.` : "There are no books here to export."; return; }
+      if (r.status === 404) { problem = what === "notes" ? (folder ? tr`You haven’t written or highlighted anything in this folder.` : tr`You haven’t written or highlighted anything yet.`) : tr`There are no books here to export.`; return; }
       if (!r.ok) throw new Error();
       location.href = url;
       doing = "";
-    } catch { problem = "This couldn’t be exported. Check that Superbooks is running, then try again."; }
+    } catch { problem = tr`This couldn’t be exported. Check that Superbooks is running, then try again.`; }
   }
   /** Focus mode keeps its own place, which is older if you've read on without it since. */
   function resume(r: Reading) {
@@ -110,21 +111,21 @@
 <svelte:window onkeydown={keys} />
 
 <main class="library">
-  {#if folder}<a class="back" href="#/">Library</a>{#each trail.slice(0, -1) as name, i}<a class="back" href={folderPath(trail.slice(0, i + 1).join("/"))}>{name}</a>{/each}{/if}
+  {#if folder}<a class="back" href="#/">{tr`Library`}</a>{#each trail.slice(0, -1) as name, i}<a class="back" href={folderPath(trail.slice(0, i + 1).join("/"))}>{name}</a>{/each}{/if}
   <header>
-    <h1>{trail.at(-1) ?? "Your library"}</h1>
-    {#if app.shelf?.length && exists && doing !== "choose"}<div class="seek"><input type="search" placeholder="Search titles and text" aria-label="Search your library by title or author, and the text of every book" bind:value={query} bind:this={field} onkeydown={seek} /></div>{/if}
-    <div class="places"><a href="#/time">Reading time</a><a href="#/courses">Courses</a><a href="#/programming">Programming</a><a href="#/articles">Articles</a><a href="#/vocab">Vocab</a><a href="#/settings">Settings</a></div>
+    <h1>{trail.at(-1) ?? tr`Your library`}</h1>
+    {#if app.shelf?.length && exists && doing !== "choose"}<div class="seek"><input type="search" placeholder={tr`Search titles and text`} aria-label={tr`Search your library by title or author, and the text of every book`} bind:value={query} bind:this={field} onkeydown={seek} /></div>{/if}
+    <div class="places"><a href="#/time">{tr`Reading time`}</a><a href="#/courses">{tr`Courses`}</a><a href="#/programming">{tr`Programming`}</a><a href="#/articles">{tr`Articles`}</a><a href="#/vocab">{tr`Vocab`}</a><a href="#/settings">{tr`Settings`}</a></div>
   </header>
   {#if !folder && !found && picks.length && doing !== "tags"}
-    <div class="picks" role="group" aria-label="Show only">
-      {#each picks as { tag, n } (tag)}<button aria-pressed={picked.includes(tag)} onclick={() => pick(tag)}>{tag === "*" ? "Favorites" : tag} <span>{n}</span></button>{/each}
-      {#if picked.length}<button class="quiet" onclick={() => (picked = [])}>Clear</button>{/if}
+    <div class="picks" role="group" aria-label={tr`Show only`}>
+      {#each picks as { tag, n } (tag)}<button aria-pressed={picked.includes(tag)} onclick={() => pick(tag)}>{tag === "*" ? tr`Favorites` : tag} <span>{n}</span></button>{/each}
+      {#if picked.length}<button class="quiet" onclick={() => (picked = [])}>{tr`Clear`}</button>{/if}
     </div>
   {/if}
   {#if !folder && !found && !filtering && doing !== "tags" && app.reading.length}
     <section class="resume" aria-labelledby="resume">
-      <h2 id="resume">Pick up where you left off</h2>
+      <h2 id="resume">{tr`Pick up where you left off`}</h2>
       <div>
         {#each app.reading as r (r.id)}
           <a href="#/{r.id}/{r.section}{r.block && `/${r.block}`}" onclick={() => resume(r)}>
@@ -136,58 +137,58 @@
     </section>
   {/if}
   {#if found}
-    <p class="tally" role="status">{books.length || folders.length ? [folders.length && `${folders.length} ${folders.length === 1 ? "folder" : "folders"}`, books.length && `${books.length} ${books.length === 1 ? "book" : "books"}`].filter(Boolean).join(", ") : "No title or author matches."}</p>
+    <p class="tally" role="status">{books.length || folders.length ? [folders.length && (folders.length === 1 ? tr`1 folder` : tr`${folders.length} folders`), books.length && many(books.length)].filter(Boolean).join(", ") : tr`No title or author matches.`}</p>
   {:else if app.shelf?.length && exists}
     {#if doing === "make" || doing === "rename"}
       <form class="arrange" onsubmit={(e) => { e.preventDefault(); void change(); }}>
-        <input type="text" aria-label="Folder name" placeholder="Folder name" maxlength="80" bind:value={name} onkeydown={(e) => { if (e.key === "Escape") doing = ""; }} {@attach ready} />
-        <button class="button" disabled={busy || !name.trim()}>{doing === "make" ? "Create" : "Rename"}</button>
-        <button type="button" class="quiet" onclick={() => (doing = "")}>Cancel</button>
+        <input type="text" aria-label={tr`Folder name`} placeholder={tr`Folder name`} maxlength="80" bind:value={name} onkeydown={(e) => { if (e.key === "Escape") doing = ""; }} {@attach ready} />
+        <button class="button" disabled={busy || !name.trim()}>{doing === "make" ? tr`Create` : tr`Rename`}</button>
+        <button type="button" class="quiet" onclick={() => (doing = "")}>{tr`Cancel`}</button>
       </form>
     {:else if doing === "delete"}
       <div class="arrange">
-        <span>Delete this folder?{inside(folder!).length || folders.length ? ` What’s in it moves to ${above ? trail.at(-2) : "your library"}.` : ""}</span>
-        <button class="quiet" disabled={busy} onclick={change}>Delete</button>
-        <button class="quiet" onclick={() => (doing = "")}>Keep</button>
+        <span>{tr`Delete this folder?`}{inside(folder!).length || folders.length ? ` ${tr`What’s in it moves to ${above ? trail.at(-2) : word("your library")}.`}` : ""}</span>
+        <button class="quiet" disabled={busy} onclick={change}>{tr`Delete`}</button>
+        <button class="quiet" onclick={() => (doing = "")}>{tr`Keep`}</button>
       </div>
     {:else if doing === "export"}
       <div class="arrange">
-        <span>Export {folder ? "this folder" : "your library"} as Markdown:</span>
-        <button class="quiet" onclick={() => take("notes")}>Notes and highlights</button>
-        <button class="quiet" onclick={() => take("text")}>Full text</button>
-        <button class="quiet" onclick={() => { doing = ""; problem = ""; }}>Cancel</button>
+        <span>{folder ? tr`Export this folder as Markdown:` : tr`Export your library as Markdown:`}</span>
+        <button class="quiet" onclick={() => take("notes")}>{tr`Notes and highlights`}</button>
+        <button class="quiet" onclick={() => take("text")}>{tr`Full text`}</button>
+        <button class="quiet" onclick={() => { doing = ""; problem = ""; }}>{tr`Cancel`}</button>
       </div>
     {:else if doing !== "choose" && doing !== "tags"}
       <div class="arrange">
-        {#if folder}<button class="quiet" onclick={() => start("choose")}>Add or remove books</button>{/if}
-        {#if !filtering}<button class="quiet" onclick={() => start("make")}>New folder</button>{/if}
-        {#if !folder}<button class="quiet" onclick={() => start("tags")}>Tags</button>{/if}
+        {#if folder}<button class="quiet" onclick={() => start("choose")}>{tr`Add or remove books`}</button>{/if}
+        {#if !filtering}<button class="quiet" onclick={() => start("make")}>{tr`New folder`}</button>{/if}
+        {#if !folder}<button class="quiet" onclick={() => start("tags")}>{tr`Tags`}</button>{/if}
         {#if folder}
-          <button class="quiet" onclick={() => start("rename")}>Rename</button>
-          <button class="quiet" onclick={() => start("delete")}>Delete folder</button>
+          <button class="quiet" onclick={() => start("rename")}>{tr`Rename`}</button>
+          <button class="quiet" onclick={() => start("delete")}>{tr`Delete folder`}</button>
         {/if}
-        {#if !filtering && (!folder || inside(folder).length)}<button class="quiet" onclick={() => start("export")}>Export</button>{/if}
+        {#if !filtering && (!folder || inside(folder).length)}<button class="quiet" onclick={() => start("export")}>{tr`Export`}</button>{/if}
         {#if books.length + folders.length > 1}<span class="sort">
-          <label>Sort by <select value={sort} onchange={(e) => order(e.currentTarget.value as Sort, false)}>{#each Object.entries(SORTS) as [key, s]}<option value={key}>{s.name}</option>{/each}</select></label>
-          <button class="quiet" aria-label="{SORTS[sort].ways[back ? 1 : 0]}. Turn the order around" onclick={() => order(sort, !back)}>{SORTS[sort].ways[back ? 1 : 0]} <span aria-hidden="true">{back ? "↑" : "↓"}</span></button>
+          <label>{tr`Sort by`} <select value={sort} onchange={(e) => order(e.currentTarget.value as Sort, false)}>{#each Object.entries(SORTS) as [key, s]}<option value={key}>{s.name}</option>{/each}</select></label>
+          <button class="quiet" aria-label={tr`${SORTS[sort].ways[back ? 1 : 0]}. Turn the order around`} onclick={() => order(sort, !back)}>{SORTS[sort].ways[back ? 1 : 0]} <span aria-hidden="true">{back ? "↑" : "↓"}</span></button>
         </span>{/if}
       </div>
     {/if}
     {#if problem}<p role="alert">{problem}</p>{/if}
   {/if}
   {#if app.shelf?.length === 0}
-    <p>No books yet. Import one from your terminal:</p>
+    <p>{tr`No books yet. Import one from your terminal:`}</p>
     <pre>superbooks import path/to/book.pdf</pre>
   {:else if app.shelf && !exists}
-    <p>There’s no folder with this name.</p>
+    <p>{tr`There’s no folder with this name.`}</p>
   {:else if folder && doing === "choose"}
     <ChooseBooks {folder} {above} onclose={() => (doing = "")} />
   {:else if doing === "tags" && !found && app.shelf}
     <Tags onrename={(was, now) => { picked = picked.flatMap((t) => (t === was ? now ?? [] : t)); }} onclose={() => (doing = "")} />
   {:else if filtering && !books.length}
-    <p>No book has all of these.</p>
+    <p>{tr`No book has all of these.`}</p>
   {:else if app.shelf && folder && !found && !books.length && !folders.length}
-    <p>This folder is empty.</p>
+    <p>{tr`This folder is empty.`}</p>
   {/if}
   {#if doing !== "choose" && (doing !== "tags" || found) && (folders.length || books.length)}
   <ul>
@@ -196,17 +197,17 @@
         <a href={folderPath(path)}>
           <span class="cover stack">{#each held.slice(0, 3) as b (b.id)}<img src="/api/fig/{b.id}/cover.png" alt="" />{:else}<span class="empty"></span>{/each}</span>
           <strong>{name}</strong>
-          <span>Folder, {held.length} {held.length === 1 ? "book" : "books"}</span>
+          <span>{tr`Folder, ${many(held.length)}`}</span>
         </a>
       </li>
     {/each}
     {#each books as b (b.id)}
       <li>
-        <a href="#/{b.id}" title={[b.title, b.edition, b.done ? `${b.done} of ${b.sections} sections complete` : ""].filter(Boolean).join("\n")}>
+        <a href="#/{b.id}" title={[b.title, b.edition, b.done ? tr`${b.done} of ${b.sections} sections complete` : ""].filter(Boolean).join("\n")}>
           <span class="cover">{#if apart(b)}<span class="leaf">{b.course?.code ?? b.programming!.about}</span>{:else}<img src="/api/fig/{b.id}/cover.png" alt="" />{/if}</span>
           <strong>{b.title.split(":")[0]}</strong>
           {#if found || filtering || b.author !== trail.at(-1)}<span>{b.author}</span>{/if}
-          {#if (found || filtering) && b.folder && b.folder.split("/").at(-1) !== b.author}<span>In {b.folder.split("/").join(" / ")}</span>{/if}
+          {#if (found || filtering) && b.folder && b.folder.split("/").at(-1) !== b.author}<span>{tr`In ${b.folder.split("/").join(" / ")}`}</span>{/if}
           <span>{status(b)}</span>
         </a>
         {#if !apart(b)}<Star id={b.id} title={b.title.split(":")[0]!} on={!!b.star} />{/if}

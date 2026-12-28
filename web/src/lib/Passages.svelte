@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { books as volumes, tr } from "./lang";
   import type { Found, Passage } from "../../../server/types";
   import { untrack } from "svelte";
 
@@ -9,7 +10,6 @@
   let most = $state<number>(history.state?.most ?? 12);
   let opened: string[] = history.state?.opened ?? [];      // and which books were opened up
   let back: number = history.state?.y ?? 0;      // how far down the page you were, on the way back
-  const many = (n: number, what: string) => `${n.toLocaleString("en-US")} ${what}${n === 1 ? "" : "s"}`;
 
   const get = async (more: Record<string, string>, signal?: AbortSignal): Promise<Found> => {
     const r = await fetch(`/api/find?${new URLSearchParams({ q: query, ...more })}`, { signal });
@@ -44,21 +44,21 @@
 {/snippet}
 
 <div class="passages">
-  {#if failed}<p role="alert">The text couldn’t be searched. Check that Superbooks is running, then try again.</p>
+  {#if failed}<p role="alert">{tr`The text couldn’t be searched. Check that Superbooks is running, then try again.`}</p>
   {:else if found}
-    <h2>In the text</h2>
-    <p class="tally" role="status">{found.total ? `${many(found.total, "passage")} in ${many(found.all, "book")}` : `No passage has ${query.trim().includes(" ") ? "all these words" : `“${query.trim()}”`}.`}</p>
+    <h2>{tr`In the text`}</h2>
+    <p class="tally" role="status">{found.total ? found.total === 1 ? tr`1 passage in ${volumes(found.all)}` : tr`${found.total.toLocaleString("en-US")} passages in ${volumes(found.all)}` : query.trim().includes(" ") ? tr`No passage has all these words.` : tr`No passage has “${query.trim()}”.`}</p>
     {#if found.notes.length}
-      <section><h3>Your notes</h3>{#each found.notes as p}{@render passage(p)}{/each}</section>
+      <section><h3>{tr`Your notes`}</h3>{#each found.notes as p}{@render passage(p)}{/each}</section>
     {/if}
     {#each found.books as b (b.id)}
       <section>
-        <h3>{b.title}<small>{b.article ? "Article" : b.author}</small></h3>
+        <h3>{b.title}<small>{b.article ? tr`Article` : b.author}</small></h3>
         {#each whole[b.id] ?? b.passages as p (p.to)}{@render passage(p)}{/each}
-        {#if !whole[b.id] && b.count > b.passages.length}<button class="quiet" onclick={() => open(b.id)}>Show {b.count > 500 ? "the first 500" : `all ${b.count}`}</button>
-        {:else if whole[b.id] && b.count > 500}<p class="tally">These are the first 500 of {b.count.toLocaleString("en-US")}. Add another word to narrow it down.</p>{/if}
+        {#if !whole[b.id] && b.count > b.passages.length}<button class="quiet" onclick={() => open(b.id)}>{b.count > 500 ? tr`Show the first 500` : tr`Show all ${b.count}`}</button>
+        {:else if whole[b.id] && b.count > 500}<p class="tally">{tr`These are the first 500 of ${b.count.toLocaleString("en-US")}. Add another word to narrow it down.`}</p>{/if}
       </section>
     {/each}
-    {#if found.all > found.books.length}<button class="quiet" onclick={() => (most += 30)}>Show more books</button>{/if}
+    {#if found.all > found.books.length}<button class="quiet" onclick={() => (most += 30)}>{tr`Show more books`}</button>{/if}
   {/if}
 </div>

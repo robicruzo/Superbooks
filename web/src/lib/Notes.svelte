@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr, word } from "./lang";
   import type { Backlink, Chapter, Highlight } from "../../../server/types";
   import Markdown from "./Markdown.svelte";
   import { app } from "./state.svelte";
@@ -38,22 +39,22 @@
   <header>
     <p>{chapter ? name(chapter) : book.title}</p>
     <div class="top">
-      <h1>{chapter ? "My notes" : "All notes"}</h1>
-      {#if chapter}<span class="status" role="status">{app.unsaved ? "Not saved yet" : app.saving ? "Saving…" : "Saved on this Mac"}</span>{/if}
-      <a class="button" href={file} download onclick={download}>Export as Markdown</a>
+      <h1>{chapter ? tr`My notes` : tr`All notes`}</h1>
+      {#if chapter}<span class="status" role="status">{app.unsaved ? tr`Not saved yet` : app.saving ? tr`Saving…` : tr`Saved on this Mac`}</span>{/if}
+      <a class="button" href={file} download onclick={download}>{tr`Export as Markdown`}</a>
     </div>
   </header>
 
   {#if chapter}
-    <Markdown text={app.saved.notes[chapter.id] ?? ""} label="Notes on {name(chapter)}" hint="What do you want to remember from this {unit}? Type [[ to link to a book, passage or other notes." from="{book.id}/{chapter.id}" onchange={(t) => app.setNote(chapter.id, t)} />
+    <Markdown text={app.saved.notes[chapter.id] ?? ""} label={tr`Notes on ${name(chapter)}`} hint={tr`What do you want to remember from this ${word(unit)}? Type [[ to link to a book, passage or other notes.`} from="{book.id}/{chapter.id}" onchange={(t) => app.setNote(chapter.id, t)} />
   {:else if !chapters.length}
-    <p class="empty">You haven’t made any notes yet. Select some text while you read to highlight it or attach a note.</p>
+    <p class="empty">{tr`You haven’t made any notes yet. Select some text while you read to highlight it or attach a note.`}</p>
   {/if}
 
   {#each chapters as c (c.id)}
     {#if !chapter}
       <h2><a href="#/{book.id}/{c.id}.notes">{name(c)}</a></h2>
-      {#if app.saved.notes[c.id]?.trim()}<Markdown text={app.saved.notes[c.id]!.trim()} label="Notes on {name(c)}" />{/if}
+      {#if app.saved.notes[c.id]?.trim()}<Markdown text={app.saved.notes[c.id]!.trim()} label={tr`Notes on ${name(c)}`} />{/if}
     {/if}
     {#each marks(c) as g}
       <h3>{g.title}</h3>
@@ -68,7 +69,7 @@
 
   {#if links.length}
     <section class="linked">
-      <h2>Linked from</h2>
+      <h2>{tr`Linked from`}</h2>
       {#each links as l (l.to)}<a href={l.to}><small>{l.name}{l.book && `, ${l.book}`}</small><span>{l.line}</span></a>{/each}
     </section>
   {/if}

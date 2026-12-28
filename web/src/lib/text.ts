@@ -1,3 +1,4 @@
+import { lang, tr } from "./lang";
 import { alike, every, plain, texts } from "../../../server/texts";
 import type { Book, Highlight, Run, Span } from "../../../server/types";
 import { NOTE, sentences } from "./sentences";
@@ -109,8 +110,8 @@ export function picture(root: HTMLElement, spans: Span[]): { form: string; sente
 
 /** "The Economist, December 24, 2026, 6 min" */
 export const credits = (a: { site: string; date: string; words: number }) => [a.site,
-  a.date && new Date(`${a.date}T12:00`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }),
-  `${Math.max(1, Math.round(a.words / 230))} min`].filter(Boolean).join(", ");
+  a.date && new Date(`${a.date}T12:00`).toLocaleDateString(lang === "am" ? "am" : "en-US", { month: "long", day: "numeric", year: "numeric" }),
+  tr`${Math.max(1, Math.round(a.words / 230))} min`].filter(Boolean).join(", ");
 
 const fold = (s: string) => alike(s).toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-");
 
@@ -134,13 +135,13 @@ export function search(book: Book, saved: { highlights: Highlight[]; notes: Reco
   };
   for (const c of book.chapters) {
     const label = c.label || c.title;
-    if (saved.notes[c.id]) add(saved.notes[c.id]!, { section: `${c.id}.notes`, block: "", where: `${label}, your notes`, kind: "note" });
+    if (saved.notes[c.id]) add(saved.notes[c.id]!, { section: `${c.id}.notes`, block: "", where: tr`${label}, your notes`, kind: "note" });
     for (const s of c.sections) for (const h of saved.highlights) {
-      if (h.section === s.id && h.note) add(h.note, { section: s.id, block: h.spans[0]!.b, where: `${label}, note on “${h.spans[0]!.q.slice(0, 40)}”`, kind: "note" });
+      if (h.section === s.id && h.note) add(h.note, { section: s.id, block: h.spans[0]!.b, where: tr`${label}, note on “${h.spans[0]!.q.slice(0, 40)}”`, kind: "note" });
     }
     for (const s of c.sections) for (const b of every(s.blocks)) {
       if (b.t === "box" && b.ex) for (const [k, v] of Object.entries(saved.answers)) {
-        if (k.startsWith(`${b.ex}:`)) add(v, { section: s.id, block: b.id, where: `Your answer, ${b.title}`, kind: "answer" });
+        if (k.startsWith(`${b.ex}:`)) add(v, { section: s.id, block: b.id, where: tr`Your answer, ${b.title}`, kind: "answer" });
       }
     }
   }

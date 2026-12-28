@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./lang";
   import { onMount, tick, untrack } from "svelte";
   import type { Section } from "../../../server/types";
   import { wordsIn } from "../../../server/pace";
@@ -353,42 +354,42 @@
 
 <svelte:window onkeydown={keys} onclick={click} onresize={fit} onmousemove={stir} />
 
-{#snippet choice()}<button onclick={turnStops}><kbd>P</kbd> {stops ? "don’t stop after paragraphs" : "stop after paragraphs"}</button>{/snippet}
+{#snippet choice()}<button onclick={turnStops}><kbd>P</kbd> {stops ? tr`don’t stop after paragraphs` : tr`stop after paragraphs`}</button>{/snippet}
 
-{#snippet aim()}<button onclick={() => (choosing = true)}><kbd>G</kbd> {app.goal ? "change the goal" : "set a goal"}</button>{/snippet}
+{#snippet aim()}<button onclick={() => (choosing = true)}><kbd>G</kbd> {app.goal ? tr`change the goal` : tr`set a goal`}</button>{/snippet}
 
 {#if app.goal && !app.goal.met && !app.recalling}
-  <p class={["goal", { still: !stirred }]}>{app.goal.unit === "paragraphs" ? `${app.goal.done} of ${app.goal.of} paragraphs` : left > 1 ? `${left} minutes left` : left === 1 ? "Last minute" : "Time’s up after this paragraph"}</p>
+  <p class={["goal", { still: !stirred }]}>{app.goal.unit === "paragraphs" ? tr`${app.goal.done} of ${app.goal.of} paragraphs` : left > 1 ? tr`${left} minutes left` : left === 1 ? tr`Last minute` : tr`Time’s up after this paragraph`}</p>
 {/if}
 
 <div class={["pace", { still: slides && !stirred && !writing && !choosing && !app.recalling }]}>
   {#if app.recalling}
     <form onsubmit={(e) => { e.preventDefault(); answer(); }}>
-      <label for="recall">What was this {app.book!.article ? "article" : "section"} about?</label>
-      <textarea id="recall" rows="4" bind:value={gist} {@attach attend} placeholder="From memory, in a sentence or two"
+      <label for="recall">{app.book!.article ? tr`What was this article about?` : tr`What was this section about?`}</label>
+      <textarea id="recall" rows="4" bind:value={gist} {@attach attend} placeholder={tr`From memory, in a sentence or two`}
         onkeydown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); answer(); } else if (e.key === "Escape") { e.stopPropagation(); wave(); } }}></textarea>
-      <span><kbd>Return</kbd> {gist.trim() ? "save it to your notes and go on" : "skip"} <kbd>Esc</kbd> back to the text <button type="button" onclick={turnRecall}>stop asking in {app.book!.article ? "articles" : "this book"}</button></span>
+      <span><kbd>Return</kbd> {gist.trim() ? tr`save it to your notes and go on` : tr`skip`} <kbd>Esc</kbd> {tr`back to the text`} <button type="button" onclick={turnRecall}>{app.book!.article ? tr`stop asking in articles` : tr`stop asking in this book`}</button></span>
     </form>
   {:else if choosing}
-    <p><strong>How much do you want to read?</strong></p>
-    <p class="goals">{#each GOALS as g, i}<button onclick={() => choose(g)}><kbd>{i + 1}</kbd> {g.of} {g.unit}</button> {/each}<button onclick={() => choose(null)}><kbd>0</kbd> no goal</button></p>
+    <p><strong>{tr`How much do you want to read?`}</strong></p>
+    <p class="goals">{#each GOALS as g, i}<button onclick={() => choose(g)}><kbd>{i + 1}</kbd> {g.unit === "paragraphs" ? tr`${g.of} paragraphs` : tr`${g.of} minutes`}</button> {/each}<button onclick={() => choose(null)}><kbd>0</kbd> {tr`no goal`}</button></p>
   {:else if app.goal?.met}
-    <p><strong>You’ve read {app.goal.unit === "paragraphs" ? `${app.goal.of} paragraphs` : `for ${app.goal.of} minutes`}.</strong></p>
-    <p class="keys-list"><kbd>Esc</kbd> stop here <kbd>Space</kbd> read {app.goal.of} more {@render aim()}</p>
+    <p><strong>{app.goal.unit === "paragraphs" ? tr`You’ve read ${app.goal.of} paragraphs.` : tr`You’ve read for ${app.goal.of} minutes.`}</strong></p>
+    <p class="keys-list"><kbd>Esc</kbd> {tr`stop here`} <kbd>Space</kbd> {tr`read ${app.goal.of} more`} {@render aim()}</p>
   {:else if writing}
     <form onsubmit={(e) => { e.preventDefault(); keep(); }}>
-      <input bind:value={line} {@attach attend} aria-label="Its point, in your words" placeholder="Its point, in your words" onkeydown={(e) => { if (e.key === "Escape") { e.stopPropagation(); writing = false; } }} />
-      <span><kbd>Return</kbd> saves it to this {app.book!.article ? "article" : "chapter"}’s notes</span>
+      <input bind:value={line} {@attach attend} aria-label={tr`Its point, in your words`} placeholder={tr`Its point, in your words`} onkeydown={(e) => { if (e.key === "Escape") { e.stopPropagation(); writing = false; } }} />
+      <span><kbd>Return</kbd> {app.book!.article ? tr`saves it to this article’s notes` : tr`saves it to this chapter’s notes`}</span>
     </form>
   {:else if now?.kind === "back"}
-    <p><strong>What was the point?</strong></p>
-    <p class="keys-list"><kbd>Space</kbd> go on <kbd>↑</kbd> read it again <kbd>N</kbd> write it down {@render choice()}</p>
+    <p><strong>{tr`What was the point?`}</strong></p>
+    <p class="keys-list"><kbd>Space</kbd> {tr`go on`} <kbd>↑</kbd> {tr`read it again`} <kbd>N</kbd> {tr`write it down`} {@render choice()}</p>
   {:else if now?.kind === "end"}
-    <p><strong>That’s the end of this {app.book!.article ? "article" : "section"}.</strong></p>
-    <p class="keys-list"><kbd>Space</kbd> {app.book!.article ? "move it to the archive" : last ? "finish" : "go on to the next one"} <kbd>Esc</kbd> stop here{#if asks} <button onclick={turnRecall}><kbd>A</kbd> {app.recall ? `stop asking about ${app.book!.article ? "articles" : "sections"}` : `ask me what each ${app.book!.article ? "article" : "section"} was about`}</button>{/if}</p>
+    <p><strong>{app.book!.article ? tr`That’s the end of this article.` : tr`That’s the end of this section.`}</strong></p>
+    <p class="keys-list"><kbd>Space</kbd> {app.book!.article ? tr`move it to the archive` : last ? tr`finish` : tr`go on to the next one`} <kbd>Esc</kbd> {tr`stop here`}{#if asks} <button onclick={turnRecall}><kbd>A</kbd> {app.recall ? app.book!.article ? tr`stop asking about articles` : tr`stop asking about sections` : app.book!.article ? tr`ask me what each article was about` : tr`ask me what each section was about`}</button>{/if}</p>
   {:else if now}
-    {#if !slides}<p>{now.kind === "whole" ? "\u00a0" : now.left ? `${now.left} more ${now.left === 1 ? "sentence" : "sentences"} in this paragraph` : "Last sentence of this paragraph"}</p>{/if}
-    {#if slides || moves < 4}<p class="keys-list"><kbd>Space</kbd> next <kbd>←</kbd> back <kbd>↑</kbd> start of the paragraph {@render choice()} {@render aim()} {#if slides}<button onclick={redact}><kbd>R</kbd> {app.redacted ? "show the other sentences" : "hide the other sentences"}</button>{#if app.redacted} <button onclick={turnTrail}><kbd>T</kbd> {app.trail ? "hide what you’ve read too" : "show what you’ve read"}</button>{/if} <kbd>+</kbd><kbd>-</kbd> size{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? "smaller text" : "bigger text"}</button>{/if} <kbd>Esc</kbd> leave</p>{/if}
+    {#if !slides}<p>{now.kind === "whole" ? "\u00a0" : now.left ? now.left === 1 ? tr`1 more sentence in this paragraph` : tr`${now.left} more sentences in this paragraph` : tr`Last sentence of this paragraph`}</p>{/if}
+    {#if slides || moves < 4}<p class="keys-list"><kbd>Space</kbd> {tr`next`} <kbd>←</kbd> {tr`back`} <kbd>↑</kbd> {tr`start of the paragraph`} {@render choice()} {@render aim()} {#if slides}<button onclick={redact}><kbd>R</kbd> {app.redacted ? tr`show the other sentences` : tr`hide the other sentences`}</button>{#if app.redacted} <button onclick={turnTrail}><kbd>T</kbd> {app.trail ? tr`hide what you’ve read too` : tr`show what you’ve read`}</button>{/if} <kbd>+</kbd><kbd>-</kbd> {tr`size`}{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? tr`smaller text` : tr`bigger text`}</button>{/if} <kbd>Esc</kbd> {tr`leave`}</p>{/if}
   {/if}
 </div>
-{#if now?.slide && now.slide.of > 1}<p class="part-of" aria-label="Part {now.slide.n} of {now.slide.of} of this paragraph">{now.slide.n}/{now.slide.of}</p>{/if}
+{#if now?.slide && now.slide.of > 1}<p class="part-of" aria-label={tr`Part ${now.slide.n} of ${now.slide.of} of this paragraph`}>{now.slide.n}/{now.slide.of}</p>{/if}
