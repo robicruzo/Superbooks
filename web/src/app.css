@@ -531,6 +531,13 @@ textarea::placeholder { color: var(--soft); }
 .md .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: light-dark(#0000000f, #ffffff1c); color: inherit; }
 .md .cm-tooltip.cm-tooltip-autocomplete > ul > completion-section { display: block; padding: 8px 10px 3px; border: 0; color: var(--soft); font-size: 13px; }
 .md .cm-completionDetail { display: block; margin: 0; color: var(--soft); font-size: 13.5px; font-style: normal; }
+.linked.mentions { margin: 0 0 40px; padding: 0; border: 0; }
+.md .cm-tooltip li:has(.md-into) { position: relative; padding-right: 150px !important; }
+.md-into { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 8px; padding: 4px 6px; border: 0; border-radius: 4px; background: none; color: var(--soft); font: 13.5px/1.3 var(--sans); opacity: 0; }
+.md li:is([aria-selected], :hover) > .md-into { opacity: 1; }
+.md-into:hover { color: var(--ink); }
+.md-into kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; font: 12px/1.4 var(--sans); }
+
 /* The notes page: a book whose chapters are folders. */
 .vault .find { display: block; outline-offset: 0; }
 .vault .find::placeholder { color: var(--soft); }

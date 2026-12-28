@@ -141,7 +141,13 @@ export interface Passage { to: string; where: string; text: [string, boolean][] 
 /** What a search of every book found. "books" holds the ones with the most, "all" says how many there are. */
 export interface Found { notes: Passage[]; books: { id: string; title: string; author: string; article?: true; count: number; passages: Passage[] }[]; all: number; total: number }
 /** Something a note can link to. */
-export interface Target { to: string; label: string; kind: "note" | "book" | "chapter" | "passage"; where: string }
+export interface Target {
+  to: string; label: string; kind: "note" | "book" | "chapter" | "passage" | "highlight"; where: string;
+  /** A book's id, to look inside it. */
+  book?: string;
+  /** A highlight's words, a paragraph each. */
+  quote?: string[];
+}
 /** A note that links here. */
 export interface Backlink { to: string; name: string; book: string; line: string }
 /** The notes outside the books: the path of each, its folders, and the pinned ones. A pinned folder ends in a slash. */

@@ -236,8 +236,9 @@ Each chapter has a notes page that takes Markdown and formats it as you type. A 
 
 - `# ` starts a heading, `- ` or `1. ` a list, `- [ ] ` a checkbox, and `> ` a quote. `Tab` indents a list item.
 - `⌘B` is bold and `⌘I` italics. Paste a link over selected words to link them.
+- `@` and part of a title or author lists your books. `Enter` links to the book. `Tab` goes inside it, to its chapters, its passages and your highlights in it; type to narrow them down. A highlight goes in as a quote, with a link to its place in the book.
 - `[[` opens a list of your notes, books, chapters and passages. Keep typing to narrow it down, then press `Enter` to put in the link. It's saved as an ordinary Markdown link.
-- **Linked from**, under a chapter's notes, lists the notes elsewhere that link to that chapter.
+- **Linked from**, under a chapter's notes, lists the notes elsewhere that link to that chapter. **All notes** on a book begins with every note elsewhere that mentions it.
 - Tables and pictures stay as plain Markdown.
 
 ## The Notes page

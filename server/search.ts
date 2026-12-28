@@ -167,7 +167,7 @@ export class Finder {
       if (book && c) out.notes.push({ to, where: `${what} on ${c.label || c.title}, ${short(book)}`, text: excerpt(text, q) });
     };
     out.notes.push(...this.ownWith(q));
-    for (const n of this.store.notes()) await add(n.book, n.chapter, unlinked(n.body).replace(/\*\*|__|`|^#+ /gm, ""), `#/${n.book}/${n.chapter}.notes`, "Notes");
+    for (const n of this.store.notes()) await add(n.book, n.chapter, bare(n.body), `#/${n.book}/${n.chapter}.notes`, "Notes");
     for (const r of this.store.remarks()) await add(r.book, r.section, r.note, `#/${r.book}/${r.section}/${r.block}`, "Note");
     return out;
   }
@@ -175,7 +175,7 @@ export class Finder {
   /** The notes outside the books with all the words, in their names or their text. */
   private ownWith(q: Query): Passage[] {
     return this.own.texts().flatMap(({ path, body }) => {
-      const name = path.split("/").at(-1)!, text = unlinked(body).replace(/\*\*|__|`|^#+ /gm, ""), low = fold(`${name}\n${text}`);
+      const name = path.split("/").at(-1)!, text = bare(body), low = fold(`${name}\n${text}`);
       return q.each.every((w) => low.search(w) >= 0) ? [{ to: address(path), where: path.replaceAll("/", ", "), text: excerpt(text, q) }] : [];
     });
   }
@@ -223,24 +223,71 @@ export class Finder {
     return out;
   }
 
-  /** The notes that link to a chapter, its notes or a passage in it. Without a chapter, to the book as a whole. */
+  /** The books an "@" can mean, by title or author. Without words, the ones read last. A note on a book has that book first. */
+  async books(query: string, from: string): Promise<Target[]> {
+    const words = fold(query.normalize("NFC")).match(/[\p{L}\p{N}]+/gu) ?? [], own = from.split("/")[0]!;
+    const ids = words.length ? this.files().map(([id]) => id) : [...new Set([own, ...this.store.recent().map((r) => r.book)])];
+    const all = (await Promise.all(ids.map((id) => this.load(id)))).filter((b) => !!b);
+    // Titles that begin with the words, then titles and authors with words that do. Only without any of those, words that have them inside.
+    const rank = (b: Book) => {
+      if (!words.length) return 0;
+      const title = fold(b.title).replace(/^(the|a|an) /, "");
+      return title.startsWith(words.join(" ")) ? 0 : words.every((w) => (fold(`${b.title} ${b.author}`).match(/[\p{L}\p{N}]+/gu) ?? []).some((t) => t.startsWith(w))) ? 1 : 2;
+    };
+    const found = all.filter((b) => { const t = fold(`${b.title} ${b.author}`); return words.every((w) => t.includes(w)); })
+      .map((b) => ({ b, rank: rank(b) })).sort((x, y) => x.rank - y.rank);
+    return found.filter((f) => f.rank < 2 || found[0]!.rank === 2).slice(0, 8)
+      .map(({ b }) => ({ kind: "book", to: `#/${b.id}`, label: short(b), where: b.article?.site || b.author, book: b.id }));
+  }
+
+  /** What's in a book to refer to: your highlights, its chapters, and passages with these words. */
+  async within(id: string, query: string): Promise<Target[]> {
+    const book = await this.load(id);
+    if (!book) return [];
+    const words = fold(query.normalize("NFC")).match(/[\p{L}\p{N}]+/gu) ?? [], out: Target[] = [];
+    const has = (text: string) => { const t = fold(text); return words.every((w) => t.includes(w)); };
+    const some = (text: string) => { const w = text.split(/\s+/); return w.length > 16 ? `${w.slice(0, 16).join(" ")}…` : text; };
+    const kept = this.store.saved(id).highlights.reverse().flatMap((h) => {
+      const c = book.chapters.find((c) => h.section.startsWith(`${c.id}.`)), s = c?.sections.find((s) => s.id === h.section);
+      const quote = h.spans.map((s) => s.q.replace(/\s+/g, " ").trim()).filter(Boolean);
+      return c && s && quote.length && has(`${quote.join(" ")} ${h.note}`) ? [{ kind: "highlight" as const, to: `#/${id}/${s.id}/${h.spans[0]!.b}`, label: some(quote.join(" ")), where: within(c, s), quote }] : [];
+    });
+    out.push(...kept.slice(0, words.length ? 12 : 6));
+    if (!book.article) out.push(...book.chapters.filter((c) => has(`${c.label} ${c.title}`)).slice(0, words.length ? 6 : 200)
+      .map((c) => ({ kind: "chapter" as const, to: `#/${id}/${c.sections[0]!.id}`, label: `${c.title}, ${short(book)}`, where: c.label })));
+    const q = query.trim().length > 2 ? parseQuery(query) : null;
+    if (!q) return out;
+    await this.refresh();
+    const n = (this.db.query("SELECT n FROM books WHERE id = ?").get(id) as { n: number } | null)?.n;
+    if (n !== undefined) out.push(...this.pick(book, this.places(n, q, 12), q).map((p) => ({ kind: "passage" as const, to: p.to, label: `“${opening(p.whole, q)}”, ${short(book)}`, where: p.where })));
+    return out;
+  }
+
+  /** The notes that link to a chapter, its notes or a passage in it. Without a chapter, the ones elsewhere that link to anything in the book. */
   async linked(id: string, chapter: string): Promise<Backlink[]> {
-    return this.linking((l) => [...l.matchAll(LINK)].some(([, b, at = ""]) => b === id && (chapter ? at.startsWith(`${chapter}.`) : !at)), `${id}/${chapter}`);
+    return this.linking((l) => [...l.matchAll(LINK)].some(([, b, at = ""]) => b === id && (!chapter || at.startsWith(`${chapter}.`))), `${id}/${chapter}`);
   }
   /** The notes that link to one outside the books. */
   linkedNote(path: string): Promise<Backlink[]> { return this.linking((l) => linksIn(l).includes(path), `notes/${path}`); }
 
   private async linking(here: (line: string) => boolean, but: string): Promise<Backlink[]> {
-    const out: Backlink[] = [], shown = (line: string) => unlinked(line).replace(/^[\s>#*+-]*(\d+\. )?(\[[ xX]\] )?/, "").replace(/\*\*|__|`/g, "").slice(0, 300);
+    const out: Backlink[] = [], clean = (line: string) => bare(line.replace(/^[\s>#*+-]*(\d+\. )?(\[[ xX]\] )?/, "")).slice(0, 300);
+    /** The line with the link. Under a quote, where the link is only its source, the quote. */
+    const first = (body: string) => {
+      const lines = body.split("\n"), i = lines.findIndex(here);
+      if (i < 0) return undefined;
+      const quote = /^>\s*\[(?:\\.|[^\]\\])*\]\([^)\s]*\)\s*$/.test(lines[i]!) && lines.slice(Math.max(0, i - 2), i).findLast((l) => /^>\s*\S/.test(l));
+      return clean(quote || lines[i]!);
+    };
     for (const n of this.own.texts()) {
-      const line = `notes/${n.path}` === but ? undefined : n.body.split("\n").find(here);
-      if (line !== undefined) out.push({ to: address(n.path), name: n.path.split("/").at(-1)!, book: n.path.split("/").slice(0, -1).join(", "), line: shown(line) });
+      const line = `notes/${n.path}` === but ? undefined : first(n.body);
+      if (line !== undefined) out.push({ to: address(n.path), name: n.path.split("/").at(-1)!, book: n.path.split("/").slice(0, -1).join(", "), line });
     }
     for (const n of this.store.notes()) {
-      if (`${n.book}/${n.chapter}` === but) continue;
-      const line = n.body.split("\n").find(here);
+      if (`${n.book}/${n.chapter}` === but || but === `${n.book}/`) continue;
+      const line = first(n.body);
       const book = line !== undefined && await this.load(n.book), c = book && book.chapters.find((c) => c.id === n.chapter);
-      if (book && c) out.push({ to: `#/${n.book}/${n.chapter}.notes`, name: book.article ? book.title : named(c), book: book.article ? book.article.site || "Article" : short(book), line: shown(line!) });
+      if (book && c) out.push({ to: `#/${n.book}/${n.chapter}.notes`, name: book.article ? book.title : named(c), book: book.article ? book.article.site || "Article" : short(book), line: line! });
     }
     return out;
   }
@@ -250,6 +297,9 @@ export class Finder {
 
 /** A note as it reads, with each link's words in place of the link. */
 const unlinked = (body: string) => body.replace(/\[((?:\\.|[^\]\\])*)\]\([^)\s]*\)/g, (_, label: string) => label.replace(/\\([[\]\\])/g, "$1"));
+
+/** A note without its Markdown. */
+const bare = (body: string) => unlinked(body).replace(/^#+ /gm, "").replace(/\\([^\w\s])|\*\*|__|`/g, (_, kept: string = "") => kept);
 
 /** A few words of a passage, from the ones looked for. */
 function opening(text: string, q: Query): string {

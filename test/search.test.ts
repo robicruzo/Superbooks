@@ -65,3 +65,20 @@ test("links notes to notes, books and passages, and back", async () => {
   expect((await find("freedom zebra")).notes).toEqual([]);
   expect(await (await fetch(`${base}/api/export/two`)).text()).toContain(`(${base}/#/one/c1.1/c1.1.2)`);
 });
+
+test("refers to books, and to what's in them", async () => {
+  const mention = (q: string, id = "", from = "") => get<Target[]>(`mention${id && `/${id}`}`, { q, from });
+  expect((await mention("sec")).map((t) => [t.kind, t.to, t.book])).toEqual([["book", "#/two", "two"]]);
+  expect((await mention("some")).map((t) => t.book)).toEqual(["one", "two"]);      // by its author
+  expect((await mention("", "", "two/c1"))[0]!.book).toBe("two");
+  const h = { id: "h1", section: "c1.1", color: "yellow", note: "key", created: 1, spans: [{ b: "c1.1.1", s: 0, e: 10, q: "On liberty" }, { b: "c1.1.2", s: 0, e: 8, q: "Negative" }] };
+  await fetch(`${base}/api/highlights/one/h1`, { method: "PUT", body: JSON.stringify(h) });
+  const all = await mention("", "one");
+  expect(all.map((t) => t.kind)).toEqual(["highlight", "chapter"]);
+  expect(all[0]).toMatchObject({ to: "#/one/c1.1/c1.1.1", quote: ["On liberty", "Negative"] });
+  expect((await mention("key", "one")).map((t) => t.kind)).toEqual(["highlight"]);
+  expect((await mention("comes first", "one")).map((t) => `${t.kind} ${t.to}`)).toEqual(["passage #/one/c1.1/c1.1.2"]);
+  expect(await mention("x", "none")).toEqual([]);
+  await fetch(`${base}/api/vault/Thoughts`, { method: "PUT", body: JSON.stringify({ text: "Well.\n\n> On \\*liberty\\*\n>\n> [Chapter 1, First Book](#/one/c1.1/c1.1.1)", was: "", by: "me" }) });
+  expect((await get<Backlink[]>("linked/one"))[0]).toEqual({ to: "#/notes/Thoughts", name: "Thoughts", book: "", line: "On *liberty*" });
+});

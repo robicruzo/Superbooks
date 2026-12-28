@@ -238,6 +238,10 @@ export function serve(port: number, home = defaultHome()) {
       return json(await finder.find((params.get("q") ?? "").slice(0, 200), Math.min(most, 1000), params.get("in") ?? ""));
     }
     if (kind === "targets" && !id && req.method === "GET") return json(await finder.targets((params.get("q") ?? "").slice(0, 200), params.get("from") ?? ""));
+    if (kind === "mention" && !item && req.method === "GET") {
+      const q = (params.get("q") ?? "").slice(0, 200);
+      return json(await (id ? finder.within(id, q) : finder.books(q, params.get("from") ?? "")));
+    }
     if (kind === "define" && req.method === "GET") return json(isText(id) && id.length < 100 ? define(id) : null);
     if (kind === "words") {
       if (req.method === "GET") return json(store.words());

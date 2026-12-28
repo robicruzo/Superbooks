@@ -12,14 +12,15 @@ const within = (path: string, folder: string) => path.startsWith(`${folder}/`);
 
 class Mine {
   all = $state.raw<Vault | null>(null);
-  note = $state.raw<{ path: string; text: string } | null>(null);
+  note = $state.raw<{ path: string } | null>(null);
   /** Counts up when the text on the screen has to be replaced. */
   turn = $state(0);
   missing = $state(false);
   /** Where another editor's version went, when both had changed. */
   kept = $state("");
   private was = "";
-  private text = "";
+  /** The note as it is now, with what's been typed. An editor always starts from this, never from what was first read. */
+  text = "";
   /** While something moves, what's typed waits, so that it isn't saved under the old name. */
   private busy = false;
   private late = false;
@@ -41,9 +42,11 @@ class Mine {
   }
   private show(path: string, now: { text: string; at: string }) {
     this.was = now.at; this.text = now.text;
-    this.note = { path, text: now.text };
+    this.note = { path };
     this.turn++;
   }
+  /** The page is left, so the note is read afresh next time. */
+  leave() { this.note = null; }
   /** Takes in what another editor has changed. */
   async look() {
     await this.load().catch(() => { /* the next visit will tell */ });
@@ -80,7 +83,7 @@ class Mine {
         tabs.moved((id) => (id.startsWith("notes/") ? `notes/${moved(id.slice(6))}` : id));
         // The address changes in the same step as the note, so the editor stays, with the cursor in it.
         if (open && hit(open)) {
-          this.note = { ...this.note!, path: moved(open) };
+          this.note = { path: moved(open) };
           if (app.route.join("/") === `notes/${open}`) { app.route = ["notes", ...moved(open).split("/")]; location.replace(address(moved(open))); }
         }
       } else if (change.do === "delete") {

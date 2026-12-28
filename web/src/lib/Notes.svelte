@@ -35,6 +35,8 @@
   });
 </script>
 
+{#snippet linked()}{#each links as l (l.to)}<a href={l.to}><small>{l.name}{l.book && `, ${l.book}`}</small><span>{l.line}</span></a>{/each}{/snippet}
+
 <article class="notes">
   <header>
     <p>{chapter ? name(chapter) : book.title}</p>
@@ -45,9 +47,13 @@
     </div>
   </header>
 
+  {#if !chapter && links.length}
+    <h2>{tr`Mentioned in`}</h2>
+    <div class="linked mentions">{@render linked()}</div>
+  {/if}
   {#if chapter}
-    <Markdown text={app.saved.notes[chapter.id] ?? ""} label={tr`Notes on ${name(chapter)}`} hint={tr`What do you want to remember from this ${word(unit)}? Type [[ to link to a book, passage or other notes.`} from="{book.id}/{chapter.id}" onchange={(t) => app.setNote(chapter.id, t)} />
-  {:else if !chapters.length}
+    <Markdown text={app.saved.notes[chapter.id] ?? ""} label={tr`Notes on ${name(chapter)}`} hint={tr`What do you want to remember from this ${word(unit)}? Type @ to refer to a book, or [[ to link to other notes.`} from="{book.id}/{chapter.id}" onchange={(t) => app.setNote(chapter.id, t)} />
+  {:else if !chapters.length && !links.length}
     <p class="empty">{tr`You haven’t made any notes yet. Select some text while you read to highlight it or attach a note.`}</p>
   {/if}
 
@@ -67,10 +73,10 @@
     {/each}
   {/each}
 
-  {#if links.length}
+  {#if chapter && links.length}
     <section class="linked">
       <h2>{tr`Linked from`}</h2>
-      {#each links as l (l.to)}<a href={l.to}><small>{l.name}{l.book && `, ${l.book}`}</small><span>{l.line}</span></a>{/each}
+      {@render linked()}
     </section>
   {/if}
 </article>

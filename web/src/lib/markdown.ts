@@ -1,6 +1,6 @@
 /** The notes page: Markdown that is formatted as it's typed. A line shows its symbols only while the cursor is on it. */
 import { tr } from "./lang";
-import { acceptCompletion, autocompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
+import { acceptCompletion, autocompletion, selectedCompletion, startCompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { deleteMarkupBackward, insertNewlineContinueMarkupCommand, markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { indentUnit, syntaxTree } from "@codemirror/language";
@@ -173,13 +173,13 @@ const wrap = (mark: string) => (view: EditorView) => {
 };
 
 /** After "[[", what the note can link to. The link itself is written the usual Markdown way, so it works wherever Markdown does. */
-const targets = (from: string) => async (c: CompletionContext): Promise<CompletionResult | null> => {
+const links = (from: string) => async (c: CompletionContext): Promise<CompletionResult | null> => {
   const typed = c.matchBefore(/\[\[[^[\]\n]*$/);
   if (!typed) return null;
   const abort = new AbortController();
   c.addEventListener("abort", () => abort.abort());
   const found: Target[] = await fetch(`/api/targets?${new URLSearchParams({ q: typed.text.slice(2), from })}`, { signal: abort.signal }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
-  const names = { note: tr`Your notes`, book: tr`Books`, chapter: tr`Chapters`, passage: tr`Passages` };
+  const names = { note: tr`Your notes`, book: tr`Books`, chapter: tr`Chapters`, passage: tr`Passages`, highlight: tr`Your highlights` };
   return { from: typed.from, filter: false, options: found.map((t): Completion => ({
     label: t.label, detail: t.where, section: { name: names[t.kind], rank: Object.keys(names).indexOf(t.kind) },
     apply(view, _, from, to) {
@@ -190,6 +190,60 @@ const targets = (from: string) => async (c: CompletionContext): Promise<Completi
   })) };
 };
 
+/** After "@", a book. Enter links to it, and Tab goes into it, for its chapters, its passages and your highlights. */
+interface Mention extends Completion { into?: (view: EditorView) => void }
+const plain = (s: string) => s.replace(/[\\`*_[\]<~]/g, "\\$&").replace(/^(#|[-+](?=\s)|\d+(?=[.)]\s))/, (m) => (/\d/.test(m) ? m : `\\${m}`)).replace(/^(\d+)([.)]\s)/, "$1\\$2");
+function mentions(from: string) {
+  let inside: { id: string; at: string } | null = null;      // the book that's been gone into
+  return async (c: CompletionContext): Promise<CompletionResult | null> => {
+    const line = c.state.doc.lineAt(c.pos), before = c.state.sliceDoc(line.from, c.pos);
+    const within = inside ? before.lastIndexOf(inside.at) : -1, at = within >= 0 ? within : before.search(/(?<![\p{L}\p{N}_.@/`])@(?!\s)[^@[\]]{0,60}$/u);
+    if (at < 0) return null;
+    for (let n: ReturnType<ReturnType<typeof syntaxTree>["resolveInner"]> | null = syntaxTree(c.state).resolveInner(line.from + at, 1); n; n = n.parent) if (/Code|^URL$|^Link$/.test(n.name)) return null;
+    const q = before.slice(at + (within >= 0 ? inside!.at.length : 1)), start = line.from + at;
+    const abort = new AbortController();
+    c.addEventListener("abort", () => abort.abort());
+    const url = within >= 0 ? `/api/mention/${inside!.id}` : "/api/mention";
+    const found: Target[] = await fetch(`${url}?${new URLSearchParams({ q, from })}`, { signal: abort.signal }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+    const name = inside?.at.slice(1, -2) ?? "";
+    const names = { highlight: tr`Your highlights`, chapter: tr`Chapters`, passage: tr`Passages`, book: tr`Books`, note: tr`Your notes` };
+    return { from: start, filter: false, options: found.map((t): Mention => ({
+      label: t.label, detail: t.where, section: { name: names[t.kind], rank: Object.keys(names).indexOf(t.kind) },
+      // Inside a book its name goes without saying, though the link has it.
+      displayLabel: within >= 0 && t.label.endsWith(`, ${name}`) ? t.label.slice(0, -name.length - 2) : t.label,
+      into: t.book === undefined ? undefined : (view) => {
+        inside = { id: t.book!, at: `@${t.label}: ` };
+        const to = view.state.selection.main.head;
+        view.dispatch({ changes: { from: start, to, insert: inside.at }, selection: { anchor: start + inside.at.length }, userEvent: "input" });
+        startCompletion(view);
+      },
+      apply(view, _, from, to) {
+        inside = null;
+        const link = (label: string) => `[${label.replace(/[[\]\\]/g, "\\$&")}](${t.to})`, { doc } = view.state;
+        let insert = link(t.label);
+        if (t.quote) {
+          // A quote stands on its own, with where it's from under it.
+          const l = doc.lineAt(from), above = l.number > 1 && doc.line(l.number - 1).text.trim(), lead = doc.sliceString(l.from, from).trim();
+          const book = view.state.sliceDoc(from, to).match(/^@(.*?): /)?.[1] ?? "";
+          insert = `${lead ? "\n\n" : above ? "\n" : ""}${t.quote.map((p) => `> ${plain(p)}`).join("\n>\n")}\n>\n> ${link([t.where, book].filter(Boolean).join(", "))}\n\n`;
+          if (!lead) from = l.from;
+        }
+        view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, userEvent: "input.complete", scrollIntoView: true });
+      },
+    })) };
+  };
+}
+const goInto = (view: EditorView) => { const m = selectedCompletion(view.state) as Mention | null; m?.into?.(view); return !!m?.into; };
+/** The key that goes into a book, on each book in the list. It can also be clicked. */
+const door = { position: 90, render(m: Mention, _: EditorState, view: EditorView) {
+  if (!m.into) return null;
+  const el = document.createElement("button");
+  el.className = "md-into"; el.tabIndex = -1; el.textContent = tr`Look inside`;
+  el.append(Object.assign(document.createElement("kbd"), { textContent: "Tab" }));
+  el.onmousedown = (e) => { e.preventDefault(); e.stopPropagation(); m.into!(view); };
+  return el;
+} };
+
 export function edit(parent: HTMLElement, text: string, label: string, hint = "", changed?: (text: string) => void, from = ""): EditorView {
   return new EditorView({ parent, state: EditorState.create({ doc: text, extensions: [
     // Without these, a line under a dash would turn into a heading, and an indented one into code.
@@ -197,8 +251,8 @@ export function edit(parent: HTMLElement, text: string, label: string, hint = ""
     indentUnit.of("    "), EditorView.lineWrapping, formatted,
     EditorView.contentAttributes.of({ "aria-label": label, spellcheck: "true", autocorrect: "on", autocapitalize: "sentences" }),
     changed ? [
-      history(), placeholder(hint), autocompletion({ override: [targets(from)], icons: false, maxRenderedOptions: 40 }),
-      keymap.of([{ key: "Mod-b", run: wrap("**") }, { key: "Mod-i", run: wrap("*") }, { key: "Enter", run: insertNewlineContinueMarkupCommand({ nonTightLists: false }) }, { key: "Backspace", run: deleteMarkupBackward }, { key: "Tab", run: acceptCompletion }, indentWithTab, ...historyKeymap, ...defaultKeymap]),
+      history(), placeholder(hint), autocompletion({ override: [links(from), mentions(from)], icons: false, addToOptions: [door], maxRenderedOptions: 40 }),
+      keymap.of([{ key: "Mod-b", run: wrap("**") }, { key: "Mod-i", run: wrap("*") }, { key: "Enter", run: insertNewlineContinueMarkupCommand({ nonTightLists: false }) }, { key: "Backspace", run: deleteMarkupBackward }, { key: "Tab", run: goInto }, { key: "Tab", run: acceptCompletion }, indentWithTab, ...historyKeymap, ...defaultKeymap]),
       EditorView.updateListener.of((u) => { if (u.docChanged) changed(u.state.doc.toString()); }),
     ] : [EditorState.readOnly.of(true), EditorView.editable.of(false)],
   ] }) });
