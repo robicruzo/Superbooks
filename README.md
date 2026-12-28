@@ -162,6 +162,10 @@ Choose what stands in for the hidden sentences under **Settings** in the library
 
 A paragraph of more than 100 words is split between sentences, and the corner shows which part you're on (1/2). Headings stay with the paragraph after them, and pictures and tables with their captions. If a table is too tall for the screen, `Space` moves down it first.
 
+## Font and size
+
+**Settings** in the library also has the font and size of your books' text, with a **Default** button for each. They apply to every book, article and primer. Slides use the font but fit the size to the screen; change that with `+` and `-`. The fonts come with your Mac, except Libron, which is listed only if you've installed it. The choice is kept in your browser.
+
 ## Folders
 
 Choose **New folder** in the library, name it, and tick the books to put in it. Open a folder to add or remove books, rename it, delete it, or make another folder inside it.

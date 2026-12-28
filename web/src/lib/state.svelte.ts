@@ -32,6 +32,8 @@ class App {
   unsaved = $state(false);
   saving = $state(false);
   theme = $state(localStorage.getItem("theme") ?? "auto");
+  font = $state(localStorage.getItem("font") ?? "");      // of the books' text; empty for the one it comes with
+  size = $state(Number(localStorage.getItem("size")) || 1);
   editing = $state<string | null>(null);
   focusing = $state(false);      // one sentence lit at a time
   big = $state(localStorage.getItem("big") !== "off");      // with larger text there
@@ -248,6 +250,16 @@ class App {
   setRecall(on: boolean) {
     this.recall = on;
     if (on) localStorage.setItem(recallKey(this.book!), "on"); else localStorage.removeItem(recallKey(this.book!));
+  }
+  setFont(font: string) {
+    this.font = font;
+    if (font) { localStorage.setItem("font", font); document.documentElement.dataset.font = font; }
+    else { localStorage.removeItem("font"); delete document.documentElement.dataset.font; }
+  }
+  setSize(size: number) {
+    this.size = size;
+    if (size !== 1) { localStorage.setItem("size", String(size)); document.documentElement.style.setProperty("--size", String(size)); }
+    else { localStorage.removeItem("size"); document.documentElement.style.removeProperty("--size"); }
   }
   setTheme(theme: string) {
     this.theme = theme;
