@@ -132,6 +132,7 @@
     CSS.highlights?.delete("read");
     for (const el of article.querySelectorAll(".read")) el.classList.remove("read");
     for (const el of article.querySelectorAll(".now")) el.classList.remove("now");
+    for (const el of article.querySelectorAll(".said")) el.classList.remove("said", "ended");
   }
   function light(step: Step) {
     dark();
@@ -143,6 +144,7 @@
       if (before) CSS.highlights.set("read", new Highlight(before));
       for (const pic of step.els[0]!.querySelectorAll(slides ? ".pic, .sup" : ".pic")) if (r.intersectsNode(pic)) pic.classList.add("now"); else if (before?.intersectsNode(pic)) pic.classList.add("read");
     } else for (const el of step.els) el.classList.add("now");
+    if (slides && (step.kind === "sentence" || step.kind === "back")) { step.p.classList.add("said"); step.p.classList.toggle("ended", !step.left); }
     for (const el of step.slide?.els ?? []) if (el !== step.p) el.classList.add("now");
     return r;
   }
@@ -386,7 +388,7 @@
     <p class="keys-list"><kbd>Space</kbd> {app.book!.article ? "move it to the archive" : last ? "finish" : "go on to the next one"} <kbd>Esc</kbd> stop here{#if asks} <button onclick={turnRecall}><kbd>A</kbd> {app.recall ? `stop asking about ${app.book!.article ? "articles" : "sections"}` : `ask me what each ${app.book!.article ? "article" : "section"} was about`}</button>{/if}</p>
   {:else if now}
     {#if !slides}<p>{now.kind === "whole" ? "\u00a0" : now.left ? `${now.left} more ${now.left === 1 ? "sentence" : "sentences"} in this paragraph` : "Last sentence of this paragraph"}</p>{/if}
-    {#if slides || moves < 4}<p class="keys-list"><kbd>Space</kbd> next <kbd>←</kbd> back <kbd>↑</kbd> start of the paragraph {@render choice()} {@render aim()} {#if slides}<button onclick={redact}><kbd>R</kbd> {app.redacted ? "show the other sentences" : "cover the other sentences"}</button>{#if app.redacted} <button onclick={turnTrail}><kbd>T</kbd> {app.trail ? "cover what you’ve read too" : "uncover what you’ve read"}</button>{/if} <kbd>+</kbd><kbd>-</kbd> size{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? "smaller text" : "bigger text"}</button>{/if} <kbd>Esc</kbd> leave</p>{/if}
+    {#if slides || moves < 4}<p class="keys-list"><kbd>Space</kbd> next <kbd>←</kbd> back <kbd>↑</kbd> start of the paragraph {@render choice()} {@render aim()} {#if slides}<button onclick={redact}><kbd>R</kbd> {app.redacted ? "show the other sentences" : "hide the other sentences"}</button>{#if app.redacted} <button onclick={turnTrail}><kbd>T</kbd> {app.trail ? "hide what you’ve read too" : "show what you’ve read"}</button>{/if} <kbd>+</kbd><kbd>-</kbd> size{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? "smaller text" : "bigger text"}</button>{/if} <kbd>Esc</kbd> leave</p>{/if}
   {/if}
 </div>
 {#if now?.slide && now.slide.of > 1}<p class="part-of" aria-label="Part {now.slide.n} of {now.slide.of} of this paragraph">{now.slide.n}/{now.slide.of}</p>{/if}

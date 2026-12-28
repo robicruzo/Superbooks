@@ -114,7 +114,7 @@
   <header>
     <h1>{trail.at(-1) ?? "Your library"}</h1>
     {#if app.shelf?.length && exists && doing !== "choose"}<div class="seek"><input type="search" placeholder="Search titles and text" aria-label="Search your library by title or author, and the text of every book" bind:value={query} bind:this={field} onkeydown={seek} /></div>{/if}
-    <div class="places"><a href="#/time">Reading time</a><a href="#/courses">Courses</a><a href="#/programming">Programming</a><a href="#/articles">Articles</a><a href="#/vocab">Vocab</a></div>
+    <div class="places"><a href="#/time">Reading time</a><a href="#/courses">Courses</a><a href="#/programming">Programming</a><a href="#/articles">Articles</a><a href="#/vocab">Vocab</a><a href="#/settings">Settings</a></div>
   </header>
   {#if !folder && !found && picks.length && doing !== "tags"}
     <div class="picks" role="group" aria-label="Show only">

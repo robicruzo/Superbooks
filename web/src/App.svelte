@@ -10,6 +10,7 @@
   import Term from "./lib/Term.svelte";
   import Time from "./lib/Time.svelte";
   import Vocab from "./lib/Vocab.svelte";
+  import Settings from "./lib/Settings.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
   import Programming from "./lib/Programming.svelte";
   import SectionPage from "./lib/SectionPage.svelte";
@@ -24,7 +25,8 @@
   const articles = $derived(app.route[0] === "articles");
   const courses = $derived(app.route[0] === "courses");
   const programming = $derived(app.route[0] === "programming");
-  const [bookId, page, block] = $derived(folder !== undefined || vocab || articles || time || courses || programming ? [] : [app.route[0], app.route[1], app.route[2]]);
+  const settings = $derived(app.route[0] === "settings");
+  const [bookId, page, block] = $derived(folder !== undefined || vocab || articles || time || courses || programming || settings ? [] : [app.route[0], app.route[1], app.route[2]]);
 
   $effect(() => {
     app.error = "";
@@ -45,7 +47,7 @@
   $effect(() => { if (app.slides && (!bookId || ready && page && !section)) app.present(false); });
   $effect(() => {
     const name = section?.title ?? (chapter ? `Notes on ${chapter.title}` : page === "notes" ? "All notes" : page === "missed" ? (app.book?.graphs ? "Come back to these" : "Missed items") : "");
-    document.title = articles ? "Articles · Superbooks" : vocab ? "Vocab · Superbooks" : time ? "Reading time · Superbooks" : courses ? "Courses · Superbooks" : programming ? "Programming · Superbooks" : app.book && name ? app.book.article && section ? name : `${name} · ${short(app.book)}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
+    document.title = articles ? "Articles · Superbooks" : vocab ? "Vocab · Superbooks" : time ? "Reading time · Superbooks" : courses ? "Courses · Superbooks" : programming ? "Programming · Superbooks" : settings ? "Settings · Superbooks" : app.book && name ? app.book.article && section ? name : `${name} · ${short(app.book)}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
   });
 
   function keys(e: KeyboardEvent) {
@@ -85,10 +87,12 @@
   <Courses />
 {:else if programming}
   <Programming />
+{:else if settings}
+  <Settings />
 {:else if !bookId}
   {#key folder}<Library {folder} />{/key}
 {:else if ready}
-  <div class={["shell", { menu, focusing: app.focusing && section, big: app.big, slides: app.slides && section, redacted: app.slides && app.redacted, recalling: app.recalling, trail: app.trail }]}>
+  <div class={["shell", { menu, focusing: app.focusing && section, big: app.big, slides: app.slides && section, redacted: app.slides && app.redacted, bare: app.cover !== "bars", ends: app.cover === "mark", framed: app.cover === "box", recalling: app.recalling, trail: app.trail }]}>
     <Sidebar current={page ?? ""} onsearch={() => (searching = true)} onfocus={section ? () => { menu = false; app.focusing = true; } : undefined} onpresent={section ? () => { menu = false; app.present(true); } : undefined} />
     <button class="scrim" aria-label="Close contents" onclick={() => (menu = false)}></button>
     <main>

@@ -6,6 +6,13 @@ import { recallKey } from "./recall";
 
 export const COLORS = ["yellow", "blue", "green", "orange"] as const;
 
+/** What stands in for the hidden sentences on slides. */
+export type Cover = "bars" | "nothing" | "mark" | "box";
+function cover(): Cover {
+  const kept = localStorage.getItem("cover");
+  return kept === "nothing" || kept === "mark" || kept === "box" ? kept : "bars";
+}
+
 /** How much to read before a stop. "done" counts paragraphs or seconds. */
 export interface Goal { unit: "paragraphs" | "minutes"; of: number; done: number; met: boolean }
 function goal(): Goal | null {
@@ -29,14 +36,17 @@ class App {
   focusing = $state(false);      // one sentence lit at a time
   big = $state(localStorage.getItem("big") !== "off");      // with larger text there
   slides = $state(false);      // the same, full screen, with one paragraph at a time
-  redacted = $state(localStorage.getItem("redacted") === "on");      // with bars there in place of the sentences that aren't lit
-  trail = $state(localStorage.getItem("trail") === "on");      // with bars only over the sentences still to come
+  redacted = $state(localStorage.getItem("redacted") === "on");      // with the sentences that aren't lit out of sight
+  cover = $state<Cover>(cover());      // and this in their place
+  trail = $state(localStorage.getItem("trail") === "on");      // hiding only the sentences still to come
   slide = $state.raw<{ id: string; s: number; e: number } | null>(null);      // the part of a long paragraph that's on the screen
   goal = $state<Goal | null>(goal());
   recall = $state(false);      // asks what each section of this book was about
   recalling = $state(false);      // and is asking now, with the text out of sight
   passed = new Set<string>();      // paragraphs counted towards it
   from: string | null = null;      // the paragraph at the top of the page when the slides began
+
+  setCover(to: Cover) { this.cover = to; localStorage.setItem("cover", to); }
 
   present(on: boolean) {
     if (on) {

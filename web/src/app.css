@@ -565,7 +565,7 @@ textarea::placeholder { color: var(--soft); }
 .slides:has(.pace.still) { cursor: none; }
 .slides .pace:not(:has(p, form)) { display: none; }
 /* Bars in place of the words that aren't lit. The lit sentence is drawn over its own stretch of them. */
-.redacted .slide:not(.now, .now *) .text, .redacted .slide.text:not(.now) { background: linear-gradient(transparent 24%, var(--faint) 24% 80%, transparent 80%); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.redacted:not(.bare) .slide:not(.now, .now *) .text, .redacted:not(.bare) .slide.text:not(.now) { background: linear-gradient(transparent 24%, var(--faint) 24% 80%, transparent 80%); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .redacted article :is(.text, .text *, .mk):not(.now, .now *, .pop *) { color: transparent !important; text-decoration-color: transparent; }
 .redacted article :is(.pic, .check):not(.now, .now *) { opacity: 0; }
 .redacted.trail article .pic.read { opacity: .12; background-color: var(--paper); }
@@ -580,6 +580,19 @@ textarea::placeholder { color: var(--soft); }
 /* A note's number is raised, and wider than it looks so that it's easy to click. The bar mustn't show around it. */
 .redacted .slide :is(.sup.now, .trail .sup.read) { box-shadow: 0 .5em 0 var(--paper); }
 .redacted .slide :is(.sup.now, .trail .sup.read) .term { background: linear-gradient(transparent 35%, var(--paper) 35%) center / calc(100% - 4px) 100% no-repeat; }
+/* Without bars, nothing of the hidden words shows: not their highlights, their code's shading or the dot of a note. What's lit is painted back. */
+.redacted.bare article :is(.hl, .char, .act, .green, .code):not(.now, .now *, .pop *) { background: none; }
+.redacted.bare article .noted:not(.now *)::after { visibility: hidden; }
+.redacted.bare ::highlight(now), .redacted.bare.trail ::highlight(read) { background-color: transparent; }
+.redacted.bare .char::highlight(now) { background-color: var(--char); }
+.redacted.bare .act::highlight(now) { background-color: var(--act); }
+.redacted.bare .green::highlight(now) { background-color: var(--pass); }
+.redacted.bare .hl::highlight(now), .redacted.bare .hl *::highlight(now) { background-color: var(--hl); }
+/* The mark has its room from the start, so that lines don't move when it shows. */
+.redacted.ends .said > .text::after { content: "\a0■" / ""; color: transparent; }
+.redacted.ends .said.ended > .text::after { color: var(--plum); }
+.redacted.framed .said { outline: 1px solid var(--soft); outline-offset: 18px; }
+.redacted.framed article .slide:has(+ .said), .redacted.framed article .said:has(+ .slide) { margin-bottom: 34px; }
 .part-of { position: fixed; right: 26px; bottom: 20px; z-index: 10; color: var(--soft); font: 20px/1 var(--sans); font-variant-numeric: tabular-nums; }
 ::highlight(now) { color: var(--ink); }
 .pic::highlight(now) { color: transparent; }
@@ -608,6 +621,23 @@ textarea::placeholder { color: var(--soft); }
 .recall p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 8px; color: var(--soft); font-size: 14.5px; }
 .recall p .quiet { margin-left: auto; }
 .recall > .quiet { margin-left: -6px; }
+
+/* Settings */
+.settings fieldset { margin: 0; padding: 0; border: 0; }
+.settings legend { margin-bottom: 6px; padding: 0; font: 22px/1.3 var(--serif); }
+.settings fieldset > p { margin-bottom: 20px; color: var(--soft); font: 15px/1.5 var(--sans); }
+.covers { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 28px 24px; font: 15px/1.5 var(--sans); }
+.covers label { display: block; margin: 0; cursor: pointer; }
+.sample { display: grid; place-items: center; min-height: 184px; margin-bottom: 12px; padding: 24px; border: 1px solid var(--line); border-radius: 8px; font: 19px/1.5 var(--serif); }
+.covers label:hover .sample { border-color: var(--soft); }
+.covers label:has(:checked) .sample { border-color: var(--plum); box-shadow: 0 0 0 1px var(--plum); }
+.sample i { color: transparent; font-style: normal; }
+.sample.as-bars i { background: linear-gradient(transparent 24%, color-mix(in srgb, var(--ink) 13%, var(--paper)) 24% 80%, transparent 80%); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.sample.as-box > span { outline: 1px solid var(--soft); outline-offset: 10px; }
+.sample b { color: var(--plum); font-weight: 400; }
+.covers .name { display: block; font-weight: 500; }
+.covers input { margin: 0 6px 0 0; accent-color: var(--plum); vertical-align: -1px; }
+.covers .what { display: block; color: var(--soft); }
 
 /* Vocab */
 .places { float: right; display: flex; gap: 8px; }
