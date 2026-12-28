@@ -66,6 +66,7 @@ Superbooks can import these books, and works out which one you gave it:
 - Eric H. Cline's *1177 B.C.: The Year Civilization Collapsed*, from Princeton's EPUB, and Roderick Beaton's *The Greeks: A Global History*, from its EPUB
 - Bernard Williams's *Ethics and the Limits of Philosophy*, from Routledge's PDF, with A. W. Moore's commentary
 - Herbert M. and Della Hanson's *For God and Emperor*, from the Internet Archive's scan. The photographs bound into the middle are gathered at the end
+- Mordechai Abir's *Ethiopia: The Era of the Princes*, from the Internet Archive's scan. The first import reads every page twice and takes some minutes
 - Simon Blackburn's *Think*, from the Internet Archive's scan. As with Higham, the first import takes some minutes
 - Stephen King's *On Writing*, from Scribner's EPUB
 - Vladimir Nabokov's *Lolita*, from an EPUB that had lost some 800 of its dashes. `importer/lolita_repairs.py` puts them back
