@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Section } from "../server/types";
-import { NOTE, portions, sentences } from "../web/src/lib/sentences";
+import { NOTE, portions, rows, sentences } from "../web/src/lib/sentences";
 import { HEADING_REF, INDEX_REF, pieces, PLACE_REF, texts } from "../web/src/lib/text";
 
 const links = (text: string, re: RegExp) => pieces("x", [[text, ""]], [], re).filter((p) => p.ref).map((p) => p.ref);
@@ -54,4 +54,12 @@ test("highlights a formula whole, or not at all", () => {
   expect(lit(0, 5)).toEqual(["so ", "x2+1"]);
   expect(lit(4, 10)).toEqual(["x2+1", " is"]);
   expect(lit(0, 2)).toEqual(["so"]);
+});
+
+test("finds where a paragraph's lines begin", () => {
+  const at = (s: number, l: number, t: number, h = 20) => ({ s, l, t, h });
+  // Two lines, the first with a raised note number; what stands lower on the same line doesn't start one.
+  expect(rows([at(0, 0, 0), at(1, 10, 0), at(2, 20, -4, 10), at(4, 30, 6), at(6, 0, 30), at(7, 10, 30)], 0, 9)).toEqual([[0, 6], [6, 9]]);
+  expect(rows([at(50, 0, 0), at(51, 10, 0)], 48, 60)).toEqual([[48, 60]]);
+  expect(rows([], 0, 5)).toEqual([]);
 });

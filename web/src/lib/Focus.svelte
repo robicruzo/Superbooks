@@ -5,7 +5,7 @@
   import { wordsIn } from "../../../server/pace";
   import { portions, sentences } from "./sentences";
   import { app } from "./state.svelte";
-  import { masked, nodes } from "./text";
+  import { lines, masked, nodes } from "./text";
 
   let { article, section, block, arriving, last, asks, gist = $bindable(), onend }: { article: HTMLElement; section: Section; block?: string; arriving: boolean; last: boolean; asks: boolean; gist: string; onend: () => void } = $props();
 
@@ -55,6 +55,12 @@
     if (goal.unit === "paragraphs" && !app.passed.has(id)) { app.passed.add(id); goal.done++; }
     return (goal.met = goal.done >= goal.of * (goal.unit === "minutes" ? 60 : 1));
   }
+  /** With the rest of a slide hidden, the text can come a line at a time. The steps are still its sentences: "at" is how far into the paragraph you are, and "row" the line that's lit. */
+  const lined = () => slides && app.redacted && app.reveal === "line";
+  let at = 0;
+  let row = $state.raw<[number, number] | null>(null);
+  const linesOf = (step: Step) => lines(step.els[0]!, step.slide?.part?.s ?? 0, Math.min(step.slide?.part?.e ?? Infinity, masked(step.els[0]!).length));
+  const closes = (step: Step) => (row ? row[1] >= masked(step.els[0]!).length : !step.left);
   /** Whether a paragraph is looked back on before going on to the next. */
   let stops = $state(localStorage.getItem("stops") !== "off");
 
@@ -117,7 +123,7 @@
     return out;
   }
 
-  function range(step: Step): Range {
+  function range(step: Pick<Step, "kind" | "s" | "e" | "els">): Range {
     const r = document.createRange();
     if (step.kind !== "sentence") { r.setStartBefore(step.els[0]!); r.setEndAfter(step.els.at(-1)!); return r; }
     let at = 0, begun = false;
@@ -138,15 +144,20 @@
   }
   function light(step: Step) {
     dark();
-    const r = range(step);
+    row = lined() && step.kind === "sentence" ? linesOf(step).findLast(([s], i) => !i || s <= at) ?? null : null;
+    if (row) {
+      at = Math.min(at, row[1] - 1);
+      for (const [s] of sentences(masked(step.els[0]!))) if (s >= row[0] && s < row[1] && timing?.p === step.p) timing.read.add(s);
+    }
+    const lit = row ? { ...step, s: row[0], e: row[1] } : step, r = range(lit);
     if (step.kind === "sentence" && CSS.highlights) {
       // With the space on either side, so that a bar next to it doesn't touch the words.
-      CSS.highlights.set("now", new Highlight(slides ? range({ ...step, s: Math.max(0, step.s - 1), e: Math.min(masked(step.els[0]!).length, step.e + 1) }) : r));
-      const before = slides && step.s > 0 ? range({ ...step, s: 0, e: step.s }) : undefined;
+      CSS.highlights.set("now", new Highlight(slides && !row ? range({ ...step, s: Math.max(0, step.s - 1), e: Math.min(masked(step.els[0]!).length, step.e + 1) }) : r));
+      const before = slides && lit.s > 0 ? range({ ...step, s: 0, e: lit.s }) : undefined;
       if (before) CSS.highlights.set("read", new Highlight(before));
       for (const pic of step.els[0]!.querySelectorAll(slides ? ".pic, .sup" : ".pic")) if (r.intersectsNode(pic)) pic.classList.add("now"); else if (before?.intersectsNode(pic)) pic.classList.add("read");
     } else for (const el of step.els) el.classList.add("now");
-    if (slides && (step.kind === "sentence" || step.kind === "back")) { step.p.classList.add("said"); step.p.classList.toggle("ended", !step.left); step.p.classList.toggle("closing", step.slide?.n === step.slide?.of); step.p.classList.toggle("split", step.slide!.of > 1); }
+    if (slides && (step.kind === "sentence" || step.kind === "back")) { step.p.classList.add("said"); step.p.classList.toggle("ended", step.kind === "back" || closes(step)); step.p.classList.toggle("closing", step.slide?.n === step.slide?.of); step.p.classList.toggle("split", step.slide!.of > 1); }
     for (const el of step.slide?.els ?? []) if (el !== step.p) el.classList.add("now");
     return r;
   }
@@ -158,6 +169,7 @@
     article.style.setProperty("--zoom", String(zoom));
     const tall = article.getBoundingClientRect().height;
     if (tall > room) article.style.setProperty("--zoom", String(Math.max(zoom * room / tall, zoom * 0.62)));
+    if (now && lined()) light(now);      // the lines may break elsewhere
   }
   async function turn(step: Step) {
     const { els, part } = step.slide!, old = article.querySelectorAll(".slide");
@@ -168,8 +180,9 @@
     await tick();
     if (now !== step || !app.slides) return;
     light(step);
+    if (!same) fit();
+    if (row) localStorage.setItem(key, JSON.stringify([step.id, at = row[0]]));
     if (same) return;
-    fit();
     scrollTo(0, 0);
     article.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
   }
@@ -177,17 +190,18 @@
   /** Times each paragraph that's read from its first sentence to its last. */
   let timing: { p: HTMLElement; from: number; breaks: number; read: Set<number>; of: number; words: number } | undefined;
   function clocked(step: Step) {
-    const at = app.clock.read(), t = timing;
+    const time = app.clock.read(), t = timing;
     if (t?.p !== step.p) {
-      if (t && t.of && t.read.size >= t.of && t.breaks === app.clock.breaks) app.clock.pace(t.words, at - t.from);
+      if (t && t.of && t.read.size >= t.of && t.breaks === app.clock.breaks) app.clock.pace(t.words, time - t.from);
       const text = step.kind === "sentence" ? masked(step.els[0]!) : "";
-      timing = { p: step.p, from: at, breaks: app.clock.breaks, read: new Set(), of: text ? sentences(text).length : 0, words: step.p.closest(".foot") ? 0 : wordsIn(text) };
+      timing = { p: step.p, from: time, breaks: app.clock.breaks, read: new Set(), of: text ? sentences(text).length : 0, words: step.p.closest(".foot") ? 0 : wordsIn(text) };
     }
-    if (step.kind === "sentence") timing!.read.add(step.s);
+    if (step.kind === "sentence" && !lined()) timing!.read.add(step.s);
   }
 
-  function show(step: Step | undefined, glide = true) {
+  function show(step: Step | undefined, glide = true, to = step?.s ?? 0) {
     if (!step) return;
+    at = lined() ? to : step.s;
     clocked(step);
     now = step;
     if (moves && step.p.dataset.id) app.place(section.id, step.p.dataset.id);
@@ -207,16 +221,25 @@
 
   const same = (a: Step, b: Step) => a.id === b.id && a.s === b.s && a.kind === b.kind;
   function move(by: 1 | -1) {
-    const all = steps(), i = now ? all.findIndex((x) => same(x, now!)) : -1;
+    const all = steps();
+    let i = now ? all.findIndex((x) => same(x, now!)) : -1;
     moves++;
     if (slides && by > 0 && scrollY + innerHeight < document.documentElement.scrollHeight - 4) { scrollBy({ top: innerHeight * 0.75, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }); return; }
-    if (app.goal?.met) {
+    const more = app.goal?.met;
+    if (more) {
       app.setGoal(app.goal);
       if (by < 0) return;
-    } else if (by > 0 && met(all[i + 1])) return;
+    }
+    if (row && now && i >= 0) {
+      const on = linesOf(now), next = on[on.findIndex(([s]) => s === row![0]) + by];
+      if (next) { show(all.findLast((x) => x.kind === "sentence" && x.p === now!.p && x.s <= next[0]) ?? now, false, next[0]); return; }
+      const here = (x: Step | undefined) => x?.kind === "sentence" && x.p === now!.p && x.slide?.n === now!.slide?.n;
+      while (here(all[i + by])) i += by;
+    }
+    if (!more && by > 0 && met(all[i + 1])) return;
     if (by > 0 && now?.kind === "end") { localStorage.removeItem(key); if (last) app.present(false); onend(); return; }
     const to = i < 0 ? all[0] : all[i + by];
-    show(to);
+    show(to, true, by < 0 ? Infinity : undefined);
     if (by > 0 && to?.kind === "end" && asks && app.recall && !asked) app.recalling = true;
   }
   /** To the start of this paragraph, or from there to the start of the one before. */
@@ -225,7 +248,7 @@
     moves++;
     if (app.goal?.met) app.setGoal(app.goal);
     let to = all.findIndex((x) => x.id === now?.id);
-    if (to === i && i > 0) to = all.findIndex((x) => x.id === all[i - 1]!.id);
+    if (i > 0 && (row ? row[0] <= all[to]!.s : to === i)) to = all.findIndex((x) => x.id === all[to - 1]?.id);
     show(all[Math.max(to, 0)]);
   }
 
@@ -297,7 +320,7 @@
     }
     if (e.key === " " && on.closest("button, a, [data-term]")) return;
     const act = e.key === "ArrowRight" || e.key === " " && !e.shiftKey ? () => move(1) : e.key === "ArrowLeft" || e.key === " " ? () => move(-1) : e.key === "ArrowUp" ? again
-      : e.key === "n" && (now?.kind === "back" || !stops && now?.kind === "sentence" && !now.left) ? () => { writing = true; }
+      : e.key === "n" && (now?.kind === "back" || !stops && now?.kind === "sentence" && closes(now)) ? () => { writing = true; }
       : e.key === "a" && asks && now?.kind === "end" ? turnRecall : e.key === "g" ? () => { choosing = true; } : e.key === "p" ? turnStops : e.key === "s" ? () => app.present(!slides)
       : slides ? (e.key === "r" ? redact : e.key === "t" && app.redacted ? turnTrail : e.key === "+" || e.key === "=" ? () => resize(0.05) : e.key === "-" ? () => resize(-0.05) : undefined) : e.key === "b" ? turnBig : undefined;
     if (act) { e.preventDefault(); if (now) act(); }      // not before the place has been found
@@ -307,12 +330,14 @@
   function click(e: MouseEvent) {
     const on = e.target as HTMLElement;
     if (app.recalling || !article.contains(on) || on.closest("a, button, textarea, input, [data-term], [data-h], .pop") || !getSelection()?.isCollapsed) return;
-    const all = steps(), at = document.caretRangeFromPoint?.(e.clientX, e.clientY);
-    const to = all.find((x) => x.kind === "sentence" ? at && range(x).isPointInRange(at.startContainer, at.startOffset) : x.kind === "whole" && x.els.some((el) => el.contains(on)));
+    const all = steps(), spot = document.caretRangeFromPoint?.(e.clientX, e.clientY);
+    const to = all.find((x) => x.kind === "sentence" ? spot && range(x).isPointInRange(spot.startContainer, spot.startOffset) : x.kind === "whole" && x.els.some((el) => el.contains(on)));
     if (!to) return;
     if (app.goal?.met) app.setGoal(app.goal);
     moves++;
-    show(to);
+    let n = spot?.startOffset ?? 0;
+    if (to.kind === "sentence") for (const x of nodes(to.els[0]!)) { if (x === spot!.startContainer) break; n += x.length; }
+    show(to, true, to.kind === "sentence" ? n : undefined);
   }
 
   onMount(() => {
@@ -324,7 +349,7 @@
       try { kept = JSON.parse(localStorage.getItem(key) ?? "null"); } catch { /* start afresh */ }
       const place = kept && all.findLast((x) => x.kind !== "end" && x.id === kept[0] && x.s <= kept[1]);
       const view = all.find((x) => range(x).getBoundingClientRect().bottom > 90);
-      show(place ?? (slides && !arriving && app.from ? all.find((x) => x.id === app.from) : undefined) ?? (block ? all.find((x) => x.id === block || x.els.some((el) => el.dataset.id === block)) : undefined) ?? (!slides && !arriving && scrollY > 200 ? view : undefined) ?? all[0], false);
+      show(place ?? (slides && !arriving && app.from ? all.find((x) => x.id === app.from) : undefined) ?? (block ? all.find((x) => x.id === block || x.els.some((el) => el.dataset.id === block)) : undefined) ?? (!slides && !arriving && scrollY > 200 ? view : undefined) ?? all[0], false, place && place.kind === "sentence" ? Math.max(kept![1], place.s) : undefined);
     });
     const clock = setInterval(() => { if (app.goal?.unit === "minutes" && !app.goal.met && !choosing && !document.hidden) app.goal.done++; }, 1000);
     // An answer or a proof that opens makes its slide taller.
@@ -333,10 +358,10 @@
     return () => {
       cancelAnimationFrame(frame); clearInterval(clock); app.recalling = false; clearTimeout(rest); watch.disconnect(); dark();
       if (!slides) return;
-      const at = now;
+      const was = now;
       for (const el of article.querySelectorAll(".slide")) el.classList.remove("slide");
       app.slide = app.from = null;
-      void tick().then(() => { if (!app.focusing && at?.p.isConnected) scrollBy({ top: range(at).getBoundingClientRect().top - innerHeight / 3, behavior: "instant" }); });      // back on the page, where you were
+      void tick().then(() => { if (!app.focusing && was?.p.isConnected) scrollBy({ top: range(was).getBoundingClientRect().top - innerHeight / 3, behavior: "instant" }); });      // back on the page, where you were
     };
   });
 
@@ -344,6 +369,7 @@
   $effect(() => {
     for (const h of app.saved.highlights) void h.color;
     void app.editing;
+    void [app.redacted, app.reveal];
     void tick().then(() => {
       if (!now) return;
       const step = steps().find((x) => same(x, now!));
@@ -394,7 +420,7 @@
     <p class="keys-list"><kbd>Space</kbd> {app.book!.article ? tr`move it to the archive` : last ? tr`finish` : tr`go on to the next one`} <kbd>Esc</kbd> {tr`stop here`}{#if asks} <button onclick={turnRecall}><kbd>A</kbd> {app.recall ? app.book!.article ? tr`stop asking about articles` : tr`stop asking about sections` : app.book!.article ? tr`ask me what each article was about` : tr`ask me what each section was about`}</button>{/if}</p>
   {:else if now}
     {#if !slides}<p>{now.kind === "whole" ? "\u00a0" : now.left ? now.left === 1 ? tr`1 more sentence in this paragraph` : tr`${now.left} more sentences in this paragraph` : tr`Last sentence of this paragraph`}</p>{/if}
-    {#if slides || moves < 4}<p class="keys-list"><kbd>Space</kbd> {tr`next`} <kbd>←</kbd> {tr`back`} <kbd>↑</kbd> {tr`start of the paragraph`} {@render choice()} {@render aim()} {#if slides}<button onclick={redact}><kbd>R</kbd> {app.redacted ? tr`show the other sentences` : tr`hide the other sentences`}</button>{#if app.redacted} <button onclick={turnTrail}><kbd>T</kbd> {app.trail ? tr`hide what you’ve read too` : tr`show what you’ve read`}</button>{/if} <kbd>+</kbd><kbd>-</kbd> {tr`size`}{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? tr`smaller text` : tr`bigger text`}</button>{/if} <kbd>Esc</kbd> {tr`leave`}</p>{/if}
+    {#if slides || moves < 4}<p class="keys-list"><kbd>Space</kbd> {tr`next`} <kbd>←</kbd> {tr`back`} <kbd>↑</kbd> {tr`start of the paragraph`} {@render choice()} {@render aim()} {#if slides}<button onclick={redact}><kbd>R</kbd> {app.reveal === "line" ? app.redacted ? tr`show the other lines` : tr`hide the other lines` : app.redacted ? tr`show the other sentences` : tr`hide the other sentences`}</button>{#if app.redacted} <button onclick={turnTrail}><kbd>T</kbd> {app.trail ? tr`hide what you’ve read too` : tr`show what you’ve read`}</button>{/if} <kbd>+</kbd><kbd>-</kbd> {tr`size`}{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? tr`smaller text` : tr`bigger text`}</button>{/if} <kbd>Esc</kbd> {tr`leave`}</p>{/if}
   {/if}
 </div>
 {#if now?.slide && now.slide.of > 1 && app.endMark !== "count"}<p class={["part-of", { away: app.countRests && !stirred }]} aria-label={tr`Part ${now.slide.n} of ${now.slide.of} of this paragraph`}>{now.slide.n}/{now.slide.of}</p>{/if}

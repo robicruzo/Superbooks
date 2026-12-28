@@ -58,3 +58,16 @@ function open(before: string, stop: string, next: string): boolean {
   if (EITHER.has(low)) return /^\p{N}/u.test(next) || word !== low && low.length > 2;
   return (MAYBE.has(low) || /^(?:\p{L}+\.)+\p{L}$/u.test(word)) && !OPENS.test(next);
 }
+
+/** A character, or a formula, and where it stands on the screen. */
+export interface Spot { s: number; l: number; t: number; h: number }
+/** Where each line begins and ends: a new one starts where the text goes back to the left and down. */
+export function rows(spots: Spot[], from: number, to: number): [number, number][] {
+  const starts: number[] = [];
+  let prev: Spot | undefined;
+  for (const x of spots) {
+    if (!prev || x.l <= prev.l + 0.5 && x.t + x.h / 2 > prev.t + prev.h / 2 + Math.min(x.h, prev.h) * 0.4) starts.push(x.s);
+    prev = x;
+  }
+  return starts.map((s, i) => [i ? s : from, starts[i + 1] ?? to]);
+}

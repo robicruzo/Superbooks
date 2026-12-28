@@ -1,7 +1,7 @@
 import { lang, tr } from "./lang";
 import { alike, every, plain, texts } from "../../../server/texts";
 import type { Book, Highlight, Run, Span } from "../../../server/types";
-import { NOTE, sentences } from "./sentences";
+import { NOTE, rows, sentences, type Spot } from "./sentences";
 
 export { plain, texts };
 
@@ -92,6 +92,25 @@ export function* nodes(el: HTMLElement): Generator<Text> {
 }
 /** A paragraph's text, with the numbers of its notes masked. */
 export const masked = (el: HTMLElement) => [...nodes(el)].map((n) => (n.parentElement!.closest(".sup") && n.parentElement!.closest(".term, .ref") ? NOTE.repeat(n.length) : n.data)).join("");
+
+/** The lines a paragraph is set in, from one place in its text to another. What isn't on the screen has none. */
+export function lines(el: HTMLElement, from: number, to: number): [number, number][] {
+  const spots: Spot[] = [], r = document.createRange();
+  const add = (s: number, b: DOMRect | undefined) => { if (b?.width && b.height) spots.push({ s, l: b.left, t: b.top, h: b.height }); };
+  let at = 0, whole: Element | null = null;
+  for (const n of nodes(el)) {
+    const pic = n.parentElement!.closest(".pic, math");
+    if (pic && pic !== whole && at >= from && at < to) add(at, pic.getBoundingClientRect());
+    whole = pic;
+    if (!pic) for (let i = Math.max(0, from - at); i < n.length && at + i < to; i++) {
+      if (/\s/.test(n.data[i]!)) continue;
+      r.setStart(n, i); r.setEnd(n, i + 1);
+      add(at + i, r.getClientRects()[0]);
+    }
+    at += n.length;
+  }
+  return rows(spots, from, to);
+}
 
 /** A selected word or short phrase, with the sentence it's in. Null for anything longer. */
 export function picture(root: HTMLElement, spans: Span[]): { form: string; sentence: string } | null {

@@ -9,6 +9,7 @@ export const COLORS = ["yellow", "blue", "green", "orange"] as const;
 
 /** What stands in for the hidden sentences on slides. */
 export type Cover = "bars" | "nothing";
+export type Reveal = "sentence" | "line";
 /** When a ■ shows where the paragraph ends. "count": only for one split over several slides, instead of the 1/2. */
 export type EndMark = "off" | "always" | "last" | "count";
 // These were once a single choice.
@@ -49,6 +50,7 @@ class App {
   slides = $state(false);      // the same, full screen, with one paragraph at a time
   redacted = $state(localStorage.getItem("redacted") === "on");      // with the sentences that aren't lit out of sight
   cover = $state<Cover>(localStorage.getItem("cover") === "nothing" ? "nothing" : "bars");      // and this in their place
+  reveal = $state<Reveal>(localStorage.getItem("reveal") === "line" ? "line" : "sentence");      // how much of it shows at a time
   framed = $state(localStorage.getItem("framed") === "on");      // with a box around the paragraph
   endMark = $state<EndMark>(endMark());
   countRests = $state(localStorage.getItem("count") === "moving");      // the 1/2 shows only while the mouse moves
@@ -61,6 +63,7 @@ class App {
   from: string | null = null;      // the paragraph at the top of the page when the slides began
 
   setCover(to: Cover) { this.cover = to; localStorage.setItem("cover", to); }
+  setReveal(to: Reveal) { this.reveal = to; localStorage.setItem("reveal", to); }
   setFramed(on: boolean) { this.framed = on; localStorage.setItem("framed", on ? "on" : "off"); }
   setCountRests(on: boolean) { this.countRests = on; localStorage.setItem("count", on ? "moving" : "always"); }
   setEndMark(to: EndMark) { this.endMark = to; localStorage.setItem("endmark", to); }
