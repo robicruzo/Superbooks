@@ -61,8 +61,6 @@
   let row = $state.raw<[number, number] | null>(null);
   const linesOf = (step: Step) => lines(step.els[0]!, step.slide?.part?.s ?? 0, Math.min(step.slide?.part?.e ?? Infinity, masked(step.els[0]!).length));
   const closes = (step: Step) => (row ? row[1] >= masked(step.els[0]!).length : !step.left);
-  /** Whether a paragraph is looked back on before going on to the next. */
-  let stops = $state(localStorage.getItem("stops") !== "off");
 
   /** Read from the page each time, since answers and proofs can open meanwhile. Code is "div.code", since words of code in a sentence are ".code" too. */
   function steps(): Step[] {
@@ -80,7 +78,7 @@
       if (!el.matches(".text") || p.matches("h2, h3, .cap, .verse, .eq, .attrib")) { out.push({ kind: "whole", id, s: 0, e: text.length, els: [p, ...cap], left: 0, p }); continue; }
       const all = sentences(text);
       all.forEach(([s, e], i) => out.push({ kind: "sentence", id, s, e, els: [el], left: all.length - i - 1, p }));
-      if (stops && (all.length > 2 || all.length === 2 && text.length > 320)) out.push({ kind: "back", id, s: text.length, e: text.length, els: [p], left: 0, p });
+      if (app.stops && (all.length > 2 || all.length === 2 && text.length > 320)) out.push({ kind: "back", id, s: text.length, e: text.length, els: [p], left: 0, p });
     }
     const turn = article.querySelector<HTMLElement>(".turn");
     if (turn) out.push({ kind: "end", id: "", s: 0, e: 0, els: [turn], left: 0, p: turn });
@@ -262,28 +260,24 @@
   }
 
   function turnStops() {
-    if (stops && now?.kind === "back") move(1);
-    stops = !stops;
-    if (stops) localStorage.removeItem("stops"); else localStorage.setItem("stops", "off");
+    if (app.stops && now?.kind === "back") move(1);
+    app.setStops(!app.stops);
     moves = 0;    // so that the bar shows what the key does now
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
   function redact() {
-    app.redacted = !app.redacted;
-    if (app.redacted) localStorage.setItem("redacted", "on"); else localStorage.removeItem("redacted");
+    app.setRedacted(!app.redacted);
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
   function turnTrail() {
-    app.trail = !app.trail;
-    if (app.trail) localStorage.setItem("trail", "on"); else localStorage.removeItem("trail");
+    app.setTrail(!app.trail);
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
   async function turnBig() {
-    app.big = !app.big;
-    if (app.big) localStorage.removeItem("big"); else localStorage.setItem("big", "off");
+    app.setBig(!app.big);
     moves = 0;
     (document.activeElement as HTMLElement | null)?.blur();
     await tick();
@@ -320,7 +314,7 @@
     }
     if (e.key === " " && on.closest("button, a, [data-term]")) return;
     const act = e.key === "ArrowRight" || e.key === " " && !e.shiftKey ? () => move(1) : e.key === "ArrowLeft" || e.key === " " ? () => move(-1) : e.key === "ArrowUp" ? again
-      : e.key === "n" && (now?.kind === "back" || !stops && now?.kind === "sentence" && closes(now)) ? () => { writing = true; }
+      : e.key === "n" && (now?.kind === "back" || !app.stops && now?.kind === "sentence" && closes(now)) ? () => { writing = true; }
       : e.key === "a" && asks && now?.kind === "end" ? turnRecall : e.key === "g" ? () => { choosing = true; } : e.key === "p" ? turnStops : e.key === "s" ? () => app.present(!slides)
       : slides ? (e.key === "r" ? redact : e.key === "t" && app.redacted ? turnTrail : e.key === "+" || e.key === "=" ? () => resize(0.05) : e.key === "-" ? () => resize(-0.05) : undefined) : e.key === "b" ? turnBig : undefined;
     if (act) { e.preventDefault(); if (now) act(); }      // not before the place has been found
@@ -381,7 +375,7 @@
 
 <svelte:window onkeydown={keys} onclick={click} onresize={fit} onmousemove={stir} />
 
-{#snippet choice()}<button onclick={turnStops}><kbd>P</kbd> {stops ? tr`don’t stop after paragraphs` : tr`stop after paragraphs`}</button>{/snippet}
+{#snippet choice()}<button onclick={turnStops}><kbd>P</kbd> {app.stops ? tr`don’t stop after paragraphs` : tr`stop after paragraphs`}</button>{/snippet}
 
 {#snippet aim()}<button onclick={() => (choosing = true)}><kbd>G</kbd> {app.goal ? tr`change the goal` : tr`set a goal`}</button>{/snippet}
 

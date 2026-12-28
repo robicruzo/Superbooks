@@ -167,6 +167,8 @@ A paragraph of more than 100 words is split between sentences, and the corner sh
 
 ## Font and size
 
+The theme, and the choices you make with `P`, `B`, `R` and `T`, are under **Settings** too. A key and its setting are the same choice, so changing one changes the other.
+
 **Settings** in the library also has the font and size of your books' text, with a **Default** button for each. They apply to every book, article and primer. Slides use the font but fit the size to the screen; change that with `+` and `-`. The fonts come with your Mac, except Libron, which is listed only if you've installed it. The choice is kept in your browser.
 
 ## Folders

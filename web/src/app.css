@@ -675,6 +675,7 @@ textarea::placeholder { color: var(--soft); }
 .sample p { margin: 0; }
 .sample i { color: transparent; font-style: normal; }
 .sample.bars i { background: linear-gradient(transparent 24%, color-mix(in srgb, var(--ink) 13%, var(--paper)) 24% 80%, transparent 80%); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.sample i.read { color: color-mix(in srgb, var(--ink) 13%, var(--paper)); background: none !important; }
 .sample.framed p { outline: 1px solid var(--soft); outline-offset: 10px; }
 .sample b { color: var(--plum); font-weight: 400; }
 .sample small { position: absolute; right: 10px; bottom: 8px; color: var(--soft); font: 13px/1 var(--sans); }

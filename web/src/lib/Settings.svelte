@@ -52,6 +52,14 @@
     </fieldset>
   </section>
   <section>
+    <h2 id="theme">{tr`Theme`}</h2>
+    <fieldset class="choice" aria-labelledby="theme">
+      {#each [["auto", tr`Match Mac`], ["light", tr`Light`], ["dark", tr`Dark`]] as const as [is, name] (is)}
+        <label><input type="radio" name="theme" value={is} checked={app.theme === is} onchange={() => app.setTheme(is)} />{name}</label>
+      {/each}
+    </fieldset>
+  </section>
+  <section>
     <h2>{tr`Text of your books`}</h2>
     <fieldset class="choice">
       <legend>{tr`Font`}</legend>
@@ -73,12 +81,33 @@
     </div></div>
   </section>
   <section>
+    <h2>{tr`Reading by sentence`}</h2>
+    <p>{tr`These keys change the same choices while you read.`}</p>
+    <fieldset class="choice">
+      <legend>{tr`Stop after each paragraph`} <kbd>P</kbd></legend>
+      {#each [[false, tr`Off`], [true, tr`On`]] as const as [is, name] (is)}<label><input type="radio" name="stops" value={is} checked={app.stops === is} onchange={() => app.setStops(is)} />{name}</label>{/each}
+      <p>{app.stops ? tr`After a paragraph of some length, you’re asked what its point was. Slides do this too.` : tr`Space goes straight on to the next paragraph, on slides too.`}</p>
+    </fieldset>
+    <fieldset class="choice">
+      <legend>{tr`Text size while reading by sentence`} <kbd>B</kbd></legend>
+      {#each [[false, tr`As on the page`], [true, tr`Bigger`]] as const as [is, name] (is)}<label><input type="radio" name="big" value={is} checked={app.big === is} onchange={() => app.setBig(is)} />{name}</label>{/each}
+    </fieldset>
+  </section>
+  <section>
     <h2>{tr`Hidden text on slides`}</h2>
-    <p>{tr`What shows at a time, and what covers the rest. On a slide,`} <kbd>R</kbd> {tr`hides them or shows them again.`}</p>
+    <fieldset class="choice">
+      <legend>{tr`Hide the text you’re not on`} <kbd>R</kbd></legend>
+      {#each [[false, tr`Off`], [true, tr`On`]] as const as [is, name] (is)}<label><input type="radio" name="redacted" value={is} checked={app.redacted === is} onchange={() => app.setRedacted(is)} />{name}</label>{/each}
+      <p>{app.redacted ? tr`Slides open with only the part you’re on showing.` : tr`Slides open with all their text showing. The choices below count once you hide it.`}</p>
+    </fieldset>
     <fieldset class="choice">
       <legend>{tr`Show at a time`}</legend>
       {#each REVEALS as r (r.is)}<label><input type="radio" name="reveal" value={r.is} checked={app.reveal === r.is} onchange={() => app.setReveal(r.is)} />{r.name}</label>{/each}
       <p>{REVEALS.find((r) => r.is === app.reveal)!.what}</p>
+    </fieldset>
+    <fieldset class="choice">
+      <legend>{tr`What you’ve already read`} <kbd>T</kbd></legend>
+      {#each [[false, tr`Hidden too`], [true, tr`Faintly visible`]] as const as [is, name] (is)}<label><input type="radio" name="trail" value={is} checked={app.trail === is} onchange={() => app.setTrail(is)} />{name}</label>{/each}
     </fieldset>
     <fieldset class="choice">
       <legend>{tr`Over the rest`}</legend>
@@ -107,7 +136,7 @@
       {#each [false, true] as end}
         <figure>
           <div class={["sample", app.cover, { framed: app.framed }]} aria-hidden="true">
-            <p>{#if byLine}{#each sample as text, i}{#if i}<br />{/if}{#if i === (end ? 3 : 0)}{text}{:else}<i>{text}</i>{/if}{/each}{:else if end}<i>{tr`One paragraph fills the screen.`} {tr`You read it a sentence at a time.`}</i> {tr`The last one ends it.`}{:else}{tr`One paragraph fills the screen.`} <i>{tr`You read it a sentence at a time.`} {tr`The last one ends it.`}</i>{/if}{#if app.endMark === "always" || app.endMark === "count" || end && app.endMark === "last"}<b>&nbsp;■</b>{/if}</p>
+            <p>{#if byLine}{#each sample as text, i}{#if i}<br />{/if}{#if i === (end ? 3 : 0)}{text}{:else}<i class={{ read: end && app.trail }}>{text}</i>{/if}{/each}{:else if end}<i class={{ read: app.trail }}>{tr`One paragraph fills the screen.`} {tr`You read it a sentence at a time.`}</i> {tr`The last one ends it.`}{:else}{tr`One paragraph fills the screen.`} <i>{tr`You read it a sentence at a time.`} {tr`The last one ends it.`}</i>{/if}{#if app.endMark === "always" || app.endMark === "count" || end && app.endMark === "last"}<b>&nbsp;■</b>{/if}</p>
             {#if app.endMark !== "count" && !app.countRests}<small>2/2</small>{/if}
           </div>
           <figcaption>{byLine ? end ? tr`On the last line` : tr`On the first line` : end ? tr`On the last sentence` : tr`On the first sentence`}</figcaption>

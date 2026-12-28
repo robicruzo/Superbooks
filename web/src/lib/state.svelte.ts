@@ -47,6 +47,7 @@ class App {
   editing = $state<string | null>(null);
   focusing = $state(false);      // one sentence lit at a time
   big = $state(localStorage.getItem("big") !== "off");      // with larger text there
+  stops = $state(localStorage.getItem("stops") !== "off");      // where a paragraph is looked back on before the next
   slides = $state(false);      // the same, full screen, with one paragraph at a time
   redacted = $state(localStorage.getItem("redacted") === "on");      // with the sentences that aren't lit out of sight
   cover = $state<Cover>(localStorage.getItem("cover") === "nothing" ? "nothing" : "bars");      // and this in their place
@@ -62,6 +63,10 @@ class App {
   passed = new Set<string>();      // paragraphs counted towards it
   from: string | null = null;      // the paragraph at the top of the page when the slides began
 
+  setStops(on: boolean) { this.stops = on; if (on) localStorage.removeItem("stops"); else localStorage.setItem("stops", "off"); }
+  setBig(on: boolean) { this.big = on; if (on) localStorage.removeItem("big"); else localStorage.setItem("big", "off"); }
+  setRedacted(on: boolean) { this.redacted = on; if (on) localStorage.setItem("redacted", "on"); else localStorage.removeItem("redacted"); }
+  setTrail(on: boolean) { this.trail = on; if (on) localStorage.setItem("trail", "on"); else localStorage.removeItem("trail"); }
   setCover(to: Cover) { this.cover = to; localStorage.setItem("cover", to); }
   setReveal(to: Reveal) { this.reveal = to; localStorage.setItem("reveal", to); }
   setFramed(on: boolean) { this.framed = on; localStorage.setItem("framed", on ? "on" : "off"); }
