@@ -211,7 +211,8 @@ Select a word or short phrase while reading and choose **Add to vocab**. On a Ma
 | Key | Does |
 | --- | --- |
 | `Space` | Show the meaning, or go to the next question |
-| `→` / `←` | I knew it / Not yet |
+| `→` or `Space` | Once the meaning shows: I knew it |
+| `←` or `Shift` `Space` | Once the meaning shows: Not yet |
 | `1` to `4` | Choose an answer |
 
 ## Articles

@@ -50,6 +50,7 @@
     shown = false; choice = null;
   }
   function known() {
+    (document.activeElement as HTMLElement | null)?.blur();      // the button stays for the next word, and Space would press it again
     app.putWord({ ...(app.words!.find((x) => x.id === card!.id) ?? card!), known: true });
     done++;
     queue = queue.slice(1);
@@ -62,9 +63,12 @@
 
   function keys(e: KeyboardEvent) {
     if (e.metaKey || e.ctrlKey || e.altKey || !card || quiz && !enough) return;
+    const press = e.key === " " || e.key === "Enter";
+    if (press && (e.target as HTMLElement).closest("button:enabled")) return;      // it does what the button says
+    if (e.key === " " && e.repeat) { e.preventDefault(); return; }      // held down, it would show a meaning and judge it at once
     const act = quiz
-      ? choice === null ? (options[Number(e.key) - 1] ? () => { choice = Number(e.key) - 1; } : undefined) : e.key === " " || e.key === "Enter" ? () => judge(options[choice!]!.right) : undefined
-      : !shown ? (e.key === " " || e.key === "Enter" ? () => { shown = true; } : undefined) : e.key === "ArrowRight" ? () => judge(true) : e.key === "ArrowLeft" ? () => judge(false) : undefined;
+      ? choice === null ? (options[Number(e.key) - 1] ? () => { choice = Number(e.key) - 1; } : undefined) : press ? () => judge(options[choice!]!.right) : undefined
+      : !shown ? (press ? () => { shown = true; } : undefined) : e.key === "ArrowRight" || e.key === " " && !e.shiftKey ? () => judge(true) : e.key === "ArrowLeft" || e.key === " " ? () => judge(false) : undefined;
     if (!act || (e.target as HTMLElement).closest("a")) return;
     e.preventDefault();
     act();
