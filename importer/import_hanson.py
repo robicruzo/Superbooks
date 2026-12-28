@@ -118,6 +118,35 @@ class Hanson(Scan):
             else: self.add(r)
             prev = r
 
+    def front(self):
+        """The cloth cover has a small gold lion and no words. Draw it again in the same maroon and gold, with the lion large and the title and names above and below."""
+        import numpy as np
+        maroon, gold, W, H = (66, 28, 38), (196, 146, 52), 400, 600; page = self.doc[0]; r = page.rect
+        pix = page.get_pixmap(dpi=900, clip=pymupdf.Rect(r.width * .545, r.height * .7, r.width * .855, r.height * .857)); a = np.frombuffer(pix.samples, np.uint8).reshape(pix.h, pix.w, pix.n).astype(float)
+        # The color says roughly where the gold is, without the pale dots of the weave; how bright the red is there says where its lines run.
+        def smooth(v, k): return np.apply_along_axis(lambda x: np.convolve(np.pad(x, k, mode="edge"), np.ones(2 * k + 1) / (2 * k + 1), "valid"), 0, v)
+        def soft(v, *ks):
+            for k in ks: v = smooth(smooth(v, k).T, k).T
+            return v
+        near, bright = soft(a[..., 0] - a[..., 2], 5, 5), soft(a[..., 0], 2, 2, 2)
+        mask = soft((np.clip((bright - 118) / 24 + .5, 0, 1) * np.clip((near - 38) / 12 + .5, 0, 1)), 3, 3, 2)
+        # Specks of the weave have no thick part; what hangs together with a thick part stays.
+        keep, some = soft(mask, 6, 6) > .5, mask > .2
+        for _ in range(60):
+            grown = keep.copy(); grown[1:] |= keep[:-1]; grown[:-1] |= keep[1:]; grown[:, 1:] |= keep[:, :-1]; grown[:, :-1] |= keep[:, 1:]; keep = grown & some
+        mask = mask * keep
+        mask = (np.clip((mask - .5) * 4 + .5, 0, 1) * 255).astype(np.uint8); ys, xs = np.where(mask > 128); mask = np.ascontiguousarray(mask[ys.min():ys.max() + 1, xs.min():xs.max() + 1]); h, w = mask.shape
+        lion = pymupdf.Pixmap(pymupdf.Pixmap(pymupdf.csRGB, w, h, bytes(gold) * (w * h), False), pymupdf.Pixmap(pymupdf.csGRAY, w, h, mask.tobytes(), False))
+        out = pymupdf.open().new_page(width=W, height=H); tint = lambda c: tuple(v / 255 for v in c); out.draw_rect(out.rect, fill=tint(maroon), color=None)
+        font = pymupdf.Font(fontfile="/System/Library/Fonts/Supplemental/Baskerville.ttc"); ink = pymupdf.TextWriter(out.rect, color=tint(gold))
+        def line(s, y, size, gap):
+            x = (W - sum(font.text_length(c, size) + gap for c in s) + gap) / 2
+            for c in s: ink.append((x, y), c, font, size); x += font.text_length(c, size) + gap
+        line("FOR GOD", 98, 62, 4); line("AND", 142, 30, 6); line("EMPEROR", 206, 62, 4)
+        line("HERBERT M. HANSON", 536, 21, 2.6); line("DELLA HANSON", 564, 21, 2.6)
+        wide = 288; tall = wide * h / w; top = 356 - tall / 2; out.insert_image(pymupdf.Rect((W - wide) / 2, top, (W + wide) / 2, top + tall), pixmap=lion); ink.write_text(out)
+        return out.get_pixmap(dpi=216).tobytes("png")
+
     def build(self):
         self.alone("From the Jacket")
         for t in JACKET.split("\n"): self.put("p", plain(t))
