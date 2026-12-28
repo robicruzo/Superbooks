@@ -403,7 +403,6 @@ export const AMHARIC: Record<string, string> = {
   "Your graph for {0}": "የእርስዎ ግራፍ፦ {0}",
   "Your latest changes aren’t saved yet. Check that Superbooks is still running in your terminal. It will keep trying while this page is open.": "የቅርብ ለውጦችዎ ገና አልተቀመጡም። Superbooks በተርሚናልዎ እየሠራ መሆኑን ያረጋግጡ። ይህ ገጽ ክፍት እስከሆነ ድረስ መሞከሩን ይቀጥላል።",
   "Your level in {0}": "የእርስዎ ደረጃ፦ {0}",
-  "Your library": "ቤተ መጻሕፍትዎ",
   "Your notes": "ማስታወሻዎችዎ",
   "Your own answer": "የራስዎ መልስ",
   "Your own proof": "የራስዎ ማረጋገጫ",

@@ -114,7 +114,7 @@
 <main class="library">
   {#if folder}<a class="back" href="#/">{tr`Library`}</a>{#each trail.slice(0, -1) as name, i}<a class="back" href={folderPath(trail.slice(0, i + 1).join("/"))}>{name}</a>{/each}{/if}
   <header>
-    <div class="masthead">{#if !folder}<Logo />{/if}<h1>{trail.at(-1) ?? tr`Your library`}</h1></div>
+    <h1>{#if folder}{trail.at(-1)}{:else}<Logo />{/if}</h1>
     {#if app.shelf?.length && exists && doing !== "choose"}<div class="seek"><input type="search" placeholder={tr`Search titles and text`} aria-label={tr`Search your library by title or author, and the text of every book`} bind:value={query} bind:this={field} onkeydown={seek} /></div>{/if}
     <div class="places"><a href="#/time">{tr`Reading time`}</a><a href="#/courses">{tr`Courses`}</a><a href="#/programming">{tr`Programming`}</a><a href="#/articles">{tr`Articles`}</a><a href="#/vocab">{tr`Vocab`}</a><a href="#/settings">{tr`Settings`}</a></div>
   </header>

@@ -46,8 +46,7 @@ button { cursor: pointer; }
 .library { max-width: 1240px; margin: 0 auto; padding: 56px 40px; }
 .library > header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 32px; margin-bottom: 32px; }
 .library h1 { font-size: 34px; line-height: 1.2; }
-.masthead { display: flex; align-items: center; gap: 22px; }
-.logo { flex: none; height: 60px; color: var(--ink); }
+.logo { display: block; height: 60px; color: var(--ink); }
 .library pre { font-size: 15px; padding: 14px 16px; background: var(--side); border-radius: 6px; overflow-x: auto; }
 .library .back { display: inline-block; margin-bottom: 10px; font: 15px/1.5 var(--sans); text-decoration: none; }
 .library .back + .back::before { content: "/"; margin: 0 8px; color: var(--soft); }
