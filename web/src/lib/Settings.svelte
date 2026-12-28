@@ -1,6 +1,6 @@
 <script lang="ts">
   import { lang, tr, type Lang } from "./lang";
-  import { app, type Cover } from "./state.svelte";
+  import { app, type Cover, type EndMark } from "./state.svelte";
 
   const FONTS = [["iowan", "Iowan Old Style"], ["charter", "Charter"], ["georgia", "Georgia"], ["libron", "Libron"], ["palatino", "Palatino"], ["seravek", "Seravek"], ["avenir", "Avenir Next"]] as const;
   const SIZES = [[0.9, tr`Smaller`], [1, tr`Regular`], [1.15, tr`Large`], [1.3, tr`Larger`], [1.5, tr`Largest`]] as const;
@@ -17,9 +17,12 @@
   const COVERS: { is: Cover; name: string; what: string }[] = [
     { is: "bars", name: tr`Bars`, what: tr`A bar over every line that’s hidden.` },
     { is: "nothing", name: tr`Nothing`, what: tr`Only the sentence you’re on, where it stands on the page.` },
-    { is: "end", name: tr`End mark`, what: tr`The same, with a ■ where the paragraph ends, so you can see how far it goes.` },
-    { is: "mark", name: tr`End mark, last sentence only`, what: tr`The ■ stays hidden until you reach the paragraph’s last sentence.` },
-    { is: "box", name: tr`Box`, what: tr`A rectangle around the paragraph, so you can see how long it is.` },
+  ];
+  const MARKS: { is: EndMark; name: string; what: string }[] = [
+    { is: "off", name: tr`Off`, what: "" },
+    { is: "always", name: tr`Always`, what: tr`You see from the first sentence how far the paragraph goes.` },
+    { is: "last", name: tr`At the last sentence`, what: tr`The ■ stays hidden until you reach the paragraph’s last sentence.` },
+    { is: "count", name: tr`In place of 1/2`, what: tr`When a paragraph is split over several slides, the ■ shows on the slide where it ends, and the count in the corner goes away.` },
   ];
 </script>
 
@@ -56,17 +59,35 @@
       <p>Every book, article and primer is set this way. A sentence can hold <em>a title in italics</em>, <strong>a word in bold</strong> or a year such as 1936, and it should still read easily after an hour. Pick the font and size that you stop noticing.</p>
     </div></div>
   </section>
-  <fieldset>
-    <legend>{tr`Hidden sentences on slides`}</legend>
+  <section>
+    <h2>{tr`Hidden sentences on slides`}</h2>
     <p>{tr`What you see in place of the sentences you’re not on. On a slide,`} <kbd>R</kbd> {tr`hides them or shows them again.`}</p>
-    <div class="covers">
-      {#each COVERS as c (c.is)}
-        <label>
-          <span class={["sample", `as-${c.is}`]} aria-hidden="true">{#if c.is === "end"}<span>{tr`One paragraph fills the screen.`} <i>{tr`You read it a sentence at a time.`} {tr`The last one ends it.`}</i><b>&nbsp;■</b></span>{:else}<span><i>{tr`One paragraph fills the screen.`} {tr`You read it a sentence at a time.`}</i> {tr`The last one ends it.`}{#if c.is === "mark"}<b>&nbsp;■</b>{/if}</span>{/if}</span>
-          <span class="name"><input type="radio" name="cover" aria-label={c.name} aria-describedby="cover-{c.is}" value={c.is} checked={app.cover === c.is} onchange={() => app.setCover(c.is)} /> {c.name}</span>
-          <span class="what" id="cover-{c.is}">{c.what}</span>
-        </label>
+    <fieldset class="choice">
+      <legend>{tr`In their place`}</legend>
+      {#each COVERS as c (c.is)}<label><input type="radio" name="cover" value={c.is} checked={app.cover === c.is} onchange={() => app.setCover(c.is)} />{c.name}</label>{/each}
+      <p>{COVERS.find((c) => c.is === app.cover)!.what}</p>
+    </fieldset>
+    <fieldset class="choice">
+      <legend>{tr`Box around the paragraph`}</legend>
+      {#each [[false, tr`Off`], [true, tr`On`]] as const as [is, name] (is)}<label><input type="radio" name="framed" value={is} checked={app.framed === is} onchange={() => app.setFramed(is)} />{name}</label>{/each}
+      {#if app.framed}<p>{tr`A rectangle around the paragraph, so you can see how long it is.`}</p>{/if}
+    </fieldset>
+    <fieldset class="choice">
+      <legend>{tr`■ where the paragraph ends`}</legend>
+      {#each MARKS as m (m.is)}<label><input type="radio" name="endmark" value={m.is} checked={app.endMark === m.is} onchange={() => app.setEndMark(m.is)} />{m.name}</label>{/each}
+      {#if app.endMark !== "off"}<p>{MARKS.find((m) => m.is === app.endMark)!.what}</p>{/if}
+    </fieldset>
+    <!-- The last slide of a split paragraph, on its first sentence and on its last. -->
+    <div class="samples">
+      {#each [false, true] as end}
+        <figure>
+          <div class={["sample", app.cover, { framed: app.framed }]} aria-hidden="true">
+            <p>{#if end}<i>{tr`One paragraph fills the screen.`} {tr`You read it a sentence at a time.`}</i> {tr`The last one ends it.`}{:else}{tr`One paragraph fills the screen.`} <i>{tr`You read it a sentence at a time.`} {tr`The last one ends it.`}</i>{/if}{#if app.endMark === "always" || app.endMark === "count" || end && app.endMark === "last"}<b>&nbsp;■</b>{/if}</p>
+            {#if app.endMark !== "count"}<small>2/2</small>{/if}
+          </div>
+          <figcaption>{end ? tr`On the last sentence` : tr`On the first sentence`}</figcaption>
+        </figure>
       {/each}
     </div>
-  </fieldset>
+  </section>
 </main>

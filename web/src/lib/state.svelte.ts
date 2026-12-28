@@ -8,10 +8,18 @@ import { recallKey } from "./recall";
 export const COLORS = ["yellow", "blue", "green", "orange"] as const;
 
 /** What stands in for the hidden sentences on slides. */
-export type Cover = "bars" | "nothing" | "end" | "mark" | "box";      // "end": the end mark all along; "mark": at the last sentence
-function cover(): Cover {
-  const kept = localStorage.getItem("cover");
-  return kept === "nothing" || kept === "end" || kept === "mark" || kept === "box" ? kept : "bars";
+export type Cover = "bars" | "nothing";
+/** When a ■ shows where the paragraph ends. "count": only for one split over several slides, instead of the 1/2. */
+export type EndMark = "off" | "always" | "last" | "count";
+// These were once a single choice.
+const was = localStorage.getItem("cover");
+if (was === "end" || was === "mark" || was === "box") {
+  localStorage.setItem("cover", "nothing");
+  if (was === "box") localStorage.setItem("framed", "on"); else localStorage.setItem("endmark", was === "end" ? "always" : "last");
+}
+function endMark(): EndMark {
+  const kept = localStorage.getItem("endmark");
+  return kept === "always" || kept === "last" || kept === "count" ? kept : "off";
 }
 
 /** How much to read before a stop. "done" counts paragraphs or seconds. */
@@ -40,7 +48,9 @@ class App {
   big = $state(localStorage.getItem("big") !== "off");      // with larger text there
   slides = $state(false);      // the same, full screen, with one paragraph at a time
   redacted = $state(localStorage.getItem("redacted") === "on");      // with the sentences that aren't lit out of sight
-  cover = $state<Cover>(cover());      // and this in their place
+  cover = $state<Cover>(localStorage.getItem("cover") === "nothing" ? "nothing" : "bars");      // and this in their place
+  framed = $state(localStorage.getItem("framed") === "on");      // with a box around the paragraph
+  endMark = $state<EndMark>(endMark());
   trail = $state(localStorage.getItem("trail") === "on");      // hiding only the sentences still to come
   slide = $state.raw<{ id: string; s: number; e: number } | null>(null);      // the part of a long paragraph that's on the screen
   goal = $state<Goal | null>(goal());
@@ -50,6 +60,8 @@ class App {
   from: string | null = null;      // the paragraph at the top of the page when the slides began
 
   setCover(to: Cover) { this.cover = to; localStorage.setItem("cover", to); }
+  setFramed(on: boolean) { this.framed = on; localStorage.setItem("framed", on ? "on" : "off"); }
+  setEndMark(to: EndMark) { this.endMark = to; localStorage.setItem("endmark", to); }
 
   present(on: boolean) {
     if (on) {

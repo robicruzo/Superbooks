@@ -93,7 +93,7 @@
 {:else if !bookId}
   {#key folder}<Library {folder} />{/key}
 {:else if ready}
-  <div class={["shell", { menu, focusing: app.focusing && section, big: app.big, slides: app.slides && section, redacted: app.slides && app.redacted, bare: app.cover !== "bars", ends: app.cover === "mark" || app.cover === "end", ahead: app.cover === "end", framed: app.cover === "box", recalling: app.recalling, trail: app.trail }]}>
+  <div class={["shell", { menu, focusing: app.focusing && section, big: app.big, slides: app.slides && section, redacted: app.slides && app.redacted, bare: app.cover !== "bars", ends: app.endMark === "last" || app.endMark === "always", ahead: app.endMark === "always", counted: app.endMark === "count", framed: app.framed, recalling: app.recalling, trail: app.trail }]}>
     <Sidebar current={page ?? ""} onsearch={() => (searching = true)} onfocus={section ? () => { menu = false; app.focusing = true; } : undefined} onpresent={section ? () => { menu = false; app.present(true); } : undefined} />
     <button class="scrim" aria-label={tr`Close contents`} onclick={() => (menu = false)}></button>
     <main>

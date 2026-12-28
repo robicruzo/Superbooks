@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tr } from "./lang";
+  import { lasting, tr } from "./lang";
   import { onMount, tick, untrack } from "svelte";
   import type { Section } from "../../../server/types";
   import { wordsIn } from "../../../server/pace";
@@ -39,6 +39,7 @@
   let line = $state("");
   let asked = false;      // once is enough, if it was waved away
   let choosing = $state(false);      // a goal
+  const quiet = $derived(!stirred && !writing && !choosing && !app.recalling);
   const GOALS = [{ of: 5, unit: "paragraphs" }, { of: 10, unit: "paragraphs" }, { of: 5, unit: "minutes" }, { of: 15, unit: "minutes" }] as const;
   const left = $derived(app.goal?.unit === "minutes" ? Math.ceil((app.goal.of * 60 - app.goal.done) / 60) : 0);
   function choose(goal: (typeof GOALS)[number] | null) {
@@ -133,7 +134,7 @@
     CSS.highlights?.delete("read");
     for (const el of article.querySelectorAll(".read")) el.classList.remove("read");
     for (const el of article.querySelectorAll(".now")) el.classList.remove("now");
-    for (const el of article.querySelectorAll(".said")) el.classList.remove("said", "ended", "closing");
+    for (const el of article.querySelectorAll(".said")) el.classList.remove("said", "ended", "closing", "split");
   }
   function light(step: Step) {
     dark();
@@ -145,7 +146,7 @@
       if (before) CSS.highlights.set("read", new Highlight(before));
       for (const pic of step.els[0]!.querySelectorAll(slides ? ".pic, .sup" : ".pic")) if (r.intersectsNode(pic)) pic.classList.add("now"); else if (before?.intersectsNode(pic)) pic.classList.add("read");
     } else for (const el of step.els) el.classList.add("now");
-    if (slides && (step.kind === "sentence" || step.kind === "back")) { step.p.classList.add("said"); step.p.classList.toggle("ended", !step.left); step.p.classList.toggle("closing", step.slide?.n === step.slide?.of); }
+    if (slides && (step.kind === "sentence" || step.kind === "back")) { step.p.classList.add("said"); step.p.classList.toggle("ended", !step.left); step.p.classList.toggle("closing", step.slide?.n === step.slide?.of); step.p.classList.toggle("split", step.slide!.of > 1); }
     for (const el of step.slide?.els ?? []) if (el !== step.p) el.classList.add("now");
     return r;
   }
@@ -362,7 +363,11 @@
   <p class={["goal", { still: !stirred }]}>{app.goal.unit === "paragraphs" ? tr`${app.goal.done} of ${app.goal.of} paragraphs` : left > 1 ? tr`${left} minutes left` : left === 1 ? tr`Last minute` : tr`Time’s up after this paragraph`}</p>
 {/if}
 
-<div class={["pace", { still: slides && !stirred && !writing && !choosing && !app.recalling }]}>
+{#if slides && !app.book!.reference && app.minutesLeft}
+  <p class={["time-left", { away: !quiet }]}>{tr`${lasting(app.minutesLeft, true)} left`}</p>
+{/if}
+
+<div class={["pace", { still: slides && quiet }]}>
   {#if app.recalling}
     <form onsubmit={(e) => { e.preventDefault(); answer(); }}>
       <label for="recall">{app.book!.article ? tr`What was this article about?` : tr`What was this section about?`}</label>
@@ -392,4 +397,4 @@
     {#if slides || moves < 4}<p class="keys-list"><kbd>Space</kbd> {tr`next`} <kbd>←</kbd> {tr`back`} <kbd>↑</kbd> {tr`start of the paragraph`} {@render choice()} {@render aim()} {#if slides}<button onclick={redact}><kbd>R</kbd> {app.redacted ? tr`show the other sentences` : tr`hide the other sentences`}</button>{#if app.redacted} <button onclick={turnTrail}><kbd>T</kbd> {app.trail ? tr`hide what you’ve read too` : tr`show what you’ve read`}</button>{/if} <kbd>+</kbd><kbd>-</kbd> {tr`size`}{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? tr`smaller text` : tr`bigger text`}</button>{/if} <kbd>Esc</kbd> {tr`leave`}</p>{/if}
   {/if}
 </div>
-{#if now?.slide && now.slide.of > 1}<p class="part-of" aria-label={tr`Part ${now.slide.n} of ${now.slide.of} of this paragraph`}>{now.slide.n}/{now.slide.of}</p>{/if}
+{#if now?.slide && now.slide.of > 1 && app.endMark !== "count"}<p class="part-of" aria-label={tr`Part ${now.slide.n} of ${now.slide.of} of this paragraph`}>{now.slide.n}/{now.slide.of}</p>{/if}
