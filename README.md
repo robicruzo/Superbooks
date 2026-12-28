@@ -67,6 +67,7 @@ Superbooks can import these books, and works out which one you gave it:
 - Bernard Williams's *Ethics and the Limits of Philosophy*, from Routledge's PDF, with A. W. Moore's commentary
 - Herbert M. and Della Hanson's *For God and Emperor*, from the Internet Archive's scan. The photographs bound into the middle are gathered at the end
 - Simon Blackburn's *Think*, from the Internet Archive's scan. As with Higham, the first import takes some minutes
+- Stephen King's *On Writing*, from Scribner's EPUB
 - Vladimir Nabokov's *Lolita*, from an EPUB that had lost some 800 of its dashes. `importer/lolita_repairs.py` puts them back
 - Isaiah Berlin's works, ten of them. Give it the folder that holds them: `superbooks import berlin`
 - *Oromo Newspaper Reader, Grammar Sketch, and Lexicon*, 1996. Give it the folder that holds the three parts as Mistral OCR saved them: `superbooks import "Oromo newspaper reader"`
