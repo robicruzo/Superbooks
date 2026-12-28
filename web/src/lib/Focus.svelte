@@ -132,7 +132,7 @@
     CSS.highlights?.delete("read");
     for (const el of article.querySelectorAll(".read")) el.classList.remove("read");
     for (const el of article.querySelectorAll(".now")) el.classList.remove("now");
-    for (const el of article.querySelectorAll(".said")) el.classList.remove("said", "ended");
+    for (const el of article.querySelectorAll(".said")) el.classList.remove("said", "ended", "closing");
   }
   function light(step: Step) {
     dark();
@@ -144,7 +144,7 @@
       if (before) CSS.highlights.set("read", new Highlight(before));
       for (const pic of step.els[0]!.querySelectorAll(slides ? ".pic, .sup" : ".pic")) if (r.intersectsNode(pic)) pic.classList.add("now"); else if (before?.intersectsNode(pic)) pic.classList.add("read");
     } else for (const el of step.els) el.classList.add("now");
-    if (slides && (step.kind === "sentence" || step.kind === "back")) { step.p.classList.add("said"); step.p.classList.toggle("ended", !step.left); }
+    if (slides && (step.kind === "sentence" || step.kind === "back")) { step.p.classList.add("said"); step.p.classList.toggle("ended", !step.left); step.p.classList.toggle("closing", step.slide?.n === step.slide?.of); }
     for (const el of step.slide?.els ?? []) if (el !== step.p) el.classList.add("now");
     return r;
   }

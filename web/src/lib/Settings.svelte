@@ -10,7 +10,8 @@
   const COVERS: { is: Cover; name: string; what: string }[] = [
     { is: "bars", name: "Bars", what: "A bar over every line that’s hidden." },
     { is: "nothing", name: "Nothing", what: "Only the sentence you’re on, where it stands on the page." },
-    { is: "mark", name: "End mark", what: "The same, with a ■ once you reach the paragraph’s last sentence." },
+    { is: "end", name: "End mark", what: "The same, with a ■ where the paragraph ends, so you can see how far it goes." },
+    { is: "mark", name: "End mark, last sentence only", what: "The ■ stays hidden until you reach the paragraph’s last sentence." },
     { is: "box", name: "Box", what: "A rectangle around the paragraph, so you can see how long it is." },
   ];
 </script>
@@ -45,7 +46,7 @@
     <div class="covers">
       {#each COVERS as c (c.is)}
         <label>
-          <span class={["sample", `as-${c.is}`]} aria-hidden="true"><span><i>One paragraph fills the screen. You read it a sentence at a time.</i> The last one ends it.{#if c.is === "mark"}<b>&nbsp;■</b>{/if}</span></span>
+          <span class={["sample", `as-${c.is}`]} aria-hidden="true">{#if c.is === "end"}<span>One paragraph fills the screen. <i>You read it a sentence at a time. The last one ends it.</i><b>&nbsp;■</b></span>{:else}<span><i>One paragraph fills the screen. You read it a sentence at a time.</i> The last one ends it.{#if c.is === "mark"}<b>&nbsp;■</b>{/if}</span>{/if}</span>
           <span class="name"><input type="radio" name="cover" aria-label={c.name} aria-describedby="cover-{c.is}" value={c.is} checked={app.cover === c.is} onchange={() => app.setCover(c.is)} /> {c.name}</span>
           <span class="what" id="cover-{c.is}">{c.what}</span>
         </label>

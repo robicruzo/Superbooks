@@ -7,10 +7,10 @@ import { recallKey } from "./recall";
 export const COLORS = ["yellow", "blue", "green", "orange"] as const;
 
 /** What stands in for the hidden sentences on slides. */
-export type Cover = "bars" | "nothing" | "mark" | "box";
+export type Cover = "bars" | "nothing" | "end" | "mark" | "box";      // "end": the end mark all along; "mark": at the last sentence
 function cover(): Cover {
   const kept = localStorage.getItem("cover");
-  return kept === "nothing" || kept === "mark" || kept === "box" ? kept : "bars";
+  return kept === "nothing" || kept === "end" || kept === "mark" || kept === "box" ? kept : "bars";
 }
 
 /** How much to read before a stop. "done" counts paragraphs or seconds. */

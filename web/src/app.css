@@ -604,9 +604,9 @@ textarea::placeholder { color: var(--soft); }
 .redacted.bare .act::highlight(now) { background-color: var(--act); }
 .redacted.bare .green::highlight(now) { background-color: var(--pass); }
 .redacted.bare .hl::highlight(now), .redacted.bare .hl *::highlight(now) { background-color: var(--hl); }
-/* The mark has its room from the start, so that lines don't move when it shows. */
+/* The mark has its room from the start, so that lines don't move when it shows. With "ahead" it's there all along, on the part that ends the paragraph. */
 .redacted.ends .said > .text::after { content: "\a0■" / ""; color: transparent; }
-.redacted.ends .said.ended > .text::after { color: var(--plum); }
+.redacted.ends .said.ended > .text::after, .redacted.ahead .said.closing > .text::after { color: var(--plum); }
 .redacted.framed .said { outline: 1px solid var(--soft); outline-offset: 18px; }
 .redacted.framed article .slide:has(+ .said), .redacted.framed article .said:has(+ .slide) { margin-bottom: 34px; }
 .part-of { position: fixed; right: 26px; bottom: 20px; z-index: 10; color: var(--soft); font: 20px/1 var(--sans); font-variant-numeric: tabular-nums; }
