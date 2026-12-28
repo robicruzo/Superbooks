@@ -80,6 +80,10 @@ export class Store {
   notes(): { book: string; chapter: string; body: string }[] {
     return this.db.query("SELECT book, chapter, body FROM notes WHERE trim(body) <> '' ORDER BY updated DESC").all() as any;
   }
+  /** Links in the notes follow what moved, which isn't a change of yours. */
+  rewrite(change: (body: string) => string) {
+    for (const n of this.notes()) { const body = change(n.body); if (body !== n.body) this.db.query("UPDATE notes SET body = ? WHERE book = ? AND chapter = ?").run(body, n.book, n.chapter); }
+  }
   /** Every note written on a highlight, the latest first. */
   remarks(): { book: string; section: string; block: string; note: string }[] {
     return (this.db.query("SELECT book, section, spans, note FROM highlights WHERE trim(note) <> '' ORDER BY created DESC").all() as Row[])

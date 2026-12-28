@@ -5,6 +5,7 @@ import { Articles, fetchPage } from "./articles";
 import { define } from "./dictionary";
 import { lineText, validDraft } from "./draft";
 import { bookMarkdown, exportMarkdown, fileName, hasNotes } from "./export";
+import { Notes, relink } from "./notes";
 import { left, nothing, size } from "./pace";
 import { Finder } from "./search";
 import { sameTag, Store } from "./store";
@@ -39,6 +40,7 @@ export function serve(port: number, home = defaultHome()) {
   const store = new Store(home);
   const shelf = join(home, "books");
   const articles = new Articles(join(home, "articles"));
+  const notes = new Notes(join(home, "notes"));
   const cache = new Map<string, { at: number; book: Book }>();
 
   async function load(id: string): Promise<Book | null> {
@@ -52,7 +54,7 @@ export function serve(port: number, home = defaultHome()) {
     return book;
   }
 
-  const finder = new Finder(home, store, load, () => [
+  const finder = new Finder(home, store, notes, load, () => [
     ...(existsSync(shelf) ? readdirSync(shelf) : []).map((id) => [id, join(shelf, id, "book.json")] as [string, string]),
     ...articles.ids().map((id) => [id, articles.file(id)] as [string, string])]);
   const warm = setTimeout(() => void finder.refresh().then(summaries).catch((e) => console.error("Search:", e)), 3000);
@@ -177,6 +179,36 @@ export function serve(port: number, home = defaultHome()) {
     return out.sort((a, b) => b.added - a.added);
   }
 
+  /** The notes outside the books, and the books that have notes of their own. */
+  async function vault() {
+    const books: { id: string; title: string }[] = [];
+    for (const id of new Set(store.notes().map((n) => n.book))) { const b = await load(id); if (b) books.push({ id, title: b.article ? b.title : b.title.split(":")[0]! }); }
+    return { ...notes.all(), books: books.sort((a, b) => a.title.localeCompare(b.title)) };
+  }
+  /** Makes, moves, pins or deletes a note or folder. */
+  async function tend(b: any): Promise<Response> {
+    const bad = () => json({ error: "Bad request" }, 400), what = b?.what;
+    if (what !== "note" && what !== "folder" || !isText(b.path)) return bad();
+    let path = b.path as string, trash: string | null = null;
+    if (b.do === "make") {
+      const made = notes.make(what, path, b.name);
+      if (made === null) return bad();
+      path = made;
+    } else if (b.do === "move") {
+      const done = notes.move(what, path, b.to);
+      if (done === "taken") return json({ error: "Taken" }, 409);
+      if (!done) return bad();
+      store.rewrite((text) => relink(text, path, b.to));
+      path = b.to;
+    } else if (b.do === "delete") {
+      if (!(trash = notes.drop(what, path))) return bad();
+    } else if (b.do === "restore") {
+      if (!notes.restore(what, b.trash, path)) return bad();
+    } else if (b.do === "pin" && typeof b.on === "boolean") notes.pin(what, path, b.on);
+    else return bad();
+    return json({ ...await vault(), path, trash });
+  }
+
   async function api(req: Request, path: string[], { searchParams: params, origin }: URL): Promise<Response> {
     const [kind, id = "", item = ""] = path;
     if (kind === "ping") return json({ app: "superbooks" });
@@ -229,6 +261,16 @@ export function serve(port: number, home = defaultHome()) {
       store.putWords(body);
       return json(body);
     }
+    if (kind === "vault") {
+      if (req.method === "GET" && id) { const n = notes.read(id); return n ? json(n) : json({ error: "Not found" }, 404); }
+      if (req.method === "GET") return json(params.has("q") ? await finder.mine((params.get("q") ?? "").slice(0, 200)) : await vault());
+      if (req.method !== "PUT") return json({ error: "Not found" }, 404);
+      const body = await req.json().catch(() => null) as any;
+      if (!id) return tend(body);
+      const saved = isText(body?.text) && isText(body.was) && isText(body.by) ? notes.write(id, body.text, body.was, body.by) : null;
+      return saved ? json(saved) : json({ error: "Bad request" }, 400);
+    }
+    if (kind === "linked" && id === "notes" && req.method === "GET") return json(await finder.linkedNote(item));
     if (kind === "page" && req.method === "PUT") {
       const body = await req.json().catch(() => null) as any;
       return isText(body?.url) ? json(await fetchPage(body.url)) : json({ error: "Bad request" }, 400);

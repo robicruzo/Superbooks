@@ -144,3 +144,5 @@ export interface Found { notes: Passage[]; books: { id: string; title: string; a
 export interface Target { to: string; label: string; kind: "note" | "book" | "chapter" | "passage"; where: string }
 /** A note that links here. */
 export interface Backlink { to: string; name: string; book: string; line: string }
+/** The notes outside the books: the path of each, its folders, and the pinned ones. A pinned folder ends in a slash. */
+export interface Vault { notes: string[]; folders: string[]; pins: string[]; books?: { id: string; title: string }[] }

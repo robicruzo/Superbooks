@@ -1,10 +1,11 @@
-/** What's open: books, primers and articles, one tab each. A tab remembers the page it's on and the paragraph at the top of it. */
+/** What's open: books, primers, articles and notes, one tab each. A tab remembers the page it's on and the paragraph at the top of it. */
+import { address, nameOf } from "../../../server/address";
 import { app, go, short } from "./state.svelte";
 
 /** b: the block at the top of the screen, and how far down it was. */
 export interface Tab { id: string; title: string; path: string; at?: { b: string; y: number } }
 
-const PAGES = new Set(["folder", "vocab", "time", "articles", "courses", "programming", "settings"]);
+const PAGES = new Set(["folder", "vocab", "time", "articles", "courses", "programming", "settings", "notes"]);
 const read = (): Tab[] => { try { return JSON.parse(localStorage.getItem("tabs") ?? "[]"); } catch { return []; } };
 /** How much of the screen the strip covers. */
 const strip = () => document.querySelector<HTMLElement>(".strip")?.offsetHeight ?? 0;
@@ -15,6 +16,8 @@ class Tabs {
   private returning: string | null = app.route.length < 3 ? app.route[0] ?? null : null;
 
   private set(list: Tab[]) { this.list = list; localStorage.setItem("tabs", JSON.stringify(list)); }
+  /** The tab on the screen. A note's is its whole address. */
+  here = $derived(app.route[0] === "notes" ? app.route.join("/") : app.route[0] ?? "");
   get = (id: string) => this.list.find((t) => t.id === id);
 
   /** A page of a book is on the screen. */
@@ -23,6 +26,18 @@ class Tabs {
     if (was?.path === path && was.title === short(book)) return;
     const tab = { id: book.id, title: short(book), path };
     this.set(was ? this.list.map((t) => (t.id === book.id ? { ...tab, at: was.path === path ? was.at : undefined } : t)) : [...this.list, tab]);
+  }
+  /** A note is on the screen. It takes the place of the note before it. ⌘-click opens one beside it. */
+  visitNote(path: string) {
+    const id = `notes/${path}`, tab = { id, title: nameOf(path), path: address(path).slice(2) };
+    if (!this.get(id)) this.set(this.get(this.note) ? this.list.map((t) => (t.id === this.note ? tab : t)) : [...this.list, tab]);
+    this.note = id;
+  }
+  note = "";
+  /** Tabs follow notes that moved, or close with ones that are gone. */
+  moved(to: (id: string) => string | null) {
+    this.set(this.list.flatMap((t) => { const id = to(t.id); return id === null ? [] : id === t.id ? t : { id, title: nameOf(id), path: address(id.slice(6)).slice(2) }; }));
+    this.note = to(this.note) ?? "";
   }
   /** Notes where the reader is. */
   mark() {
@@ -35,8 +50,9 @@ class Tabs {
   /** Goes to a tab, or back to where a book was left. */
   open(id: string) {
     const tab = this.get(id);
-    if (!tab || app.route[0] === id) return;
+    if (!tab || this.here === id) return;
     this.mark();
+    if (id.startsWith("notes/")) this.note = id;
     this.returning = id;
     go(tab.path);
   }
@@ -59,9 +75,11 @@ class Tabs {
   close(id: string) {
     const i = this.list.findIndex((t) => t.id === id);
     if (i < 0) return;
-    const home = app.book?.id !== id ? "" : app.book.course ? "courses" : app.book.programming ? "programming" : "";
+    const at = this.here;
+    if (id === `notes/${localStorage.getItem("note")}`) localStorage.removeItem("note");
+    const home = id.startsWith("notes/") ? "notes" : app.book?.id !== id ? "" : app.book.course ? "courses" : app.book.programming ? "programming" : "";
     this.set(this.list.filter((t) => t.id !== id));
-    if (app.route[0] !== id) return;
+    if (at !== id) return;
     const next = this.list[i] ?? this.list[i - 1];
     if (next) this.open(next.id); else go(home);
   }
@@ -77,7 +95,13 @@ class Tabs {
   click = (e: MouseEvent) => {
     const a = (e.target as HTMLElement).closest?.<HTMLAnchorElement>('a[href^="#/"]');
     if (!a || !(e.button === 1 || e.button === 0 && e.metaKey && !e.shiftKey)) return;
-    const path = decodeURIComponent(a.getAttribute("href")!.slice(2)), id = path.split("/")[0]!;
+    const path = decodeURIComponent(a.getAttribute("href")!.slice(2));
+    if (path.startsWith("notes/")) {
+      e.preventDefault();
+      if (!this.get(path)) this.set([...this.list, { id: path, title: nameOf(path), path: a.getAttribute("href")!.slice(2) }]);
+      return;
+    }
+    const id = path.split("/")[0]!;
     if (!id || PAGES.has(id) || id === app.route[0]) return;
     e.preventDefault();
     void this.behind(path, (a.querySelector("strong") ?? a).textContent!.trim());

@@ -240,6 +240,19 @@ Each chapter has a notes page that takes Markdown and formats it as you type. A 
 - **Linked from**, under a chapter's notes, lists the notes elsewhere that link to that chapter.
 - Tables and pictures stay as plain Markdown.
 
+## The Notes page
+
+**Notes**, in the bar at the top, is for notes that aren't about one book. It looks like a book: folders are where the chapters would be, and notes where the sections would be.
+
+- **New note** makes one in the folder you're in. Type its name, press `Enter`, and write. Click the title to change it later.
+- Right-click a note or folder, or use its **⋯** button, to rename it, move it, pin it to the top or delete it.
+- Links to a note follow when you rename or move it. **Linked from**, under a note, lists the notes that link to it.
+- A code block that names its language, such as ` ```go `, is colored.
+- A note opens in the tab of the one before it. `⌘`-click opens it in a tab of its own.
+- **From your books** leads to the books you've written notes in. Those notes stay with their book.
+
+Each note is a Markdown file in `~/.superbooks/notes`, so other editors can open them too. If a note changes in another app while you're also writing in it here, both versions are kept. What you delete goes to `~/.superbooks/notes/.trash`, and is never removed from there by itself.
+
 ## Searching every book
 
 The search box in the library finds titles and authors, and under them passages from the text of every book and article, and from your notes. The books with the most matches come first.
@@ -253,7 +266,7 @@ The search box in the library finds titles and authors, and under them passages 
 
 On a Mac, `superbooks autostart on` keeps the reader running in the background, so http://localhost:4321 works without a terminal, also after a restart. `superbooks autostart off` undoes it. After an update to the app itself, run `superbooks autostart on` again to restart it. New books only need a page reload.
 
-Books and notes live in `~/.superbooks`, outside this repository. `superbooks.db` holds everything you write and `articles` holds your articles, so back up both. `search.db` is only an index of the text, and is made again if you delete it. To get your notes as Markdown, open **All notes**, or one chapter's notes, and choose **Export as Markdown**.
+Books and notes live in `~/.superbooks`, outside this repository. `superbooks.db` holds what you write in books, `notes` holds the notes outside them and `articles` holds your articles, so back up all three. `search.db` is only an index of the text, and is made again if you delete it. To get your notes as Markdown, open **All notes**, or one chapter's notes, and choose **Export as Markdown**.
 
 Importing a book again keeps your notes. Highlights find their words again if the text moved within its paragraph.
 

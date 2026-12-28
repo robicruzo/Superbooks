@@ -6,6 +6,7 @@ import { deleteMarkupBackward, insertNewlineContinueMarkupCommand, markdown, mar
 import { indentUnit, syntaxTree } from "@codemirror/language";
 import { EditorSelection, EditorState, type Range } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, keymap, placeholder, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
+import { colors } from "./code";
 import type { Target } from "../../../server/types";
 
 class Bullet extends WidgetType {
@@ -86,6 +87,10 @@ function dress(view: EditorView): DecorationSet {
     } else if (name === "HorizontalRule") {
       if (!lineOn(node.from)) cut(node.from, node.to, rule);
     } else if (name === "FencedCode") {
+      const code = node.node.getChild("CodeText"), language = node.node.getChild("CodeInfo");
+      if (code && language && code.to - code.from < 50_000) {
+        for (const [a, b, kind] of colors(doc.sliceString(code.from, code.to), doc.sliceString(language.from, language.to).split(/[\s{,]/)[0]!)) out.push(Decoration.mark({ class: kind }).range(code.from + a, code.from + b));
+      }
       const open = touched(node.from, node.to), last = doc.lineAt(node.to);
       lines(node.from, node.to, (at, end) => {
         out.push(Decoration.line({ class: "md-pre" }).range(at));

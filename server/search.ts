@@ -1,6 +1,8 @@
 /** Looks through the text of every book. The index is only a copy, in search.db: delete it and it's made again. */
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
+import { address } from "./address";
+import { linksIn, type Notes } from "./notes";
 import type { Store } from "./store";
 import { alike, plain, texts } from "./texts";
 import type { Backlink, Book, Chapter, Found, Passage, Run, Section, Target } from "./types";
@@ -78,7 +80,7 @@ export class Finder {
   private busy: Promise<void> | null = null;
   private closed = false;
 
-  constructor(home: string, private store: Store, private load: (id: string) => Promise<Book | null>, private files: () => [id: string, file: string][]) {
+  constructor(home: string, private store: Store, private own: Notes, private load: (id: string) => Promise<Book | null>, private files: () => [id: string, file: string][]) {
     this.db = new Database(join(home, "search.db"), { create: true });
     const { user_version } = this.db.query("PRAGMA user_version").get() as { user_version: number };
     if (user_version !== VERSION) this.db.exec("DROP TABLE IF EXISTS passages; DROP TABLE IF EXISTS books;");
@@ -164,10 +166,20 @@ export class Finder {
       const book = await this.load(id), c = book?.chapters.find((c) => section === c.id || section.startsWith(`${c.id}.`));
       if (book && c) out.notes.push({ to, where: `${what} on ${c.label || c.title}, ${short(book)}`, text: excerpt(text, q) });
     };
+    out.notes.push(...this.ownWith(q));
     for (const n of this.store.notes()) await add(n.book, n.chapter, unlinked(n.body).replace(/\*\*|__|`|^#+ /gm, ""), `#/${n.book}/${n.chapter}.notes`, "Notes");
     for (const r of this.store.remarks()) await add(r.book, r.section, r.note, `#/${r.book}/${r.section}/${r.block}`, "Note");
     return out;
   }
+
+  /** The notes outside the books with all the words, in their names or their text. */
+  private ownWith(q: Query): Passage[] {
+    return this.own.texts().flatMap(({ path, body }) => {
+      const name = path.split("/").at(-1)!, text = unlinked(body).replace(/\*\*|__|`|^#+ /gm, ""), low = fold(`${name}\n${text}`);
+      return q.each.every((w) => low.search(w) >= 0) ? [{ to: address(path), where: path.replaceAll("/", ", "), text: excerpt(text, q) }] : [];
+    });
+  }
+  mine(query: string): Passage[] { const q = parseQuery(query); return q ? this.ownWith(q) : []; }
 
   /** What a link in a note can lead to: your notes, books, chapters, and passages with these words. */
   async targets(query: string, from: string): Promise<Target[]> {
@@ -177,6 +189,10 @@ export class Finder {
     const kind = (k: Target["kind"], most: number) => { const max = out.length + most; return (t: Omit<Target, "kind">) => { if (out.length < max) out.push({ kind: k, ...t }); return out.length < max; }; };
 
     let add = kind("note", words.length ? 5 : 8);
+    for (const { path } of this.own.texts()) {
+      if (`notes/${path}` !== from && has(path) && !add({ to: address(path), label: path.split("/").at(-1)!, where: path.split("/").slice(0, -1).join(", ") || "Notes" })) break;
+    }
+    add = kind("note", 5);
     for (const n of this.store.notes()) {
       if (`${n.book}/${n.chapter}` === from) continue;
       const book = await this.load(n.book), c = book?.chapters.find((c) => c.id === n.chapter);
@@ -209,12 +225,22 @@ export class Finder {
 
   /** The notes that link to a chapter, its notes or a passage in it. Without a chapter, to the book as a whole. */
   async linked(id: string, chapter: string): Promise<Backlink[]> {
-    const out: Backlink[] = [];
+    return this.linking((l) => [...l.matchAll(LINK)].some(([, b, at = ""]) => b === id && (chapter ? at.startsWith(`${chapter}.`) : !at)), `${id}/${chapter}`);
+  }
+  /** The notes that link to one outside the books. */
+  linkedNote(path: string): Promise<Backlink[]> { return this.linking((l) => linksIn(l).includes(path), `notes/${path}`); }
+
+  private async linking(here: (line: string) => boolean, but: string): Promise<Backlink[]> {
+    const out: Backlink[] = [], shown = (line: string) => unlinked(line).replace(/^[\s>#*+-]*(\d+\. )?(\[[ xX]\] )?/, "").replace(/\*\*|__|`/g, "").slice(0, 300);
+    for (const n of this.own.texts()) {
+      const line = `notes/${n.path}` === but ? undefined : n.body.split("\n").find(here);
+      if (line !== undefined) out.push({ to: address(n.path), name: n.path.split("/").at(-1)!, book: n.path.split("/").slice(0, -1).join(", "), line: shown(line) });
+    }
     for (const n of this.store.notes()) {
-      if (n.book === id && n.chapter === chapter) continue;
-      const line = n.body.split("\n").find((l) => [...l.matchAll(LINK)].some(([, b, at = ""]) => b === id && (chapter ? at.startsWith(`${chapter}.`) : !at)));
+      if (`${n.book}/${n.chapter}` === but) continue;
+      const line = n.body.split("\n").find(here);
       const book = line !== undefined && await this.load(n.book), c = book && book.chapters.find((c) => c.id === n.chapter);
-      if (book && c) out.push({ to: `#/${n.book}/${n.chapter}.notes`, name: book.article ? book.title : named(c), book: book.article ? book.article.site || "Article" : short(book), line: unlinked(line!).replace(/^[\s>#*+-]*(\d+\. )?(\[[ xX]\] )?/, "").replace(/\*\*|__|`/g, "").slice(0, 300) });
+      if (book && c) out.push({ to: `#/${n.book}/${n.chapter}.notes`, name: book.article ? book.title : named(c), book: book.article ? book.article.site || "Article" : short(book), line: shown(line!) });
     }
     return out;
   }

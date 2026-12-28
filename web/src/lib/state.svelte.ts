@@ -151,6 +151,9 @@ class App {
   /** Every tag in use, to suggest. */
   tagNames = async () => { await flush(); return get<string[]>("/api/tags"); };
 
+  /** Leaves the book, so that it's read afresh: links in its notes may follow what's renamed. */
+  async leave() { await flush(); this.book = null; }
+
   async loadArticles() {
     await flush();
     this.articles = await get<ArticleSummary[]>("/api/articles");
@@ -313,8 +316,10 @@ async function get<T>(url: string): Promise<T> {
 // Unsaved writes wait here, newest per address, until the server confirms them.
 const pending = new Map<string, unknown>();
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
+const landed = new Map<string, (answer: any) => void>();
 
-function save(url: string, body: unknown, wait = 500) {
+export function save(url: string, body: unknown, wait = 500, then?: (answer: any) => void) {
+  if (then) landed.set(url, then);
   pending.set(url, body);
   app.saving = true;
   clearTimeout(timers.get(url));
@@ -328,6 +333,7 @@ async function send(url: string, keepalive = false) {
   try {
     const r = await fetch(url, body === null ? { method: "DELETE", keepalive } : { method: "PUT", body: JSON.stringify(body), keepalive });
     if (!r.ok) throw new Error(String(r.status));
+    landed.get(url)?.(await r.json());
     if (pending.get(url) === body) pending.delete(url);
     if (!pending.size) app.saving = app.unsaved = false;
   } catch {
