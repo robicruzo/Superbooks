@@ -142,7 +142,7 @@ export interface Passage { to: string; where: string; text: [string, boolean][] 
 export interface Found { notes: Passage[]; books: { id: string; title: string; author: string; article?: true; count: number; passages: Passage[] }[]; all: number; total: number }
 /** Something a note can link to. */
 export interface Target {
-  to: string; label: string; kind: "note" | "book" | "chapter" | "passage" | "highlight"; where: string;
+  to: string; label: string; kind: "note" | "book" | "paper" | "chapter" | "passage" | "highlight"; where: string;
   /** A book's id, to look inside it. */
   book?: string;
   /** A highlight's words, a paragraph each. */

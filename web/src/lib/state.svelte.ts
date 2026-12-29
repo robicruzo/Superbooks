@@ -1,5 +1,6 @@
 import { flushSync } from "svelte";
 import { tr } from "./lang";
+import type { Found, Paper } from "../../../server/papers";
 import type { ArticleSummary, Book, BookSummary, Chapter, Graph, Highlight, Mark, Reading, Saved, Section, Span, Spent } from "../../../server/types";
 import type { Word } from "../../../server/words";
 import { left, nothing, pace } from "../../../server/pace";
@@ -117,6 +118,7 @@ class App {
   }
 
   articles = $state.raw<ArticleSummary[] | null>(null);      // newest first
+  papers = $state.raw<Paper[] | null>(null);      // the catalogue, newest first
   words = $state.raw<Word[] | null>(null);      // the vocab list, newest first
 
   clock = new Clock((s, more) => {
@@ -216,6 +218,40 @@ class App {
   dropWord(id: string) {
     this.words = this.words!.filter((w) => w.id !== id);
     save(`/api/words/${id}`, null, 0);
+  }
+
+  async loadPapers() {
+    await flush();
+    this.papers = await get<Paper[]>("/api/papers");
+  }
+  /** Adds a paper by its DOI or by hand. Returns it, the one that was already there, or what went wrong. */
+  async addPaper(what: { doi: string } | Found): Promise<{ paper: Paper } | { had: Paper } | string> {
+    try {
+      const r = await fetch("/api/papers", { method: "PUT", body: JSON.stringify(what) });
+      if (r.status === 400) return tr`There’s no DOI in that. They begin with “10.”, and are usually on the paper’s first page.`;
+      if (r.status === 404) return tr`doi.org has no details for that DOI. Check it for typing mistakes, or add the paper by hand.`;
+      if (r.status === 502) return tr`doi.org isn’t answering. Check your internet connection, then try again.`;
+      if (!r.ok) throw new Error();
+      const now = await r.json(), had = now.had && this.papers!.find((p) => p.id === now.had);
+      if (had) return { had };
+      if (now.had) { await this.loadPapers(); return { had: this.papers!.find((p) => p.id === now.had)! }; }      // added in another window
+      this.papers = [now.paper, ...this.papers!];
+      return now;
+    } catch { return tr`This couldn’t be saved. Check that Superbooks is running, then try again.`; }
+  }
+  /** Saves a change to a paper, or puts back one that was deleted. */
+  putPaper(p: Paper) {
+    const at = this.papers!.findIndex((x) => x.id === p.id);
+    this.papers = at < 0 ? [p, ...this.papers!] : this.papers!.with(at, p);
+    save(`/api/papers/${p.id}`, p, 0);
+  }
+  notePaper(id: string, note: string) {
+    this.papers = this.papers!.map((p) => (p.id === id ? { ...p, note } : p));
+    save(`/api/papers/${id}/note`, { body: note });
+  }
+  dropPaper(id: string) {
+    this.papers = this.papers!.filter((p) => p.id !== id);
+    save(`/api/papers/${id}`, null, 0);
   }
 
   /** The first block on each PDF page. */
@@ -366,7 +402,7 @@ function tell(now: typeof app.told) { clearTimeout(telling); app.told = now; }
 async function send(url: string, keepalive = false) {
   clearTimeout(timers.get(url));
   if (!pending.has(url)) return;
-  const body = pending.get(url), note = /^\/api\/(notes|vault)\//.test(url), began = Date.now();
+  const body = pending.get(url), note = /^\/api\/(notes|vault|papers)\//.test(url), began = Date.now();
   if (note) tell({ url, step: "saving" });
   try {
     const r = await fetch(url, body === null ? { method: "DELETE", keepalive } : { method: "PUT", body: JSON.stringify(body), keepalive });

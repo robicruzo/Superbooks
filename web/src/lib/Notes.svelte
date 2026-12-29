@@ -53,7 +53,7 @@
     <div class="linked mentions">{@render linked()}</div>
   {/if}
   {#if chapter}
-    <Markdown text={app.saved.notes[chapter.id] ?? ""} label={tr`Notes on ${name(chapter)}`} hint={tr`What do you want to remember from this ${word(unit)}? Type @ to refer to a book, or [[ to link to other notes.`} from="{book.id}/{chapter.id}" onchange={(t) => app.setNote(chapter.id, t)} />
+    <Markdown text={app.saved.notes[chapter.id] ?? ""} label={tr`Notes on ${name(chapter)}`} hint={tr`What do you want to remember from this ${word(unit)}? Type @ to refer to a book or paper, or [[ to link to other notes.`} from="{book.id}/{chapter.id}" onchange={(t) => app.setNote(chapter.id, t)} />
   {:else if !chapters.length && !links.length}
     <p class="empty">{tr`You haven’t made any notes yet. Select some text while you read to highlight it or attach a note.`}</p>
   {/if}

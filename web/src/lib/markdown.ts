@@ -179,7 +179,7 @@ const links = (from: string) => async (c: CompletionContext): Promise<Completion
   const abort = new AbortController();
   c.addEventListener("abort", () => abort.abort());
   const found: Target[] = await fetch(`/api/targets?${new URLSearchParams({ q: typed.text.slice(2), from })}`, { signal: abort.signal }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
-  const names = { note: tr`Your notes`, book: tr`Books`, chapter: tr`Chapters`, passage: tr`Passages`, highlight: tr`Your highlights` };
+  const names = { note: tr`Your notes`, book: tr`Books`, paper: tr`Papers`, chapter: tr`Chapters`, passage: tr`Passages`, highlight: tr`Your highlights` };
   return { from: typed.from, filter: false, options: found.map((t): Completion => ({
     label: t.label, detail: t.where, section: { name: names[t.kind], rank: Object.keys(names).indexOf(t.kind) },
     apply(view, _, from, to) {
@@ -206,7 +206,7 @@ function mentions(from: string) {
     const url = within >= 0 ? `/api/mention/${inside!.id}` : "/api/mention";
     const found: Target[] = await fetch(`${url}?${new URLSearchParams({ q, from })}`, { signal: abort.signal }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
     const name = inside?.at.slice(1, -2) ?? "";
-    const names = { highlight: tr`Your highlights`, chapter: tr`Chapters`, passage: tr`Passages`, book: tr`Books`, note: tr`Your notes` };
+    const names = { highlight: tr`Your highlights`, chapter: tr`Chapters`, passage: tr`Passages`, book: tr`Books`, paper: tr`Papers`, note: tr`Your notes` };
     return { from: start, filter: false, options: found.map((t): Mention => ({
       label: t.label, detail: t.where, section: { name: names[t.kind], rank: Object.keys(names).indexOf(t.kind) },
       // Inside a book its name goes without saying, though the link has it.

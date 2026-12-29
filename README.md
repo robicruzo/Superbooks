@@ -243,6 +243,17 @@ Select a word or short phrase while reading and choose **Add to vocab**. On a Ma
 - Focus mode, highlights, notes and **Add to vocab** work as they do in books.
 - Finishing an article moves it to the **Archive**, which you can search. Deleting one also deletes your highlights and notes on it. Words you saved from it stay in Vocab.
 
+## Papers
+
+**Papers**, at the top right of the library, is a catalogue of journal articles and other papers. Paste a DOI, or a link with one in it, and choose **Add paper**. The title, authors, journal and the rest are filled in.
+
+- The details come from doi.org, which is sent only the DOI. arXiv and JSTOR addresses work too, as long as the paper has a DOI.
+- Records have gaps: an abstract is often missing, and JSTOR's may give only the first page. **Edit details** corrects them, and **Add by hand** is for papers without a DOI.
+- Each paper has its own notes. `@` and `[[` find papers from any note, and **Linked from** lists the notes that mention one.
+- **Copy** puts the citation on the clipboard in APA, Chicago or MLA, with its italics. Titles keep the capitals they came with, so APA's may need lowering.
+- **Export BibTeX** downloads the whole catalogue. Your notes on papers are in the library's **Export**, under **Notes and highlights**.
+- Papers are kept in `superbooks.db`. The papers themselves aren't downloaded.
+
 ## Writing notes
 
 Each chapter has a notes page that takes Markdown and formats it as you type. A line shows its symbols only while your cursor is on it.

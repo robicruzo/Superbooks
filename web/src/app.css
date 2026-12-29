@@ -823,7 +823,26 @@ article .word-pop p { margin: 0 0 8px; }
 .tabs a { padding-bottom: 5px; color: var(--soft); text-decoration: none; border-bottom: 2px solid transparent; }
 .tabs a:is(:hover, [aria-current]) { background: none; }
 .tabs [aria-current] { color: var(--ink); border-color: var(--plum); }
-.vocab .top { float: right; }
+.vocab > .top { float: right; }
+.papers i { font-style: italic; }
+.papers :is(.by, details p, .cited p) { overflow-wrap: anywhere; }
+.papers .by { margin-bottom: 4px; }
+.papers > .bar { margin: 0 0 28px; font: 15px/1.4 var(--sans); }
+.papers h2 { font: 600 17px/1.4 var(--sans); }
+.papers details { margin-bottom: 28px; }
+.papers summary { margin-bottom: 6px; font: 600 17px/1.4 var(--sans); cursor: pointer; }
+.papers details p { margin-bottom: 10px; font-size: 17px; }
+.papers .cited { margin-bottom: 32px; padding: 14px 16px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--side); }
+.papers .cited .bar { margin-bottom: 8px; }
+.papers .cited h2 { margin-right: auto; }
+.papers .cited p { font-size: 17px; }
+.papers .notes .top { margin-bottom: 10px; }
+.papers .md.write .cm-content { min-height: 160px; }
+.details { grid-template-columns: 1fr 1fr; }
+.details .all { grid-column: 1 / -1; }
+.details label { display: grid; align-content: start; gap: 4px; min-width: 0; color: var(--soft); font: 15px/1.4 var(--sans); }
+.details label > * { width: 100%; color: var(--ink); }
+.details [aria-invalid="true"] { border-color: var(--plum); }
 .add { display: grid; gap: 14px; }
 .add .bar input { flex: 1 1 300px; min-width: 0; }
 .add textarea { width: 100%; }

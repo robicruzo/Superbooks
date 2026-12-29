@@ -14,6 +14,7 @@
   import Vocab from "./lib/Vocab.svelte";
   import Settings from "./lib/Settings.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
+  import Papers from "./lib/Papers.svelte";
   import Programming from "./lib/Programming.svelte";
   import SectionPage from "./lib/SectionPage.svelte";
   import Strip from "./lib/Strip.svelte";
@@ -25,15 +26,16 @@
   const vocab = $derived(app.route[0] === "vocab");
   const time = $derived(app.route[0] === "time");
   const articles = $derived(app.route[0] === "articles");
+  const papers = $derived(app.route[0] === "papers");
   const courses = $derived(app.route[0] === "courses");
   const programming = $derived(app.route[0] === "programming");
   const settings = $derived(app.route[0] === "settings");
   const notes = $derived(app.route[0] === "notes");
-  const [bookId, page, block] = $derived(folder !== undefined || vocab || articles || time || courses || programming || settings || notes ? [] : [app.route[0], app.route[1], app.route[2]]);
+  const [bookId, page, block] = $derived(folder !== undefined || vocab || articles || papers || time || courses || programming || settings || notes ? [] : [app.route[0], app.route[1], app.route[2]]);
 
   $effect(() => {
     app.error = "";
-    (notes ? app.leave() : articles ? app.loadArticles() : vocab ? app.loadWords() : bookId ? app.open(bookId) : app.loadShelf()).catch((e) => { app.error = e instanceof TypeError ? tr`Superbooks isn’t running. Start it from your terminal, then reload.` : e.message; });
+    (notes ? app.leave() : articles ? app.loadArticles() : papers ? app.loadPapers() : vocab ? app.loadWords() : bookId ? app.open(bookId) : app.loadShelf()).catch((e) => { app.error = e instanceof TypeError ? tr`Superbooks isn’t running. Start it from your terminal, then reload.` : e.message; });
   });
 
   const ready = $derived(app.book && app.book.id === bookId);
@@ -51,7 +53,7 @@
   $effect(() => { if ((app.slides || app.full) && (!bookId || ready && page && !section)) app.present(false); });
   $effect(() => {
     const name = section?.title ?? (chapter ? tr`Notes on ${chapter.title}` : page === "notes" ? tr`All notes` : page === "missed" ? (app.book?.graphs ? tr`Come back to these` : tr`Missed items`) : "");
-    document.title = notes ? (app.route[1] ? `${app.route.at(-1)} · Superbooks` : tr`Notes · Superbooks`) : articles ? tr`Articles · Superbooks` : vocab ? tr`Vocab · Superbooks` : time ? tr`Reading time · Superbooks` : courses ? tr`Courses · Superbooks` : programming ? tr`Programming · Superbooks` : settings ? tr`Settings · Superbooks` : app.book && name ? app.book.article && section ? name : `${name} · ${short(app.book)}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
+    document.title = notes ? (app.route[1] ? `${app.route.at(-1)} · Superbooks` : tr`Notes · Superbooks`) : articles ? tr`Articles · Superbooks` : papers ? tr`Papers · Superbooks` : vocab ? tr`Vocab · Superbooks` : time ? tr`Reading time · Superbooks` : courses ? tr`Courses · Superbooks` : programming ? tr`Programming · Superbooks` : settings ? tr`Settings · Superbooks` : app.book && name ? app.book.article && section ? name : `${name} · ${short(app.book)}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
   });
 
   function keys(e: KeyboardEvent) {
@@ -83,6 +85,8 @@
   <main class="message"><p>{app.error}</p><a href="#/">{tr`Go to your library`}</a></main>
 {:else if articles}
   {#key app.route[1]}<Articles page={app.route[1]} />{/key}
+{:else if papers}
+  <Papers page={app.route[1]} />
 {:else if vocab}
   {#key app.route[1]}<Vocab page={app.route[1]} />{/key}
 {:else if time}

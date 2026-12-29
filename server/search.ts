@@ -3,6 +3,7 @@ import { Database } from "bun:sqlite";
 import { join } from "node:path";
 import { address } from "./address";
 import { linksIn, type Notes } from "./notes";
+import { byline, everyone, type Paper } from "./papers";
 import type { Store } from "./store";
 import { alike, plain, texts } from "./texts";
 import type { Backlink, Book, Chapter, Found, Passage, Run, Section, Target } from "./types";
@@ -72,6 +73,8 @@ export function excerpt(text: string, q: Query, before = 80, after = 170): [stri
 const short = (b: Book) => (b.article ? b.title : b.title.split(":")[0]!);
 const named = (c: Chapter) => (c.label ? `${c.label}: ${c.title}` : c.title);
 const within = (c: Chapter, s: Section) => `${c.label || c.title}${s.title !== c.title ? `, ${s.title}` : ""}`;
+const credit = (p: Paper) => [byline(p.authors), p.year].filter(Boolean).join(", ");
+const about = (p: Paper) => `${p.title} ${everyone(p.authors)} ${p.year}`;
 /** Links into the library, as they're written in a note: book, section or notes page, and block. */
 const LINK = /\]\(#\/([\w-]+)(?:\/([^)/\s]+))?(?:\/[^)\s]*)?\)/g;
 
@@ -168,6 +171,10 @@ export class Finder {
     };
     out.notes.push(...this.ownWith(q));
     for (const n of this.store.notes()) await add(n.book, n.chapter, bare(n.body), `#/${n.book}/${n.chapter}.notes`, "Notes");
+    for (const p of this.store.papers()) {
+      const note = bare(p.note), text = [note, p.title, everyone(p.authors), p.within, p.abstract].filter(Boolean).join("\n"), low = fold(text);
+      if (q.each.every((w) => low.search(w) >= 0)) out.notes.push({ to: `#/papers/${p.id}`, where: `Paper: ${credit(p)}`, text: excerpt(text, q) });
+    }
     for (const r of this.store.remarks()) await add(r.book, r.section, r.note, `#/${r.book}/${r.section}/${r.block}`, "Note");
     return out;
   }
@@ -202,6 +209,8 @@ export class Finder {
     const ahead = (b: Book) => (words.length && fold(b.title).replace(/^(the|a|an) /, "").startsWith(words[0]!) ? 0 : 1);
     add = kind("book", 5);
     for (const b of books.filter((b) => has(`${b.title} ${b.author}`)).sort((x, y) => ahead(x) - ahead(y))) if (!add({ to: `#/${b.id}`, label: short(b), where: b.article?.site || b.author })) break;
+    add = kind("paper", 5);
+    for (const p of this.store.papers()) if (`papers/${p.id}` !== from && has(about(p)) && !add({ to: `#/papers/${p.id}`, label: p.title, where: credit(p) })) break;
     if (!words.length) return out;
 
     // The book the note is about comes first.
@@ -223,7 +232,7 @@ export class Finder {
     return out;
   }
 
-  /** The books an "@" can mean, by title or author. Without words, the ones read last. A note on a book has that book first. */
+  /** The books and papers an "@" can mean, by title or author. Without words, the ones read or added last. A note on a book has that book first. */
   async books(query: string, from: string): Promise<Target[]> {
     const words = fold(query.normalize("NFC")).match(/[\p{L}\p{N}]+/gu) ?? [], own = from.split("/")[0]!;
     const ids = words.length ? this.files().map(([id]) => id) : [...new Set([own, ...this.store.recent().map((r) => r.book)])];
@@ -236,8 +245,10 @@ export class Finder {
     };
     const found = all.filter((b) => { const t = fold(`${b.title} ${b.author}`); return words.every((w) => t.includes(w)); })
       .map((b) => ({ b, rank: rank(b) })).sort((x, y) => x.rank - y.rank);
-    return found.filter((f) => f.rank < 2 || found[0]!.rank === 2).slice(0, 8)
-      .map(({ b }) => ({ kind: "book", to: `#/${b.id}`, label: short(b), where: b.article?.site || b.author, book: b.id }));
+    const papers = this.store.papers().filter((p) => `papers/${p.id}` !== from && words.every((w) => fold(about(p)).includes(w)));
+    return [...found.filter((f) => f.rank < 2 || found[0]!.rank === 2).slice(0, 8)
+      .map(({ b }): Target => ({ kind: "book", to: `#/${b.id}`, label: short(b), where: b.article?.site || b.author, book: b.id })),
+      ...papers.slice(0, words.length ? 6 : 3).map((p): Target => ({ kind: "paper", to: `#/papers/${p.id}`, label: p.title, where: credit(p) }))];
   }
 
   /** What's in a book to refer to: your highlights, its chapters, and passages with these words. */
@@ -267,6 +278,7 @@ export class Finder {
   async linked(id: string, chapter: string): Promise<Backlink[]> {
     return this.linking((l) => [...l.matchAll(LINK)].some(([, b, at = ""]) => b === id && (!chapter || at.startsWith(`${chapter}.`))), `${id}/${chapter}`);
   }
+  linkedPaper(id: string): Promise<Backlink[]> { return this.linking((l) => [...l.matchAll(LINK)].some(([, b, at]) => b === "papers" && at === id), `papers/${id}`); }
   /** The notes that link to one outside the books. */
   linkedNote(path: string): Promise<Backlink[]> { return this.linking((l) => linksIn(l).includes(path), `notes/${path}`); }
 
@@ -288,6 +300,10 @@ export class Finder {
       const line = first(n.body);
       const book = line !== undefined && await this.load(n.book), c = book && book.chapters.find((c) => c.id === n.chapter);
       if (book && c) out.push({ to: `#/${n.book}/${n.chapter}.notes`, name: book.article ? book.title : named(c), book: book.article ? book.article.site || "Article" : short(book), line: line! });
+    }
+    for (const p of this.store.papers()) {
+      const line = `papers/${p.id}` === but ? undefined : first(p.note);
+      if (line !== undefined) out.push({ to: `#/papers/${p.id}`, name: p.title, book: credit(p), line });
     }
     return out;
   }

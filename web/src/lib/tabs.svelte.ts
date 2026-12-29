@@ -5,7 +5,7 @@ import { app, go, short } from "./state.svelte";
 /** b: the block at the top of the screen, and how far down it was. */
 export interface Tab { id: string; title: string; path: string; at?: { b: string; y: number } }
 
-const PAGES = new Set(["folder", "vocab", "time", "articles", "courses", "programming", "settings", "notes"]);
+const PAGES = new Set(["folder", "vocab", "time", "articles", "papers", "courses", "programming", "settings", "notes"]);
 const read = (): Tab[] => { try { return JSON.parse(localStorage.getItem("tabs") ?? "[]"); } catch { return []; } };
 /** How much of the screen the strip covers. */
 const strip = () => document.querySelector<HTMLElement>(".strip")?.offsetHeight ?? 0;

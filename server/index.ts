@@ -7,6 +7,7 @@ import { lineText, validDraft } from "./draft";
 import { bookMarkdown, exportMarkdown, fileName, hasNotes } from "./export";
 import { Notes, relink } from "./notes";
 import { left, nothing, size } from "./pace";
+import { bibtex, doiIn, FIELDS, keyFor, KINDS, lookUp, plainCite, type Found, type Paper } from "./papers";
 import { Finder } from "./search";
 import { sameTag, Store } from "./store";
 import { zip } from "./zip";
@@ -35,6 +36,13 @@ function validWord(w: any): w is Word {
   return w && ["id", "word", "def", "pos", "say", "sentence", "form", "from", "at"].every((k) => isText(w[k])) && !!w.word.trim() && !!w.id
     && ["created", "step", "due", "began"].every((k) => Number.isInteger(w[k]) && w[k] >= 0) && typeof w.known === "boolean";
 }
+
+function validPaper(p: any): p is Found {
+  return p && KINDS.includes(p.kind) && FIELDS.every((k) => isText(p[k])) && !!p.title.trim() && (!p.url || /^https?:\/\//i.test(p.url))
+    && Array.isArray(p.authors) && p.authors.length <= 500 && p.authors.every((a: any) => isText(a?.family) && isText(a.given));
+}
+/** Only what belongs in the catalogue. */
+const paperOf = (p: Found): Found => ({ ...Object.fromEntries(FIELDS.map((k) => [k, p[k].trim()])) as Record<typeof FIELDS[number], string>, kind: p.kind, authors: p.authors.map(({ family, given }) => ({ family, given })) });
 
 export function serve(port: number, home = defaultHome()) {
   const store = new Store(home);
@@ -148,6 +156,9 @@ export function serve(port: number, home = defaultHome()) {
       if (what === "notes" && !hasNotes(saved)) continue;
       yield [name(folder ? top + kept.slice(folder.length) : kept, b.title), what === "notes" ? exportMarkdown(b, saved, "", origin) : bookMarkdown(b)];
     }
+    if (what === "notes" && !folder) for (const p of store.papers()) {
+      if (p.note.trim()) yield [name("Papers", p.title), `# ${p.title}\n\n${plainCite(p, "apa")}\n\n${p.note.trim().replaceAll("](#/", `](${origin}/#/`)}\n`];
+    }
   }
 
   /** What you're in the middle of, the latest first. */
@@ -207,6 +218,27 @@ export function serve(port: number, home = defaultHome()) {
     } else if (b.do === "pin" && typeof b.on === "boolean") notes.pin(what, path, b.on);
     else return bad();
     return json({ ...await vault(), path, trash });
+  }
+
+  /** Adds a paper by its DOI, or one filled in by hand. */
+  async function addPaper(body: any): Promise<Response> {
+    let found: Found;
+    if (isText(body?.doi) && !body.title) {
+      const doi = doiIn(body.doi), had = () => store.papers().find((p) => p.doi === doi);
+      if (!doi) return json({ error: "No DOI" }, 400);
+      if (had()) return json({ had: had()!.id });
+      const now = await lookUp(doi);
+      if (now === "unknown") return json({ error: "Unknown DOI" }, 404);
+      if (now === "offline") return json({ error: "No answer" }, 502);
+      if (had()) return json({ had: had()!.id });      // asked for twice
+      found = now;
+    } else if (validPaper(body)) found = paperOf(body);
+    else return json({ error: "Bad request" }, 400);
+    const all = store.papers(), had = found.doi && all.find((p) => p.doi === found.doi);
+    if (had) return json({ had: had.id });
+    const paper: Paper = { ...found, id: keyFor(found, (id) => all.some((p) => p.id === id)), added: Date.now(), note: "" };
+    store.putPaper(paper);
+    return json({ paper });
   }
 
   async function api(req: Request, path: string[], { searchParams: params, origin }: URL): Promise<Response> {
@@ -274,6 +306,23 @@ export function serve(port: number, home = defaultHome()) {
       const saved = isText(body?.text) && isText(body.was) && isText(body.by) ? notes.write(id, body.text, body.was, body.by) : null;
       return saved ? json(saved) : json({ error: "Bad request" }, 400);
     }
+    if (kind === "papers") {
+      if (req.method === "GET" && id === "export") {
+        const all = store.papers().sort((a, b) => a.id.localeCompare(b.id));
+        return new Response(all.map(bibtex).join("\n"), { headers: { "content-type": "application/x-bibtex; charset=utf-8", "content-disposition": 'attachment; filename="papers.bib"' } });
+      }
+      if (req.method === "GET" && !id) return json(store.papers());
+      if (req.method === "DELETE" && id) { store.dropPaper(id); return json({ ok: true }); }
+      if (req.method !== "PUT") return json({ error: "Not found" }, 404);
+      const body = await req.json().catch(() => null) as any;
+      if (!id) return addPaper(body);
+      if (item === "note" && isText(body?.body)) { store.notePaper(id, body.body); return json({ ok: true }); }
+      // Also how one that was deleted comes back.
+      if (item || !/^[a-z0-9-]{1,200}$/.test(id) || !validPaper(body) || !isText((body as Paper).note) || !Number.isInteger((body as Paper).added)) return json({ error: "Bad request" }, 400);
+      store.putPaper({ ...paperOf(body), id, note: (body as Paper).note, added: (body as Paper).added });
+      return json({ ok: true });
+    }
+    if (kind === "linked" && id === "papers" && req.method === "GET") return json(await finder.linkedPaper(item));
     if (kind === "linked" && id === "notes" && req.method === "GET") return json(await finder.linkedNote(item));
     if (kind === "page" && req.method === "PUT") {
       const body = await req.json().catch(() => null) as any;

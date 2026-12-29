@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Graph, Highlight, Mark, Saved, Spent } from "./types";
 import { nothing } from "./pace";
+import type { Paper } from "./papers";
 import type { Word } from "./words";
 
 type Row = Record<string, any>;
@@ -32,6 +33,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS sittings ( -- time spent reading. "paced" is the seconds that "words" took
         book TEXT, id TEXT, day INTEGER, seconds REAL, words INTEGER, paced REAL, PRIMARY KEY (book, id));
       CREATE TABLE IF NOT EXISTS words (id TEXT PRIMARY KEY, body TEXT, created INTEGER);
+      CREATE TABLE IF NOT EXISTS papers (id TEXT PRIMARY KEY, body TEXT, note TEXT, added INTEGER);
     `);
     // Where in the section you were, and when. Before this was kept, the last thing written in a book tells when it was read.
     if (!(this.db.query("PRAGMA table_info(last)").all() as Row[]).some((c) => c.name === "at")) this.db.transaction(() => {
@@ -83,6 +85,7 @@ export class Store {
   /** Links in the notes follow what moved, which isn't a change of yours. */
   rewrite(change: (body: string) => string) {
     for (const n of this.notes()) { const body = change(n.body); if (body !== n.body) this.db.query("UPDATE notes SET body = ? WHERE book = ? AND chapter = ?").run(body, n.book, n.chapter); }
+    for (const p of this.papers()) { const note = change(p.note); if (note !== p.note) this.notePaper(p.id, note); }
   }
   /** Every note written on a highlight, the latest first. */
   remarks(): { book: string; section: string; block: string; note: string }[] {
@@ -177,6 +180,16 @@ export class Store {
     this.db.transaction(() => { for (const w of words) put.run(w.id, JSON.stringify(w), w.created); })();
   }
   deleteWord(id: string) { this.db.query("DELETE FROM words WHERE id = ?").run(id); }
+  /** The catalogue, the latest first. */
+  papers(): Paper[] {
+    return (this.db.query("SELECT id, body, note, added FROM papers ORDER BY added DESC, rowid DESC").all() as Row[]).map((r) => ({ ...JSON.parse(r.body), id: r.id, note: r.note, added: r.added }));
+  }
+  /** Saves what's known about a paper. Its note is kept apart, so that neither undoes the other. */
+  putPaper({ id, note, added, ...body }: Paper) {
+    this.db.query("INSERT INTO papers VALUES (?1, ?2, ?3, ?4) ON CONFLICT (id) DO UPDATE SET body = ?2").run(id, JSON.stringify(body), note, added);
+  }
+  notePaper(id: string, note: string) { this.db.query("UPDATE papers SET note = ? WHERE id = ?").run(note, id); }
+  dropPaper(id: string) { this.db.query("DELETE FROM papers WHERE id = ?").run(id); }
   /** Everything written in a book or article. Words saved from it stay, without the way back. */
   forget(book: string) {
     this.db.transaction(() => {
