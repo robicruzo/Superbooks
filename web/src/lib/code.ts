@@ -7,6 +7,7 @@ const WORDS: Record<string, string> = {
   c: "abstract auto bool boolean break byte case catch char class const constexpr continue default delete do double else enum explicit export extends extern false final finally float for friend goto if implements import inline int interface long namespace new nullptr null operator override package private protected public return short signed sizeof static struct super switch template this throw throws true try typedef typename union unsigned using var virtual void volatile while",
   ocaml: "and as assert begin class constraint do done downto else end exception external false for fun function functor if in include inherit initializer lazy let match method module mutable new nonrec object of open or private rec sig struct then to true try type val virtual when while with",
   gleam: "as assert auto case const echo else fn if import let opaque panic pub test todo type use",
+  nim: "addr and as asm bind block break case cast concept const continue converter defer discard distinct div do elif else end enum except export finally for from func if import in include interface is isnot iterator let macro method mixin mod nil not notin object of or out proc ptr raise ref return shl shr static template try tuple type using var when while xor yield true false result",
   elixir: "after alias and case catch cond def defmodule defp defstruct do else end false fn for if import in nil not or quote raise receive require rescue true try unless use when with",
   r: "break else FALSE for function if in Inf NA NaN next NULL repeat return TRUE while library",
   sql: "add all alter and as asc between by case create cross default delete desc distinct drop else end exists foreign from full group having in index inner insert into is join key left like limit not null offset on or order outer primary references right select set table then union unique update using values view when where with",
@@ -18,7 +19,7 @@ const ALSO: Record<string, string> = {
   golang: "go", py: "python", python3: "python", javascript: "js", typescript: "js", ts: "js", jsx: "js", tsx: "js", svelte: "js", rs: "rust", h: "c", cpp: "c", "c++": "c", cc: "c", java: "c", "c#": "c", cs: "c", kotlin: "c",
   ml: "ocaml", ex: "elixir", exs: "elixir", bash: "sh", zsh: "sh", shell: "sh", console: "sh", fish: "sh", postgres: "sql", postgresql: "sql", sqlite: "sql", yml: "yaml", jsonc: "json", typ: "typst",
 };
-const HASH = new Set(["python", "elixir", "r", "sh", "yaml", "toml"]);
+const HASH = new Set(["python", "nim", "elixir", "r", "sh", "yaml", "toml"]);
 const made = new Map<string, RegExp>();
 
 function rules(lang: string): RegExp {

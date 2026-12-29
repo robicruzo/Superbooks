@@ -17,5 +17,6 @@ __pycache__/
 /book polars/
 /gleamings/
 /learncaml/
+/learnnim/
 /scan-*/
 *.epub

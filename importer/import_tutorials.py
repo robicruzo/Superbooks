@@ -14,7 +14,7 @@ from lxml import html
 from import_primers import Primer, classes, has, plain, walk
 
 # What a book may be about, looked for in its title and then its description. A book about something else goes by its title.
-ABOUT = r"\b(Gleam|OCaml|Polars|Rust|Go|Python|TypeScript|JavaScript|React|Svelte|Astro|Elm|Lustre|Elixir|Erlang|Haskell|Clojure|Scala|Kotlin|Swift|Ruby|Zig|Julia|Lua|SQL|DuckDB|pandas|NumPy|Quarto|Typst|C\+\+|C#|R)(?![\w+#])"
+ABOUT = r"\b(Gleam|OCaml|Polars|Rust|Go|Python|TypeScript|JavaScript|React|Svelte|Astro|Elm|Lustre|Elixir|Erlang|Haskell|Clojure|Scala|Kotlin|Swift|Ruby|Zig|Nim|Julia|Lua|SQL|DuckDB|pandas|NumPy|Quarto|Typst|C\+\+|C#|R)(?![\w+#])"
 
 WORDS = {
     "gleam": "as assert auto case const delegate derive echo else fn if implement import let macro opaque panic pub test todo type use",
@@ -25,6 +25,7 @@ WORDS = {
     "rust": "as async await break const continue crate else enum extern fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait type unsafe use where while true false",
     "go": "break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var true false nil",
     "javascript": "async await break case catch class const continue default delete do else export extends finally for from function if import in instanceof let new of return static switch this throw try typeof var void while yield true false null undefined",
+    "nim": "addr and as asm bind block break case cast concept const continue converter defer discard distinct div do elif else end enum except export finally for from func if import in include interface is isnot iterator let macro method mixin mod nil not notin object of or out proc ptr raise ref return shl shr static template try tuple type using var when while xor yield true false result",
     "toml": "true false", "yaml": "true false", "json": "true false null", "bash": "if then else fi for do done while case esac function in",
 }
 NAMES = {"typescript": "javascript", "js": "javascript", "ts": "javascript", "jsx": "javascript", "tsx": "javascript", "py": "python", "ml": "ocaml", "rs": "rust", "sh": "bash", "shell": "console", "yml": "yaml", "plaintext": "text"}

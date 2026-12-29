@@ -86,5 +86,6 @@ test("colors code by its language", () => {
   expect(seen("def f(x): return 'it' # 12", "Python")).toEqual(["kw def", "fu f", "kw return", "st 'it'", "co # 12"]);
   expect(seen("fn a<'b>(x: &'b str) -> 1.5", "rs")).toEqual(["kw fn", "dv 1.5"]);
   expect(seen("let x' = (* a\nb *) 3", "ocaml")).toEqual(["kw let", "co (* a\nb *)", "dv 3"]);
+  expect(seen("let c = 'a' # one\nproc f(x: Table) = 1", "nim")).toEqual(["kw let", "st 'a'", "co # one", "kw proc", "fu f", "dt Table", "dv 1"]);
   for (const lang of ["", "constructor", "klingon"]) expect(colors("let x = 1", lang)).toEqual([]);
 });
