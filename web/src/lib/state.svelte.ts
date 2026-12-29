@@ -42,6 +42,7 @@ class App {
   error = $state("");
   unsaved = $state(false);
   saving = $state(false);
+  told = $state.raw<{ url: string; step: "saving" | "saved" } | null>(null);      // what the page of a note says about it
   theme = $state(localStorage.getItem("theme") ?? "auto");
   font = $state(localStorage.getItem("font") ?? "");      // of the books' text; empty for the one it comes with
   size = $state(Number(localStorage.getItem("size")) || 1);
@@ -354,19 +355,31 @@ export function save(url: string, body: unknown, wait = 500, then?: (answer: any
   if (then) landed.set(url, then);
   pending.set(url, body);
   app.saving = true;
+  if (app.told?.url === url) tell(null);      // still typing
   clearTimeout(timers.get(url));
   timers.set(url, setTimeout(() => send(url), wait));
 }
 
+let telling: ReturnType<typeof setTimeout> | undefined;
+function tell(now: typeof app.told) { clearTimeout(telling); app.told = now; }
+
 async function send(url: string, keepalive = false) {
   clearTimeout(timers.get(url));
   if (!pending.has(url)) return;
-  const body = pending.get(url);
+  const body = pending.get(url), note = /^\/api\/(notes|vault)\//.test(url), began = Date.now();
+  if (note) tell({ url, step: "saving" });
   try {
     const r = await fetch(url, body === null ? { method: "DELETE", keepalive } : { method: "PUT", body: JSON.stringify(body), keepalive });
     if (!r.ok) throw new Error(String(r.status));
     landed.get(url)?.(await r.json());
-    if (pending.get(url) === body) pending.delete(url);
+    if (pending.get(url) === body) {
+      pending.delete(url);
+      // Saving takes a few milliseconds, so the word stays up long enough to read.
+      if (note && app.told?.url === url) telling = setTimeout(() => {
+        tell({ url, step: "saved" });
+        telling = setTimeout(() => tell(null), 1500);
+      }, Math.max(0, 600 - (Date.now() - began)));
+    }
     if (!pending.size) app.saving = app.unsaved = false;
   } catch {
     app.unsaved = true;

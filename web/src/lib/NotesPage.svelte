@@ -4,7 +4,8 @@
   import type { Backlink, Passage } from "../../../server/types";
   import { tr } from "./lang";
   import Markdown from "./Markdown.svelte";
-  import { folderOf, mine, nameOf, type What } from "./mine.svelte";
+  import { at, folderOf, mine, nameOf, type What } from "./mine.svelte";
+  import Status from "./Status.svelte";
   import { app } from "./state.svelte";
   import { tabs } from "./tabs.svelte";
 
@@ -219,7 +220,7 @@
     {#if note}
       <article class="notes own">
         <header>
-          <p>{folderOf(note.path).replaceAll("/", ", ")} <span class="status" role="status">{app.unsaved ? tr`Not saved yet` : app.saving ? tr`Saving…` : tr`Saved on this Mac`}</span></p>
+          <p>{folderOf(note.path).replaceAll("/", ", ")} <Status url={at(note.path)} /></p>
           {#key note.path}<h1 contenteditable="plaintext-only" spellcheck="false" bind:this={title} onblur={entitle}
             onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); document.querySelector<HTMLElement>(".own .cm-content")?.focus(); } else if (e.key === "Escape") { title!.textContent = nameOf(note.path); title!.blur(); } }}>{nameOf(note.path)}</h1>{/key}
           {#if mine.kept}<p class="told" role="alert">{tr`This note was also changed in another app. That version is now “${nameOf(mine.kept)}”.`} <a href={address(mine.kept)}>{tr`Open it`}</a></p>{/if}

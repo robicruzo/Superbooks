@@ -274,7 +274,7 @@ export const AMHARIC: Record<string, string> = {
   "Save to notes": "ወደ ማስታወሻ ያስቀምጡ",
   "Save {0} changes": "{0} ለውጦች ያስቀምጡ",
   "Save": "ያስቀምጡ",
-  "Saved on this Mac": "በዚህ ማክ ላይ ተቀምጧል",
+  "Saved": "ተቀምጧል",
   "Saved to your notes.": "በማስታወሻዎ ውስጥ ተቀምጧል።",
   "Saving…": "በማስቀመጥ ላይ…",
   "Search article and notes": "በጽሑፉና በማስታወሻዎች ይፈልጉ",

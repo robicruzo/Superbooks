@@ -2,6 +2,7 @@
   import { tr, word } from "./lang";
   import type { Backlink, Chapter, Highlight } from "../../../server/types";
   import Markdown from "./Markdown.svelte";
+  import Status from "./Status.svelte";
   import { app } from "./state.svelte";
   import { texts } from "./text";
 
@@ -42,7 +43,7 @@
     <p>{chapter ? name(chapter) : book.title}</p>
     <div class="top">
       <h1>{chapter ? tr`My notes` : tr`All notes`}</h1>
-      {#if chapter}<span class="status" role="status">{app.unsaved ? tr`Not saved yet` : app.saving ? tr`Saving…` : tr`Saved on this Mac`}</span>{/if}
+      {#if chapter}<Status url="/api/notes/{book.id}/{chapter.id}" />{/if}
       <a class="button" href={file} download onclick={download}>{tr`Export as Markdown`}</a>
     </div>
   </header>

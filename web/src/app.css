@@ -580,8 +580,8 @@ textarea::placeholder { color: var(--soft); }
 .menu-pop hr { margin: 6px 0; border: 0; border-top: 1px solid var(--line); }
 .told { max-width: 660px; margin: 0 auto 24px; font: 15px/1.5 var(--sans); }
 .own { --serif: var(--reading, var(--iowan)); font-family: var(--serif); }
-.own > header > p:first-child { display: flex; gap: 16px; }
-.own > header .status { margin-left: auto; font-size: inherit; }
+.own > header > p:first-child { display: flex; gap: 16px; min-height: 1.4em; }
+.own > header .status { margin-left: auto; font: inherit; }
 .own h1 { outline: 0; overflow-wrap: anywhere; cursor: text; }
 .own .md .cm-scroller { font-size: calc(18px * var(--size, 1)); }
 .own .md .md-h1 { font-size: 1.6em; }

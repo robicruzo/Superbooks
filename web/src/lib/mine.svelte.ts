@@ -7,7 +7,7 @@ import { tabs } from "./tabs.svelte";
 
 export type What = "note" | "folder";
 const BY = crypto.randomUUID();      // this window, so its own saves aren't taken for another editor's
-const at = (path: string) => `/api/vault/${encodeURIComponent(path)}`;
+export const at = (path: string) => `/api/vault/${encodeURIComponent(path)}`;
 const within = (path: string, folder: string) => path.startsWith(`${folder}/`);
 
 class Mine {
