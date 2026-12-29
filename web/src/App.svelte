@@ -70,9 +70,8 @@
   }
 </script>
 
-<svelte:window onkeydown={keys} />
-<!-- Esc leaves the full screen, and the slides or the page with it, unless there's something open that it was meant for. -->
-<svelte:document onclickcapture={tabs.click} onauxclickcapture={tabs.click} onfullscreenchange={() => { if (!document.fullscreenElement && (app.slides || app.full) && !document.querySelector(".pace form, .goals, .pop")) app.present(false); }} />
+<svelte:window onkeydowncapture={() => app.caughtUp()} onkeydown={keys} />
+<svelte:document onclickcapture={tabs.click} onauxclickcapture={tabs.click} onfullscreenchange={() => app.filled()} />
 
 {#if tabs.list.length && !(app.focusing && section)}<Strip />{/if}
 

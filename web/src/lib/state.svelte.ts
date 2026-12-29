@@ -1,3 +1,4 @@
+import { flushSync } from "svelte";
 import { tr } from "./lang";
 import type { ArticleSummary, Book, BookSummary, Chapter, Graph, Highlight, Mark, Reading, Saved, Section, Span, Spent } from "../../../server/types";
 import type { Word } from "../../../server/words";
@@ -75,6 +76,28 @@ class App {
   setCountRests(on: boolean) { this.countRests = on; localStorage.setItem("count", on ? "moving" : "always"); }
   setEndMark(to: EndMark) { this.endMark = to; localStorage.setItem("endmark", to); }
 
+  private held = false;      // the full screen, as far as the page has been told
+  private leaving = false;      // it, which takes a moment
+  private fill() { document.documentElement.requestFullscreen?.().catch(() => { /* it then fills the window */ }); }
+  /** Esc leaves the slides or the page with the full screen, unless there's something open that it was meant for. */
+  private get left() { return !document.fullscreenElement && (this.slides || this.full) && !document.querySelector(".pace form, .goals, .pop"); }
+  /** The full screen has begun or ended. By then you may have asked for the opposite. */
+  filled() {
+    const on = this.slides || this.full, again = this.leaving;
+    this.held = !!document.fullscreenElement;
+    if (this.held) { if (on) this.leaving = false; else if (!again) void document.exitFullscreen(); return; }
+    this.leaving = false;
+    if (on && again) this.fill();
+    else if (this.left) this.present(false);
+  }
+  /** Before a key is read. The browser keeps the Esc that ends the full screen to itself, and a key can come before word of it. */
+  caughtUp() {
+    if (!this.held || !this.left) return;
+    this.held = false;
+    this.leaving = true;
+    flushSync(() => this.present(false));
+  }
+
   /** Full screen: as slides, or the whole page. */
   present(on: boolean, full = false) {
     if (!on) this.from = null;
@@ -83,8 +106,8 @@ class App {
       this.from = top?.closest<HTMLElement>("[data-id]")?.dataset.id ?? null;
     }
     if (on) {
-      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => { /* it then fills the window */ });
-    } else if (document.fullscreenElement) void document.exitFullscreen();
+      if (!document.fullscreenElement) this.fill();
+    } else if (document.fullscreenElement) { this.leaving = true; document.exitFullscreen().catch(() => { this.leaving = false; }); }
     if (!on && this.goal?.met) this.setGoal(this.goal);
     this.clear = on && full && !this.redacted && !this.focusing;
     this.slides = on && !full;
