@@ -130,3 +130,13 @@ test("keeps graphs, refuses broken ones, and exports them in words", async () =>
   await put("/api/graphs/demo/1.1%3A3", { graph: null });
   expect(await saved()).toEqual({});
 });
+
+test("a chapter can be bookmarked, if it's in the book", async () => {
+  const kept = async () => (await (await fetch(`${base}/api/saved/demo`)).json() as any).bookmarks;
+  for (let i = 0; i < 2; i++) expect((await put("/api/bookmarks/demo/one", { on: true })).status).toBe(200);
+  expect(await kept()).toEqual(["one"]);
+  expect((await put("/api/bookmarks/demo/nowhere", { on: true })).status).toBe(400);
+  expect((await put("/api/bookmarks/demo/one", { on: 1 })).status).toBe(400);
+  expect((await put("/api/bookmarks/demo/one", { on: false })).status).toBe(200);
+  expect(await kept()).toEqual([]);
+});

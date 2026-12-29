@@ -39,7 +39,7 @@ class App {
   folders = $state.raw<string[]>([]);      // "Fiction/Russian Literature" is inside "Fiction"
   all = $state.raw<Spent>(nothing());      // time spent on everything
   book = $state.raw<Book | null>(null);
-  saved = $state<Saved>({ highlights: [], notes: {}, answers: {}, graphs: {}, marks: {}, done: [], last: null, at: null, star: false, tags: [], time: nothing(), all: nothing() });
+  saved = $state<Saved>({ highlights: [], notes: {}, answers: {}, graphs: {}, marks: {}, done: [], last: null, at: null, star: false, tags: [], bookmarks: [], time: nothing(), all: nothing() });
   error = $state("");
   unsaved = $state(false);
   saving = $state(false);
@@ -178,6 +178,10 @@ class App {
     this.shelf = this.shelf?.map((b) => (b.id === id ? { ...b, star: on } : b)) ?? null;
     if (this.book?.id === id) this.saved.star = on;
     save(`/api/star/${id}`, { on }, 0);
+  }
+  setBookmark(chapter: string, on: boolean) {
+    this.saved.bookmarks = on ? [...this.saved.bookmarks, chapter] : this.saved.bookmarks.filter((c) => c !== chapter);
+    save(`/api/bookmarks/${this.book!.id}/${chapter}`, { on }, 0);
   }
   setTags(tags: string[]) {
     this.saved.tags = tags;

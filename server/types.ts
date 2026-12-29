@@ -122,6 +122,8 @@ export interface Saved {
   at: string | null;
   /** A favorite, and what you've tagged the book with. */
   star: boolean; tags: string[];
+  /** The chapters with a bookmark. */
+  bookmarks: string[];
   time: Spent;
   /** The same for everything you've read. */
   all: Spent;

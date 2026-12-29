@@ -421,6 +421,7 @@ export function serve(port: number, home = defaultHome()) {
     else if (kind === "graphs" && (body?.graph === null || validGraph(body?.graph))) store.setGraph(id, item, body.graph);
     else if (kind === "marks" && ["right", "missed", null].includes(body?.mark)) store.setMark(id, item, body.mark);
     else if (kind === "done" && typeof body?.done === "boolean") store.setDone(id, item, body.done);
+    else if (kind === "bookmarks" && typeof body?.on === "boolean" && book.chapters.some((c) => c.id === item)) store.setBookmark(id, item, body.on);
     else if (kind === "time" && item.length < 60 && Number.isInteger(body?.day) && ["seconds", "words", "paced"].every((k) => Number.isFinite(body[k]) && body[k] >= 0 && body[k] < 1e7)) store.putSitting(id, item, body);
     else if (kind === "last" && (body?.block === undefined || (isText(body.block) && body.block.length < 200))) store.setLast(id, item, body?.block);
     else return json({ error: "Bad request" }, 400);

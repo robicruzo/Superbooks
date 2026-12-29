@@ -3,9 +3,11 @@
   import type { Chapter, TextBlock } from "../../../server/types";
   import { pace, size } from "../../../server/pace";
   import { apart, app, folderPath, short } from "./state.svelte";
+  import Bookmark from "./Bookmark.svelte";
   import BookTags from "./BookTags.svelte";
   import Star from "./Star.svelte";
   import Tick from "./Tick.svelte";
+  import { tabs } from "./tabs.svelte";
 
   let { current, onsearch, onfocus, onpresent }: { current: string; onsearch: () => void; onfocus?: () => void; onpresent?: (full: boolean) => void } = $props();
   const book = $derived(app.book!);
@@ -21,6 +23,16 @@
   const whole = (c: Chapter) => c.sections.filter((s) => !s.extra || book.reference).length;
   const count = (c: Chapter) => c.sections.filter((s) => app.done.has(s.id)).length;
   const heads = $derived((app.section(current)?.blocks ?? []).filter((b): b is TextBlock => b.t === "h2"));
+  const marked = $derived(book.chapters.filter((c) => app.saved.bookmarks.includes(c.id)));
+  let shown = $state(localStorage.getItem("bookmarks") !== "closed");
+  /** What a page is called on the arrows. */
+  function named(page: string): string {
+    if (page === "notes") return tr`All notes`;
+    if (page === "missed") return book.graphs ? tr`Come back to these` : tr`Missed items`;
+    const c = book.chapters.find((c) => page.startsWith(c.id + "."));
+    if (c && page === `${c.id}.notes`) return tr`Notes on ${c.title}`;
+    return `${c?.label ? `${c.label}, ` : ""}${app.section(page)?.title ?? ""}`;
+  }
   const usual = $derived(size(book).paragraph);
   const total = $derived(app.sections.filter((s) => !s.extra).length);
   const done = $derived(app.sections.filter((s) => app.done.has(s.id)).length);
@@ -28,7 +40,14 @@
 
 <aside>
   <header>
-    <a class="back" href={book.article ? "#/articles" : book.course ? "#/courses" : book.programming ? "#/programming" : book.folder ? folderPath(book.folder) : "#/"}>{book.article ? tr`Articles` : book.course ? tr`Courses` : book.programming ? tr`Programming` : book.folder?.split("/").at(-1) ?? tr`Library`}</a>
+    <div class="topline"><a class="back" href={book.article ? "#/articles" : book.course ? "#/courses" : book.programming ? "#/programming" : book.folder ? folderPath(book.folder) : "#/"}>{book.article ? tr`Articles` : book.course ? tr`Courses` : book.programming ? tr`Programming` : book.folder?.split("/").at(-1) ?? tr`Library`}</a>
+      <span class="arrows">
+        {#snippet arrow(way: "back" | "on", to: string | undefined, says: string, d: string)}
+          <button disabled={!to} aria-label={says} title={says} onclick={() => tabs.step(way)}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path {d} fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
+        {/snippet}
+        {@render arrow("back", tabs.before, tabs.before ? tr`Back to ${named(tabs.before)}` : tr`Back`, "M13 8H3m4-4L3 8l4 4")}
+        {@render arrow("on", tabs.after, tabs.after ? tr`Forward to ${named(tabs.after)}` : tr`Forward`, "M3 8h10M9 4l4 4-4 4")}
+      </span></div>
     {#if apart(book) || book.article}<p class="book">{short(book)}</p>
     {:else}<div class="named"><p class="book">{short(book)}</p><Star id={book.id} title={short(book)} on={app.saved.star} /></div>
     {#key book.id}<BookTags />{/key}{/if}
@@ -44,16 +63,23 @@
     <button class="find" onclick={() => onpresent(false)}><span>{tr`Read as slides`}</span><kbd>S</kbd></button>{/if}
   </header>
 
+  {#if marked.length}
+    <details class="bookmarks" open={shown} ontoggle={(e) => { shown = e.currentTarget.open; if (shown) localStorage.removeItem("bookmarks"); else localStorage.setItem("bookmarks", "closed"); }}>
+      <summary>{tr`Bookmarks`} <span>{marked.length}</span></summary>
+      <ul>{#each marked as c (c.id)}<li><a href="#/{book.id}/{c.sections[0]!.id}" title={c.title}>{number(c)} {c.title}</a></li>{/each}</ul>
+    </details>
+  {/if}
+
   <nav bind:this={nav} aria-label={tr`Contents`}>
     {#each book.chapters as c, i (c.id)}
       {#if i > 0 && c.part !== book.chapters[i - 1]!.part}
         <p class="part">{c.part ?? tr`Reference`}</p>
       {/if}
-      <a class={["chapter", { open: c === here }]} aria-current={c.sections.length === 1 && c.sections[0]!.id === current && !book.reference && c.sections[0]!.title === c.title ? "page" : undefined} href="#/{book.id}/{c.sections[0]!.id}">
+      <div class="chapline"><a class={["chapter", { open: c === here }]} aria-current={c.sections.length === 1 && c.sections[0]!.id === current && !book.reference && c.sections[0]!.title === c.title ? "page" : undefined} href="#/{book.id}/{c.sections[0]!.id}">
         <span class="num">{number(c)}</span>
         <span>{c.title}</span>
         {#if whole(c) && count(c) >= whole(c)}<Tick />{:else if count(c)}<span class="n">{count(c)}/{whole(c)}</span>{/if}
-      </a>
+      </a>{#if !book.article}<Bookmark {c} open={c === here} />{/if}</div>
       {#if c === here}
         <ul>
           {#each !book.reference && c.sections.length === 1 && c.sections[0]!.title === c.title ? [] : c.sections as s, j (s.id)}

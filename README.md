@@ -203,6 +203,12 @@ The star on a cover, or beside a book's title when it's open, makes it a favorit
 - Capitals don't make a new tag: "philosophy" joins "Philosophy".
 - Both are kept in `superbooks.db`, so importing a book again doesn't undo them. Courses, Programming and articles don't have them.
 
+## Bookmarks and going back
+
+Point at a chapter in the sidebar and click its ribbon to bookmark it. Your bookmarks are listed above the contents; click **Bookmarks** to fold the list away. They're kept in `superbooks.db`.
+
+The arrows at the top of the sidebar go back to the page you were on before in this book, at the place where you left it, and forward again. Point at one to see where it leads. Each book has its own, for as long as its tab is open in this window.
+
 ## Reading time
 
 The sidebar shows how long the book will still take you, how long you've spent on it, and how long one of its paragraphs takes you. **Reading time**, at the top right of the library, lists this for every book, with your words a minute beside the average reader's.

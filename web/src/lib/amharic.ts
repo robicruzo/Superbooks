@@ -662,4 +662,12 @@ export const AMHARIC: Record<string, string> = {
   "This is a scan, a picture of each page, so its text can’t be selected or searched.": "ይህ ስካን ነው፤ እያንዳንዱ ገጽ ሥዕል ስለሆነ ጽሑፉን መምረጥ ወይም መፈለግ አይቻልም።",
   "No papers yet. Drop a PDF here or paste a DOI above, and the title, authors and journal are filled in for you.": "እስካሁን ምንም ጥናት የለም። PDF እዚህ ይልቀቁ ወይም ከላይ DOI ይለጥፉ፤ ርዕሱ፣ ደራሲዎቹና መጽሔቱ በራሳቸው ይሞላሉ።",
   "Back to page {0}": "ወደ ገጽ {0} ይመለሱ",
+  "Back": "ወደ ኋላ",
+  "Back to {0}": "ወደ {0} ይመለሱ",
+  "Forward": "ወደ ፊት",
+  "Forward to {0}": "ወደ {0} ይሂዱ",
+  "Bookmarks": "ዕልባቶች",
+  "Bookmark: {0}": "ዕልባት፦ {0}",
+  "Bookmark this chapter": "ለዚህ ምዕራፍ ዕልባት ያድርጉ",
+  "Remove bookmark": "ዕልባቱን ያስወግዱ",
 };

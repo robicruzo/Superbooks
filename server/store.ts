@@ -29,6 +29,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS folders (path TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS shelved (book TEXT PRIMARY KEY, folder TEXT); -- "" is the library itself
       CREATE TABLE IF NOT EXISTS stars (book TEXT PRIMARY KEY, at INTEGER);
+      CREATE TABLE IF NOT EXISTS bookmarks (book TEXT, chapter TEXT, at INTEGER, PRIMARY KEY (book, chapter));
       CREATE TABLE IF NOT EXISTS tags (book TEXT, tag TEXT COLLATE NOCASE, PRIMARY KEY (book, tag));
       CREATE TABLE IF NOT EXISTS sittings ( -- time spent reading. "paced" is the seconds that "words" took
         book TEXT, id TEXT, day INTEGER, seconds REAL, words INTEGER, paced REAL, PRIMARY KEY (book, id));
@@ -63,6 +64,7 @@ export class Store {
       at: all("SELECT block FROM last WHERE book = ?")[0]?.block || null,
       star: all("SELECT 1 FROM stars WHERE book = ?").length > 0,
       tags: this.tagged().get(book) ?? [],
+      bookmarks: all("SELECT chapter FROM bookmarks WHERE book = ?").map((r) => r.chapter),
       time: this.spent().get(book) ?? nothing(),
       all: this.spentInAll(),
     };
@@ -147,6 +149,10 @@ export class Store {
     if (on) this.db.query("INSERT OR IGNORE INTO stars VALUES (?, ?)").run(book, Date.now());
     else this.db.query("DELETE FROM stars WHERE book = ?").run(book);
   }
+  setBookmark(book: string, chapter: string, on: boolean) {
+    if (on) this.db.query("INSERT OR IGNORE INTO bookmarks VALUES (?, ?, ?)").run(book, chapter, Date.now());
+    else this.db.query("DELETE FROM bookmarks WHERE book = ? AND chapter = ?").run(book, chapter);
+  }
   /** Each book's tags, in alphabetical order. */
   tagged(): Map<string, string[]> {
     const out = new Map<string, string[]>();
@@ -195,7 +201,7 @@ export class Store {
   /** Everything written in a book or article. Words saved from it stay, without the way back. */
   forget(book: string) {
     this.db.transaction(() => {
-      for (const t of ["highlights", "notes", "answers", "marks", "graphs", "done", "last", "sittings"]) this.db.query(`DELETE FROM ${t} WHERE book = ?`).run(book);
+      for (const t of ["highlights", "notes", "answers", "marks", "graphs", "done", "last", "sittings", "bookmarks"]) this.db.query(`DELETE FROM ${t} WHERE book = ?`).run(book);
       this.putWords(this.words().filter((w) => w.at.startsWith(`${book}/`)).map((w) => ({ ...w, at: "" })));
     })();
   }

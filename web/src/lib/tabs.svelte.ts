@@ -5,6 +5,11 @@ import { app, go, short } from "./state.svelte";
 /** b: the block at the top of the screen, and how far down it was. */
 export interface Tab { id: string; title: string; path: string; at?: { b: string; y: number } }
 
+/** The pages of a book gone through in this window: the one on the screen, those before it, and those gone back from. The nearest is last. */
+interface Stop { page: string; at?: Tab["at"] }
+interface Trail { page: string; back: Stop[]; on: Stop[] }
+const trod = (): Record<string, Trail> => { try { return JSON.parse(sessionStorage.getItem("trails") ?? "{}"); } catch { return {}; } };
+
 const PAGES = new Set(["folder", "vocab", "time", "articles", "papers", "courses", "programming", "settings", "notes"]);
 const read = (): Tab[] => { try { return JSON.parse(localStorage.getItem("tabs") ?? "[]"); } catch { return []; } };
 /** How much of the screen the strip covers. */
@@ -20,9 +25,36 @@ class Tabs {
   here = $derived(app.route[0] === "notes" ? app.route.join("/") : app.route[0] === "papers" ? app.route.slice(0, 2).join("/") : app.route[0] ?? "");
   get = (id: string) => this.list.find((t) => t.id === id);
 
+  private trails = $state.raw(trod());
+  private setTrail(id: string, trail?: Trail) {
+    const { [id]: _, ...rest } = this.trails;
+    this.trails = trail ? { ...rest, [id]: trail } : rest;
+    sessionStorage.setItem("trails", JSON.stringify(this.trails));
+  }
+  private trail = $derived(this.trails[app.route[0] ?? ""]);
+  /** The pages that the arrows lead to. */
+  before = $derived(this.trail?.back.at(-1)?.page);
+  after = $derived(this.trail?.on.at(-1)?.page);
+  /** Goes back to the page before in this book, to the same place on it, or forward again. */
+  step(way: "back" | "on") {
+    this.mark();
+    const id = app.route[0]!, trail = this.trails[id], to = trail?.[way].at(-1), tab = this.get(id);
+    if (!trail || !to || !tab) return;
+    clearTimeout(settled);
+    const other = way === "back" ? "on" : "back";
+    this.setTrail(id, { ...trail, page: to.page, [way]: trail[way].slice(0, -1), [other]: [...trail[other], { page: trail.page, at: tab.at }] });
+    this.set(this.list.map((t) => (t === tab ? { ...t, path: `${id}/${to.page}`, at: to.at } : t)));
+    this.returning = id;
+    go(`${id}/${to.page}`);
+  }
+
   /** A page of a book is on the screen. */
   visit(page: string) {
-    const book = app.book!, path = `${book.id}/${page}`, was = this.get(book.id);
+    const book = app.book!, path = `${book.id}/${page}`, was = this.get(book.id), trail = this.trails[book.id];
+    // Another window can have the same tab on another page, so what was here comes from this window first.
+    const from = trail?.page ?? was?.path.slice(book.id.length + 1) ?? page;
+    if (from !== page) this.setTrail(book.id, { page, back: [...trail?.back ?? [], { page: from, at: was?.path === `${book.id}/${from}` ? was.at : undefined }].slice(-50), on: [] });
+    else if (!trail) this.setTrail(book.id, { page, back: [], on: [] });
     if (was?.path === path && was.title === short(book)) return;
     const tab = { id: book.id, title: short(book), path };
     this.set(was ? this.list.map((t) => (t.id === book.id ? { ...tab, at: was.path === path ? was.at : undefined } : t)) : [...this.list, tab]);
@@ -84,6 +116,7 @@ class Tabs {
     if (id === `notes/${localStorage.getItem("note")}`) localStorage.removeItem("note");
     const home = id.startsWith("notes/") ? "notes" : id.startsWith("papers/") ? "papers" : app.book?.id !== id ? "" : app.book.course ? "courses" : app.book.programming ? "programming" : "";
     this.set(this.list.filter((t) => t.id !== id));
+    this.setTrail(id);
     if (at !== id) return;
     const next = this.list[i] ?? this.list[i - 1];
     if (next) this.open(next.id); else go(home);
