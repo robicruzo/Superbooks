@@ -45,6 +45,8 @@ class App {
   saving = $state(false);
   told = $state.raw<{ url: string; step: "saving" | "saved" } | null>(null);      // what the page of a note says about it
   theme = $state(localStorage.getItem("theme") ?? "auto");
+  paper = $state(localStorage.getItem("paper") ?? "plain");      // the background
+  accent = $state(localStorage.getItem("accent") ?? "plum");
   font = $state(localStorage.getItem("font") ?? "");      // of the books' text; empty for the one it comes with
   size = $state(Number(localStorage.getItem("size")) || 1);
   editing = $state<string | null>(null);
@@ -377,6 +379,12 @@ class App {
     this.size = size;
     if (size !== 1) { localStorage.setItem("size", String(size)); document.documentElement.style.setProperty("--size", String(size)); }
     else { localStorage.removeItem("size"); document.documentElement.style.removeProperty("--size"); }
+  }
+  /** The background, or the color of titles, buttons and marks. */
+  setShade(which: "paper" | "accent", to: string) {
+    this[which] = to;
+    if (to === (which === "paper" ? "plain" : "plum")) { localStorage.removeItem(which); delete document.documentElement.dataset[which]; }
+    else { localStorage.setItem(which, to); document.documentElement.dataset[which] = to; }
   }
   setTheme(theme: string) {
     this.theme = theme;

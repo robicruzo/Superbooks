@@ -178,6 +178,10 @@ Choose what stands in for the hidden text there too: bars, nothing, a ■ where 
 
 A paragraph of more than 100 words is split between sentences, and the corner shows which part you're on (1/2). Headings stay with the paragraph after them, and pictures and tables with their captions. If a table is too tall for the screen, `Space` moves down it first.
 
+## Theme and color
+
+Under **Settings**, choose light or dark, a background (plain, cream, slate, or black and white) and a color for section titles, buttons, your progress and your bookmarks. Each background and color has a light and a dark version. The choices are kept in your browser. Highlights, links and code keep their own colors.
+
 ## Font and size
 
 The theme, and the choices you make with `P`, `B`, `R` and `T`, are under **Settings** too. A key and its setting are the same choice, so changing one changes the other.

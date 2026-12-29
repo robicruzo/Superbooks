@@ -3,6 +3,8 @@
   import { app, type Cover, type EndMark, type Reveal } from "./state.svelte";
 
   const FONTS = [["iowan", "Iowan Old Style"], ["charter", "Charter"], ["georgia", "Georgia"], ["libron", "Libron"], ["palatino", "Palatino"], ["seravek", "Seravek"], ["avenir", "Avenir Next"]] as const;
+  const PAPERS = [["plain", tr`Plain`], ["cream", tr`Cream`], ["slate", tr`Slate`], ["stark", tr`Black and white`]] as const;
+  const ACCENTS = [["plum", tr`Plum`], ["brick", tr`Brick`], ["ochre", tr`Ochre`], ["green", tr`Green`], ["teal", tr`Teal`], ["violet", tr`Violet`]] as const;
   const SIZES = [[0.9, tr`Smaller`], [1, tr`Regular`], [1.15, tr`Large`], [1.3, tr`Larger`], [1.5, tr`Largest`]] as const;
   /** The page's words are read once, so it loads again. What's still being saved goes first. */
   async function speak(to: Lang) {
@@ -52,11 +54,25 @@
     </fieldset>
   </section>
   <section>
-    <h2 id="theme">{tr`Theme`}</h2>
-    <fieldset class="choice" aria-labelledby="theme">
+    <h2>{tr`Theme and color`}</h2>
+    <fieldset class="choice">
+      <legend>{tr`Theme`}</legend>
       {#each [["auto", tr`Match Mac`], ["light", tr`Light`], ["dark", tr`Dark`]] as const as [is, name] (is)}
         <label><input type="radio" name="theme" value={is} checked={app.theme === is} onchange={() => app.setTheme(is)} />{name}</label>
       {/each}
+    </fieldset>
+    <fieldset class="choice shades">
+      <legend>{tr`Background`}</legend>
+      {#each PAPERS as [is, name] (is)}
+        <label><input type="radio" name="paper" value={is} checked={app.paper === is} onchange={() => app.setShade("paper", is)} /><i data-paper={is}></i>{name}</label>
+      {/each}
+    </fieldset>
+    <fieldset class="choice shades">
+      <legend>{tr`Color`}</legend>
+      {#each ACCENTS as [is, name] (is)}
+        <label><input type="radio" name="accent" value={is} checked={app.accent === is} onchange={() => app.setShade("accent", is)} /><i data-accent={is}></i>{name}</label>
+      {/each}
+      <p>{tr`For section titles, buttons, your progress and your bookmarks.`}</p>
     </fieldset>
   </section>
   <section>

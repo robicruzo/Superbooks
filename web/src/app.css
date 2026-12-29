@@ -22,6 +22,18 @@
   --sans: "Avenir Next", "Avenir", "Segoe UI", "STIX Two Text", system-ui, sans-serif;
   font: 400 18px/1.6 var(--serif);
 }
+:root { --keyword: light-dark(#8f1258, #e58bb9); }      /* in code, whatever the color: green is taken there */
+/* The backgrounds and colors to choose from in the settings. Text of every kind is at least 4.5 to 1 on each background. */
+[data-paper="plain"] { --paper: light-dark(#fcfcfb, #18191b); }
+[data-paper="cream"] { --paper: light-dark(#f8f1e3, #211d18); --side: light-dark(#eee5d3, #191612); --raised: light-dark(#fffaf0, #2c2721); --ink: light-dark(#2b261f, #e2dacb); --soft: light-dark(#665d4f, #a89f90); --line: light-dark(#ddd2bd, #3f382f); --orange: light-dark(#984f00, #f0ac5c); }
+[data-paper="slate"] { --paper: light-dark(#f2f5f8, #171c23); --side: light-dark(#e5eaf0, #10141a); --raised: light-dark(#ffffff, #222932); --ink: light-dark(#1f252d, #d7dde4); --soft: light-dark(#59626e, #97a1ad); --line: light-dark(#d0d8e1, #323b47); --orange: light-dark(#984f00, #f0ac5c); }
+[data-paper="stark"] { --paper: light-dark(#ffffff, #000000); --side: light-dark(#f4f4f4, #0c0c0c); --raised: light-dark(#ffffff, #191919); --ink: light-dark(#000000, #f5f5f5); --soft: light-dark(#555555, #a8a8a8); --line: light-dark(#d0d0d0, #3a3a3a); }
+[data-accent="plum"] { --plum: light-dark(#8f1258, #e58bb9); }
+[data-accent="brick"] { --plum: light-dark(#9b3015, #f0957c); --strand: light-dark(#0f629b, #7dbbe6); }
+[data-accent="ochre"] { --plum: light-dark(#7a5200, #dfb54e); --strand: light-dark(#8f1258, #e58bb9); }
+[data-accent="green"] { --plum: light-dark(#23653a, #86c997); }
+[data-accent="teal"] { --plum: light-dark(#0c6168, #6cc5cc); }
+[data-accent="violet"] { --plum: light-dark(#5b3a9e, #b9a2f0); }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 
@@ -325,7 +337,7 @@ div.code { position: relative; margin: 0 0 20px; }
 .code:hover > button, .code > button:focus-visible { opacity: 1; }
 .k-co { color: var(--soft); }
 .k-st, .k-ss, .k-ch { color: light-dark(#2c6e3a, #8fcf9c); }
-.k-kw, .k-cf, .k-im { color: var(--plum); }
+.k-kw, .k-cf, .k-im { color: var(--keyword); }
 .k-fu, .k-bu { color: var(--blue); }
 .k-dt { color: light-dark(#1d6b73, #7cc4cc); }
 .k-dv, .k-fl, .k-cn, .k-bn { color: var(--orange); }
@@ -740,6 +752,9 @@ textarea::placeholder { color: var(--soft); }
 .settings .choice { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
 .settings .choice legend { float: left; width: 100%; margin-bottom: 8px; font: 500 15px/1.5 var(--sans); }
 .settings .choice label { display: flex; align-items: center; padding: 8px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); font: 17px/1.4 var(--serif); cursor: pointer; }
+.settings .choice.shades label { gap: 9px; font: 15px/1.4 var(--sans); }
+.shades i { width: 18px; height: 18px; border-radius: 50%; background: var(--plum); }
+.shades i[data-paper] { border: 1px solid var(--soft); background: var(--paper); }
 .settings .choice.sizes label { font: 15px/1.4 var(--sans); }
 .settings .choice label:hover { border-color: var(--soft); }
 .settings .choice label:has(:checked) { border-color: var(--plum); box-shadow: 0 0 0 1px var(--plum); }
@@ -998,7 +1013,9 @@ article .word-pop p { margin: 0 0 8px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01s !important; transition: none !important; } }
 
-/* Diagrams are pictures on white, so dark mode inverts them and turns the hues back */
+/* Diagrams are pictures on white, which takes the color of the page */
+:is(figure:not(.photo) img, .pic) { mix-blend-mode: multiply; }
+/* and dark mode inverts them and turns the hues back */
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(figure:not(.photo) img, .pic) { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; } }
 :root[data-theme="dark"] :is(figure:not(.photo) img, .pic) { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
 
