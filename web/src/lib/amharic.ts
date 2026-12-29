@@ -592,4 +592,7 @@ export const AMHARIC: Record<string, string> = {
   "Read the page full screen": "ገጹን በሙሉ ስክሪን ያንብቡ",
   "The same choices count when you read the page full screen, with D.": "እነዚህ ምርጫዎች በ D ገጹን በሙሉ ስክሪን ሲያነቡም ይሠራሉ።",
   "light a sentence": "ዓረፍተ ነገር ያብሩ",
+  "Page {0}": "ገጽ {0}",
+  "Pages": "ገጾች",
+  "Pages, below the shelf": "ገጾች፣ ከመደርደሪያው ሥር",
 };

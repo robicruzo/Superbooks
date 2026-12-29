@@ -39,3 +39,12 @@ export function sortFolders<T extends { name: string; held: BookSummary[] }>(fol
   const latest = (f: T) => Math.max(0, ...f.held.map((b) => b[by] ?? 0));
   return [...folders].sort((a, b) => (latest(a) ? 0 : 1) - (latest(b) ? 0 : 1) || turn * (latest(b) - latest(a)) || name(a, b));
 }
+
+/** Whole rows, whether five, four or two stand in one. */
+export const PAGE = 20;
+/** What one page of the shelf shows, folders first. A page past the end is the last one. */
+export function onPage<F, B>(folders: F[], books: B[], page: number, size = PAGE) {
+  const pages = Math.max(1, Math.ceil((folders.length + books.length) / size)), at = Math.min(Math.max(page, 1), pages);
+  const from = (at - 1) * size, to = at * size, n = folders.length;
+  return { pages, page: at, folders: folders.slice(from, to), books: books.slice(Math.max(0, from - n), Math.max(0, to - n)) };
+}

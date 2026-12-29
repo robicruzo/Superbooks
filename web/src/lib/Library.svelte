@@ -2,13 +2,13 @@
   import Logo from "./Logo.svelte";
   import { books as many, lasting, locale, tr, word } from "./lang";
   import type { BookSummary, Reading } from "../../../server/types";
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import ChooseBooks from "./ChooseBooks.svelte";
   import Star from "./Star.svelte";
   import Tags from "./Tags.svelte";
   import { findBooks } from "./find";
   import Passages from "./Passages.svelte";
-  import { minutesLeft, plainTitle, sortBooks, sortFolders, SORTS, type Sort } from "./sort";
+  import { minutesLeft, onPage, plainTitle, sortBooks, sortFolders, SORTS, type Sort } from "./sort";
   import { apart, app, folderPath } from "./state.svelte";
 
   let { folder }: { folder?: string } = $props();
@@ -20,7 +20,7 @@
   let passage = $state("");      // the address of the first one
   // Favorites, as "*", and tags. Picking some shows the books that have them all, from every folder.
   let picked = $state<string[]>(untrack(() => folder) ? [] : history.state?.picked ?? []);
-  $effect(() => { if (query !== (history.state?.query ?? "") || picked.join() !== (history.state?.picked ?? []).join()) history.replaceState({ query, picked: [...picked] }, ""); });
+  $effect(() => { if (query !== (history.state?.query ?? "") || picked.join() !== (history.state?.picked ?? []).join()) history.replaceState({ query, picked: [...picked], page }, ""); });
   const has = (b: BookSummary, p: string) => (p === "*" ? b.star : b.tags?.includes(p));
   const own = $derived((app.shelf ?? []).filter((b) => !apart(b)));
   const matches = $derived(own.filter((b) => picked.every((p) => has(b, p))));
@@ -56,6 +56,23 @@
     const names = app.folders.filter((f) => f.startsWith(under) && !f.slice(under.length).includes("/")).map((f) => f.slice(under.length));
     return sortFolders(names.map((name) => ({ name, path: under + name, held: inside(under + name) })), sort, back);
   });
+
+  // The shelf goes on over pages. Another search, choice or order starts again from the first.
+  let page = $state<number>(history.state?.page ?? 1);
+  const shelf = $derived(onPage(folders, books, page));
+  const listed = $derived([query.trim(), ...picked, sort, back].join("\n"));
+  let before = untrack(() => listed);
+  $effect.pre(() => { if (listed !== before) { before = listed; page = 1; } });
+  $effect(() => { if (page !== (history.state?.page ?? 1)) history.replaceState({ ...history.state, page }, ""); });
+  let numbers = $state<HTMLElement>();
+  /** From the numbers below the shelf, the next page is read from its top. */
+  async function turn(to: number, below: boolean) {
+    page = to;
+    if (!below) return;
+    await tick();
+    numbers?.scrollIntoView();
+    numbers?.querySelector<HTMLElement>("[aria-current]")?.focus({ preventScroll: true });
+  }
   const trail = $derived(folder?.split("/") ?? []);
   const above = $derived(trail.slice(0, -1).join("/"));
   const exists = $derived(!folder || app.folders.includes(folder));
@@ -110,6 +127,14 @@
 </script>
 
 <svelte:window onkeydown={keys} />
+
+{#snippet pages(below: boolean)}
+  {#if shelf.pages > 1}
+    {#snippet buttons()}{#each { length: shelf.pages }, i}<button aria-label={tr`Page ${i + 1}`} aria-current={shelf.page === i + 1 ? "page" : undefined} onclick={() => turn(i + 1, below)}>{i + 1}</button>{/each}{/snippet}
+    {#if below}<nav class="pages" aria-label={tr`Pages, below the shelf`}>{@render buttons()}</nav>
+    {:else}<nav class="pages" aria-label={tr`Pages`} bind:this={numbers}>{@render buttons()}</nav>{/if}
+  {/if}
+{/snippet}
 
 <main class="library">
   {#if folder}<a class="back" href="#/">{tr`Library`}</a>{#each trail.slice(0, -1) as name, i}<a class="back" href={folderPath(trail.slice(0, i + 1).join("/"))}>{name}</a>{/each}{/if}
@@ -192,8 +217,9 @@
     <p>{tr`This folder is empty.`}</p>
   {/if}
   {#if doing !== "choose" && (doing !== "tags" || found) && (folders.length || books.length)}
+  {@render pages(false)}
   <ul>
-    {#each folders as { name, path, held } (path)}
+    {#each shelf.folders as { name, path, held } (path)}
       <li>
         <a href={folderPath(path)}>
           <span class="cover stack">{#each held.slice(0, 3) as b (b.id)}<img src="/api/fig/{b.id}/cover.png" alt="" />{:else}<span class="empty"></span>{/each}</span>
@@ -202,7 +228,7 @@
         </a>
       </li>
     {/each}
-    {#each books as b (b.id)}
+    {#each shelf.books as b (b.id)}
       <li>
         <a href="#/{b.id}" title={[b.title, b.edition, b.done ? tr`${b.done} of ${b.sections} sections complete` : ""].filter(Boolean).join("\n")}>
           <span class="cover">{#if apart(b)}<span class="leaf">{b.course?.code ?? b.programming!.about}</span>{:else}<img src="/api/fig/{b.id}/cover.png" alt="" />{/if}</span>
@@ -215,6 +241,7 @@
       </li>
     {/each}
   </ul>
+  {@render pages(true)}
   {/if}
   {#if found}<Passages {query} bind:first={passage} />{/if}
 </main>

@@ -38,6 +38,7 @@ Superbooks can import these books, and works out which one you gave it:
 - John Steinbeck's *East of Eden*, Alexandre Dumas's *The Count of Monte Cristo* (tr. Robin Buss, Penguin Classics) with its introduction and notes, and Victor Hugo's *Les Misérables* (tr. Isabel F. Hapgood, Project Gutenberg) with its illustrations and notes, each from its EPUB
 - Bewketu Seyoum's *ከአሜን ባሻገር*, in Amharic, from an EPUB made with Mistral's OCR, with its photographs and notes
 - Albert Camus's collected works, from Delphi Classics' EPUB, as eleven books in a folder of their own: the three novels, the stories, the plays, the essays, *The Myth of Sisyphus* and *The Rebel*
+- Henry James's complete works, from Delphi Classics' EPUB, as fifty-one books in a folder of their own: the novels, the tales, the plays, the travels, the essays, the memoirs, the letters, and what others wrote on him
 - Franz Kafka, from an EPUB that joins four editions, as four books in a folder of their own: *The Trial*, *The Castle*, *Amerika* and *The Complete Stories*
 - *Imagined Communities* by Benedict Anderson, revised edition, 2006, from its EPUB
 - Max Weber's *Politics as a Vocation*, translated by H. H. Gerth and C. Wright Mills, from the Internet Archive's EPUB
@@ -70,6 +71,9 @@ Superbooks can import these books, and works out which one you gave it:
 - Simon Blackburn's *Think*, from the Internet Archive's scan. As with Higham, the first import takes some minutes
 - Stephen King's *On Writing*, from Scribner's EPUB
 - Vladimir Nabokov's *Lolita*, from an EPUB that had lost some 800 of its dashes. `importer/lolita_repairs.py` puts them back
+- Lane Greene's *You Are What You Speak* and *Talk on the Wild Side*, James Turner's *Philology*, and *Roget's Thesaurus of Words for Writers*, from their EPUBs
+- Charles Wheelan's *Naked Economics* and *Naked Money*, in the Economics folder, and David Spiegelhalter's *The Art of Statistics*, from their EPUBs
+- Five of Oxford's Very Short Introductions: Ritchie Robertson's *Kafka* and Jonathan Culler's *Literary Theory*, from their PDFs, and Roger Scruton's *Kant*, David Miller's *Political Philosophy* and Steve Bruce's *Sociology*, from EPUBs. *Kafka* goes in the Franz Kafka folder, and the rest in one called Very Short Introductions
 - Isaiah Berlin's works, ten of them. Give it the folder that holds them: `superbooks import berlin`
 - *Oromo Newspaper Reader, Grammar Sketch, and Lexicon*, 1996. Give it the folder that holds the three parts as Mistral OCR saved them: `superbooks import "Oromo newspaper reader"`
 
@@ -187,7 +191,7 @@ Choose **New folder** in the library, name it, and tick the books to put in it. 
 - Deleting a folder never deletes books. What it holds moves up a level.
 - Folders that came with an import work the same way. Your arrangement is kept in `superbooks.db`, so importing a book again doesn't undo it.
 
-**Sort by**, on the right, puts books in order of title, author, date added, last read, length, time left or time spent. Choose the words beside it to turn the order around. The choice covers the library and every folder, and is kept in your browser.
+A shelf with more than 20 books and folders goes on over pages. The numbers above and below it turn them. **Sort by**, on the right, puts books in order of title, author, date added, last read, length, time left or time spent. Choose the words beside it to turn the order around. The choice covers the library and every folder, and is kept in your browser.
 
 ## Favorites and tags
 

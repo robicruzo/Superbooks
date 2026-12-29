@@ -18,7 +18,7 @@ BLOCKS = {"p", "h2", "h3", "h4", "h5", "blockquote", "li", "td"}
 
 class Reader(HTMLParser):
     """One file as blocks. A link is kept as a mark: "@id". Each letter of Aron also carries its page, "#n"."""
-    MARKS = {"em": "i", "i": "i", "strong": "b", "b": "b", "sup": "sup"}
+    MARKS = {"em": "i", "i": "i", "strong": "b", "b": "b", "sup": "sup", "sub": "sub"}
     def __init__(self, paged=False): super().__init__(); self.out, self.on, self.stack, self.ids, self.paged, self.page = [], None, [], [], paged, "0"
 
     def handle_starttag(self, tag, attrs):
@@ -66,7 +66,7 @@ def swap(chars, pattern, new):
 
 
 class Ideas(Novel):
-    paged = False
+    paged = False; MARK = r"\s*[\d*]+\s*"                        # what a link to a note says
 
     def source(self, name): return self.z.read(name).decode()
 
@@ -81,7 +81,7 @@ class Ideas(Novel):
             for c, ms in p["c"]:
                 for m in ms:
                     if m[0] == "@": links[m] = links.get(m, "") + c
-            p["c"] = self.tidy(trim(strip(p["c"], *(m for m, t in links.items() if not re.fullmatch(r"\s*[\d*]+\s*", t)))))      # only links to notes count
+            p["c"] = self.tidy(trim(strip(p["c"], *(m for m, t in links.items() if not re.fullmatch(self.MARK, t)))))      # only links to notes count
         return [p for p in r.out if p.get("c") or p["tag"] in ("tr", "img")]
 
     def tidy(self, chars): return strip(chars, "sc")

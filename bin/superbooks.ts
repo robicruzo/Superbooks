@@ -27,7 +27,8 @@ superbooks import <pdf>    add a book: "Style" (13th edition), "The Power of Log
                            "How to Think About Abstract Algebra"
                            "Strangers in the Land"
                            Nietzsche's "On the Genealogy of Morality"
-                           or Charles E. Lindblom's "The Market System"
+                           Charles E. Lindblom's "The Market System", or the Very
+                           Short Introductions to Kafka and literary theory
 superbooks import <epub>   add Richard Overy's "Blood and Ruins", or Carter and Poston's
                            "A Critical Introduction to Knowledge-How",
                            "Imagined Communities", Weber's "Politics as a Vocation",
@@ -40,7 +41,13 @@ superbooks import <epub>   add Richard Overy's "Blood and Ruins", or Carter and 
                            Sosis's "Too Weird to Believe, Too Plausible to Deny",
                            Tooze's "The Wages of Destruction", Tetlock and Belkin's
                            "Counterfactual Thought Experiments in World Politics",
-                           the complete works of Orwell, Hemingway, Camus or Kafka,
+                           Turner's "Philology", Lane Greene's two books on language,
+                           "Roget's Thesaurus of Words for Writers",
+                           "Naked Economics", "Naked Money", "The Art of Statistics",
+                           the Very Short Introductions to Kant, sociology and
+                           political philosophy,
+                           the complete works of Orwell, Hemingway, Camus, Kafka
+                           or Henry James,
                            or an introduction to economics:
                            "Economics Without Illusions", "Economics: The User's
                            Guide", "Good Economics for Hard Times",

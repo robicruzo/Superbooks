@@ -74,7 +74,7 @@ button { cursor: pointer; }
 .library .resume strong { font-size: 17px; }
 .resume small { color: var(--soft); font: 14px/1.4 var(--sans); }
 .library .passages { margin-top: 8px; }
-.library ul + .passages { margin-top: 44px; }
+.library :is(ul, .pages) + .passages { margin-top: 44px; }
 .library .passages h2 { margin: 0 0 4px; font: 600 21px/1.35 var(--serif); }
 .library .passages .tally { margin: 0 0 24px; }
 .passages section { max-width: 720px; margin-bottom: 30px; }
@@ -99,6 +99,11 @@ button { cursor: pointer; }
 .choose label span { grid-column: 2; color: var(--soft); font: 14px/1.45 var(--sans); }
 .choose .list p { margin: 0; padding: 14px; }
 .choose .arrange { margin: 0; }
+.pages { display: flex; flex-wrap: wrap; gap: 4px; margin: -8px 0 16px -11px; scroll-margin-top: 72px; }
+.pages button { min-width: 36px; height: 36px; padding: 0 6px; border: 0; border-radius: 6px; background: none; color: var(--soft); font: 15px/1 var(--sans); font-variant-numeric: tabular-nums; }
+.pages button:hover { background: var(--side); color: var(--ink); }
+.pages button[aria-current] { background: light-dark(#0000000f, #ffffff1a); color: var(--ink); font-weight: 600; }
+.library ul + .pages { margin: 28px 0 0 -11px; }
 /* Covers stand on a board that runs the full width, even under a short row. */
 .library ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 36px 28px; overflow: hidden; margin: 0 -16px; padding: 0 16px 8px; }
 .library li { position: relative; }
