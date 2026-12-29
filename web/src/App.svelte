@@ -53,7 +53,7 @@
   $effect(() => { if ((app.slides || app.full) && (!bookId || ready && page && !section)) app.present(false); });
   $effect(() => {
     const name = section?.title ?? (chapter ? tr`Notes on ${chapter.title}` : page === "notes" ? tr`All notes` : page === "missed" ? (app.book?.graphs ? tr`Come back to these` : tr`Missed items`) : "");
-    document.title = notes ? (app.route[1] ? `${app.route.at(-1)} · Superbooks` : tr`Notes · Superbooks`) : articles ? tr`Articles · Superbooks` : papers ? tr`Papers · Superbooks` : vocab ? tr`Vocab · Superbooks` : time ? tr`Reading time · Superbooks` : courses ? tr`Courses · Superbooks` : programming ? tr`Programming · Superbooks` : settings ? tr`Settings · Superbooks` : app.book && name ? app.book.article && section ? name : `${name} · ${short(app.book)}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
+    document.title = notes ? (app.route[1] ? `${app.route.at(-1)} · Superbooks` : tr`Notes · Superbooks`) : articles ? tr`Articles · Superbooks` : papers ? app.papers?.find((p) => p.id === app.route[1])?.title ?? tr`Papers · Superbooks` : vocab ? tr`Vocab · Superbooks` : time ? tr`Reading time · Superbooks` : courses ? tr`Courses · Superbooks` : programming ? tr`Programming · Superbooks` : settings ? tr`Settings · Superbooks` : app.book && name ? app.book.article && section ? name : `${name} · ${short(app.book)}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
   });
 
   function keys(e: KeyboardEvent) {
@@ -86,7 +86,7 @@
 {:else if articles}
   {#key app.route[1]}<Articles page={app.route[1]} />{/key}
 {:else if papers}
-  <Papers page={app.route[1]} />
+  <Papers page={app.route[1]} spot={app.route.slice(2)} />
 {:else if vocab}
   {#key app.route[1]}<Vocab page={app.route[1]} />{/key}
 {:else if time}

@@ -247,12 +247,24 @@ Select a word or short phrase while reading and choose **Add to vocab**. On a Ma
 
 **Papers**, at the top right of the library, is a catalogue of journal articles and other papers. Paste a DOI, or a link with one in it, and choose **Add paper**. The title, authors, journal and the rest are filled in.
 
+To read a paper here, drop its PDF on the page, or choose **Add PDFs**. Superbooks looks for the DOI on its first pages and fills in the details. If it finds none, the paper is added with its title as best it can tell, and you can paste the DOI there. For a paper that's already in the catalogue, drop the PDF on its page.
+
+The PDF opens as its real pages, in a tab, at the place you left it:
+
+- Select text to highlight it, add a note, or choose **Quote in notes**, which copies it into the paper's notes with a link back to the spot. Click a highlight to change or remove it.
+- Your notes and highlights are beside the pages. **Notes** hides them.
+- `⌘F` finds words in the paper, and the library's search covers its text. **Dark pages** turns the colors over.
+- A link to a reference or figure leaves a **Back to page** button.
+- Focus mode, slides and redaction don't work on PDFs. A scan can be read, but its text can't be selected or searched. A PDF locked with a password can't be added.
+
+About the catalogue:
+
 - The details come from doi.org, which is sent only the DOI. arXiv and JSTOR addresses work too, as long as the paper has a DOI.
 - Records have gaps: an abstract is often missing, and JSTOR's may give only the first page. **Edit details** corrects them, and **Add by hand** is for papers without a DOI.
 - Each paper has its own notes. `@` and `[[` find papers from any note, and **Linked from** lists the notes that mention one.
 - **Copy** puts the citation on the clipboard in APA, Chicago or MLA, with its italics. Titles keep the capitals they came with, so APA's may need lowering.
 - **Export BibTeX** downloads the whole catalogue. Your notes on papers are in the library's **Export**, under **Notes and highlights**.
-- Papers are kept in `superbooks.db`. The papers themselves aren't downloaded.
+- Papers are kept in `superbooks.db`, and their PDFs in `~/.superbooks/papers`. Superbooks doesn't download PDFs for you. The PDF of a paper you delete goes to `papers/.trash`.
 
 ## Writing notes
 
@@ -291,7 +303,7 @@ The search box in the library finds titles and authors, and under them passages 
 
 On a Mac, `superbooks autostart on` keeps the reader running in the background, so http://localhost:4321 works without a terminal, also after a restart. `superbooks autostart off` undoes it. After an update to the app itself, run `superbooks autostart on` again to restart it. New books only need a page reload.
 
-Books and notes live in `~/.superbooks`, outside this repository. `superbooks.db` holds what you write in books, `notes` holds the notes outside them and `articles` holds your articles, so back up all three. `search.db` is only an index of the text, and is made again if you delete it. To get your notes as Markdown, open **All notes**, or one chapter's notes, and choose **Export as Markdown**.
+Books and notes live in `~/.superbooks`, outside this repository. `superbooks.db` holds what you write in books, `notes` holds the notes outside them and `articles` holds your articles and `papers` holds your PDFs, so back up all four. `search.db` is only an index of the text, and is made again if you delete it. To get your notes as Markdown, open **All notes**, or one chapter's notes, and choose **Export as Markdown**.
 
 Importing a book again keeps your notes. Highlights find their words again if the text moved within its paragraph.
 

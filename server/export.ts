@@ -1,5 +1,6 @@
 import { every } from "./texts";
-import type { Block, Book, Graph, PlateLine, Run, Saved } from "./types";
+import { inOrder, plainCite, type Paper } from "./papers";
+import type { Block, Book, Graph, Highlight, PlateLine, Run, Saved } from "./types";
 
 const quote = (s: string) => s.split("\n").map((l) => `> ${l}`).join("\n");
 
@@ -52,6 +53,18 @@ export function exportMarkdown(book: Book, saved: Saved, only?: string, home = "
     if (part.length) out.push(`## ${ch.label ? `${ch.label}: ` : ""}${ch.title}`, "", ...part);
   }
   if (out.length === 2) out.push("Nothing here yet.", "");
+  return out.join("\n");
+}
+
+/** A paper's citation, your notes on it, and what you highlighted in its PDF. */
+export function paperMarkdown(p: Paper, highlights: Highlight[], home = ""): string {
+  const out = [`# ${p.title}`, "", plainCite(p, "apa"), ""];
+  if (p.note.trim()) out.push(p.note.trim().replaceAll("](#/", `](${home}/#/`), "");
+  if (highlights.length) out.push("## Highlights", "");
+  for (const h of inOrder(highlights)) {
+    out.push(quote(h.spans.map((s) => s.q).join(" ")), ">", `> Page ${h.spans[0]!.p}`, "");
+    if (h.note.trim()) out.push(h.note.trim(), "");
+  }
   return out.join("\n");
 }
 

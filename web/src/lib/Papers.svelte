@@ -1,11 +1,13 @@
 <script lang="ts">
-  import { byline, blankPaper, everyone, type Found, type Paper } from "../../../server/papers";
   import { tr } from "./lang";
   import PaperForm from "./PaperForm.svelte";
   import PaperPage from "./PaperPage.svelte";
+  import { untrack } from "svelte";
   import { app, go } from "./state.svelte";
+  import { tabs } from "./tabs.svelte";
+  import { blankPaper, byline, doisIn, everyone, type Found, type Paper } from "../../../server/papers";
 
-  let { page }: { page?: string } = $props();
+  let { page, spot = [] }: { page?: string; spot?: string[] } = $props();
   const papers = $derived(app.papers ?? []);
   const open = $derived(page && page !== "add" ? papers.find((p) => p.id === page) : undefined);
 
@@ -30,7 +32,51 @@
     field?.focus();
   }
   async function byHand(p: Found) { const now = await add(p); if (now) go(`papers/${now.id}`); }
-  function drop(p: Paper) { app.dropPaper(p.id); gone = p; go("papers"); }
+
+  // A paper's tab follows its title.
+  $effect(() => { if (open && tabs.get(`papers/${open.id}`)) { const { id, title } = open; untrack(() => tabs.visitPaper(id, title)); } });
+
+  // PDFs dropped on the page or chosen. Each is read here first, to find out which paper it is.
+  let reading = $state(""), over = $state(false), added = $state(0), odd = $state.raw<{ name: string; why: string; id?: string }[]>([]);
+  async function take(files: File[], onto?: Paper) {
+    files = files.filter((f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name));
+    if (reading || !files.length) return;
+    said = ""; had = gone = null; added = 0; odd = [];
+    const trouble: typeof odd = [];
+    let last = "";
+    const { readPdf } = await import("./pdf");
+    for (const [i, file] of files.entries()) {
+      reading = files.length > 1 ? tr`Adding ${i + 1} of ${files.length}: ${file.name}` : tr`Adding ${file.name}`;
+      const got = await readPdf(file).catch((e) => (e?.name === "PasswordException" ? "locked" : null));
+      if (!got || got === "locked") { trouble.push({ name: file.name, why: got ? tr`It’s locked with a password.` : tr`It couldn’t be read as a PDF.` }); continue; }
+      let paper = onto, known = true;
+      if (!paper) {
+        const dois = doisIn(got.start).slice(0, 4), found = dois.length ? await app.addPaper({ dois, page: got.start.slice(0, 200_000) }) : "";
+        if (typeof found === "string") {
+          const now = await app.addPaper({ ...blankPaper(), title: got.title });
+          if (typeof now === "string") { trouble.push({ name: file.name, why: now }); continue; }
+          paper = "had" in now ? now.had : now.paper; known = false;
+        } else if ("had" in found) {
+          paper = found.had;
+          if (paper.pdf) { trouble.push({ name: file.name, why: tr`Already in your papers`, id: paper.id }); continue; }
+        } else paper = found.paper;
+      }
+      if (!(await app.attachPdf(paper.id, file, got.pages))) { trouble.push({ name: file.name, why: tr`This couldn’t be saved. Check that Superbooks is running, then try again.` }); continue; }
+      added++;
+      if (!known) trouble.push({ name: paper.title, why: tr`Its details weren’t found, so they need filling in`, id: paper.id });
+      last = known ? paper.id : `${paper.id}/details`;
+    }
+    reading = ""; query = ""; odd = trouble;
+    if (files.length === 1 && last) { if (last.endsWith("/details")) odd = []; go(`papers/${last}`); }
+  }
+  const files = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
+  function dropped(e: DragEvent) {
+    if (!files(e)) return;
+    e.preventDefault(); over = false;
+    void take([...e.dataTransfer!.files], open && !open.pdf ? open : undefined);
+  }
+
+  function drop(p: Paper) { tabs.close(`papers/${p.id}`); app.dropPaper(p.id); gone = p; go("papers"); }
 
   const surname = (p: Paper) => p.authors[0]?.family || p.authors[0]?.given || "";
   const plain = (s: string) => s.replace(/^(The|A|An) /, "");
@@ -54,8 +100,20 @@
   {#if had}<p class="none" role="status">{tr`Already in your papers:`} <a href="#/papers/{had.id}">{had.title}</a></p>{/if}
 {/snippet}
 
-{#if open}
-  {#key open.id}<PaperPage paper={open} ondrop={() => drop(open)} />{/key}
+{#snippet news()}
+  {#if reading}<p class="none" role="status">{reading}</p>{/if}
+  {#if added > 1}<p class="none" role="status">{tr`Added ${added} PDFs.`}</p>{/if}
+  {#each odd as o}<p class="none" role="alert">{o.name}: {#if o.id}<a href="#/papers/{o.id}/details">{o.why}</a>{:else}{o.why}{/if}</p>{/each}
+{/snippet}
+
+<svelte:window ondragover={(e) => { if (files(e)) { e.preventDefault(); over = true; } }} ondragleave={(e) => { if (!e.relatedTarget) over = false; }} ondrop={dropped} />
+{#if over}<div class="landing"><p>{open && !open.pdf ? tr`Drop the PDF of this paper` : tr`Drop PDFs to add them`}</p></div>{/if}
+
+{#if open?.pdf && spot[0] !== "details"}
+  {#if reading || odd.length}<div class="vocab papers news">{@render news()}</div>{/if}
+  {#await import("./PdfReader.svelte") then { default: PdfReader }}{#key `${open.id} ${open.pdf}`}<PdfReader paper={open} {spot} />{/key}{/await}
+{:else if open}
+  {#key open.id}<PaperPage paper={open} ondrop={() => drop(open)} onfile={(f) => void take([f], open)} note={news} />{/key}
 {:else}
   <main class="vocab papers">
     {#if page === "add"}
@@ -71,7 +129,9 @@
         <form class="tools" onsubmit={fetchIt}>
           <input aria-label={tr`DOI or link`} placeholder={tr`Paste a DOI or a link with one in it`} bind:value={link} bind:this={field} autocomplete="off" spellcheck="false" />
           <button class="button" disabled={busy || !link.trim()}>{busy ? tr`Fetching…` : tr`Add paper`}</button>
+          <label class="button second pdf">{tr`Add PDFs`}<input type="file" accept="application/pdf,.pdf" multiple onchange={(e) => { const all = [...e.currentTarget.files ?? []]; e.currentTarget.value = ""; void take(all); }} /></label>
         </form>
+        {@render news()}
         {@render trouble()}
         {#if gone}<p class="none" role="status">{tr`Deleted “${gone.title}”.`} <button class="quiet" onclick={() => { app.putPaper(gone!); gone = null; }}>{tr`Undo`}</button></p>{/if}
         <div class="tools">
@@ -88,11 +148,11 @@
           {#each shown.slice(0, room) as p (p.id)}
             <li>
               <a class="what" href="#/papers/{p.id}">{p.title}</a>
-              <span class="none">{#if p.authors.length}{byline(p.authors)}{p.within || p.publisher || p.year ? ", " : ""}{/if}{#if p.within}<i>{p.within}</i>{:else}{p.publisher}{/if}{(p.within || p.publisher) && p.year ? ", " : ""}{p.year}</span>
+              <span class="none">{#if p.pdf}<span class="has">PDF</span>{/if}{#if p.authors.length}{byline(p.authors)}{p.within || p.publisher || p.year ? ", " : ""}{/if}{#if p.within}<i>{p.within}</i>{:else}{p.publisher}{/if}{(p.within || p.publisher) && p.year ? ", " : ""}{p.year}</span>
             </li>
           {/each}
         </ul>
-        {#if !papers.length}<p class="none">{tr`No papers yet. Paste a DOI above, and the title, authors and journal are filled in for you.`}</p>{:else if !shown.length}<p class="none">{tr`No papers match.`}</p>{/if}
+        {#if !papers.length}<p class="none">{tr`No papers yet. Drop a PDF here or paste a DOI above, and the title, authors and journal are filled in for you.`}</p>{:else if !shown.length}<p class="none">{tr`No papers match.`}</p>{/if}
         {#if shown.length > room}<button class="quiet" onclick={() => (room += 200)}>{tr`Show more (${shown.length - room})`}</button>{/if}
       {/if}
     {/if}

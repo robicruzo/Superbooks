@@ -18,6 +18,7 @@ const spaced = (runs: Run[]) => runs.map(([t, m]) => (m.split(" ").includes("sup
 function* passages(book: Book, read = plain): Generator<{ c: Chapter; s: Section; block: string; text: string }> {
   for (const c of book.chapters) for (const s of c.sections) {
     if (s.extra) continue;
+    if (book.paper) { for (const [block, text] of texts(s, read)) yield { c, s, block, text }; continue; }
     if (s === c.sections[0] && c.title !== s.title) yield { c, s, block: "", text: c.title };
     yield { c, s, block: "", text: s.title };
     for (const [block, text] of texts(s, read)) yield { c, s, block, text };
@@ -70,9 +71,9 @@ export function excerpt(text: string, q: Query, before = 80, after = 170): [stri
   return out;
 }
 
-const short = (b: Book) => (b.article ? b.title : b.title.split(":")[0]!);
+const short = (b: Book) => (b.article || b.paper ? b.title : b.title.split(":")[0]!);
 const named = (c: Chapter) => (c.label ? `${c.label}: ${c.title}` : c.title);
-const within = (c: Chapter, s: Section) => `${c.label || c.title}${s.title !== c.title ? `, ${s.title}` : ""}`;
+const within = (c: Chapter, s: Section) => (c.id === "p" ? s.title : `${c.label || c.title}${s.title !== c.title ? `, ${s.title}` : ""}`);
 const credit = (p: Paper) => [byline(p.authors), p.year].filter(Boolean).join(", ");
 const about = (p: Paper) => `${p.title} ${everyone(p.authors)} ${p.year}`;
 /** Links into the library, as they're written in a note: book, section or notes page, and block. */
@@ -83,7 +84,9 @@ export class Finder {
   private busy: Promise<void> | null = null;
   private closed = false;
 
-  constructor(home: string, private store: Store, private own: Notes, private load: (id: string) => Promise<Book | null>, private files: () => [id: string, file: string][]) {
+  constructor(home: string, private store: Store, private own: Notes, private load: (id: string) => Promise<Book | null>, private files: () => [id: string, file: string][],
+    /** The papers with text, by addresses like "papers/schotter-2014". */
+    private sheets: () => [id: string, file: string][] = () => []) {
     this.db = new Database(join(home, "search.db"), { create: true });
     const { user_version } = this.db.query("PRAGMA user_version").get() as { user_version: number };
     if (user_version !== VERSION) this.db.exec("DROP TABLE IF EXISTS passages; DROP TABLE IF EXISTS books;");
@@ -102,7 +105,7 @@ export class Finder {
       this.db.query("DELETE FROM passages WHERE rowid >= ? AND rowid < ?").run(n * ROOM, (n + 1) * ROOM);
       this.db.query("DELETE FROM books WHERE n = ?").run(n);
     };
-    for (const [id, file] of this.files()) {
+    for (const [id, file] of [...this.files(), ...this.sheets()]) {
       const was = known.get(id), at = Math.floor(Bun.file(file).lastModified);
       known.delete(id);
       if (was?.at === at) continue;
@@ -142,6 +145,9 @@ export class Finder {
     return together.length < most ? [...new Set([...together, ...get(q.all)])].slice(0, most) : together;
   }
 
+  /** The books read last. Papers are listed on their own. */
+  private lately() { return this.store.recent().map((r) => r.book).filter((id) => !id.startsWith("papers/")); }
+
   private counts(q: Query) {
     const count = (match: string) => new Map((this.db.query(`SELECT rowid / ${ROOM} AS n, count(*) AS c FROM passages WHERE passages MATCH ? GROUP BY 1`).all(match) as { n: number; c: number }[]).map((r) => [r.n, r.c]));
     const all = count(q.all), together = q.all === q.phrase ? all : count(q.phrase);
@@ -167,7 +173,7 @@ export class Finder {
       const low = fold(text);
       if (!q.each.every((w) => low.search(w) >= 0)) return;
       const book = await this.load(id), c = book?.chapters.find((c) => section === c.id || section.startsWith(`${c.id}.`));
-      if (book && c) out.notes.push({ to, where: `${what} on ${c.label || c.title}, ${short(book)}`, text: excerpt(text, q) });
+      if (book && c) out.notes.push({ to, where: `${what} on ${book.paper ? "" : `${c.label || c.title}, `}${short(book)}`, text: excerpt(text, q) });
     };
     out.notes.push(...this.ownWith(q));
     for (const n of this.store.notes()) await add(n.book, n.chapter, bare(n.body), `#/${n.book}/${n.chapter}.notes`, "Notes");
@@ -205,7 +211,7 @@ export class Finder {
       const book = await this.load(n.book), c = book?.chapters.find((c) => c.id === n.chapter);
       if (book && c && has(`${named(c)} ${book.title} ${book.author}`) && !add({ to: `#/${n.book}/${n.chapter}.notes`, label: book.article ? `Notes on ${book.title}` : `Notes on ${c.title}, ${short(book)}`, where: book.article ? "Article" : named(c) })) break;
     }
-    const books = (await Promise.all((words.length ? this.files().map(([id]) => id) : this.store.recent().map((r) => r.book)).map((id) => this.load(id)))).filter((b) => !!b);
+    const books = (await Promise.all((words.length ? this.files().map(([id]) => id) : this.lately()).map((id) => this.load(id)))).filter((b) => !!b);
     const ahead = (b: Book) => (words.length && fold(b.title).replace(/^(the|a|an) /, "").startsWith(words[0]!) ? 0 : 1);
     add = kind("book", 5);
     for (const b of books.filter((b) => has(`${b.title} ${b.author}`)).sort((x, y) => ahead(x) - ahead(y))) if (!add({ to: `#/${b.id}`, label: short(b), where: b.article?.site || b.author })) break;
@@ -235,7 +241,7 @@ export class Finder {
   /** The books and papers an "@" can mean, by title or author. Without words, the ones read or added last. A note on a book has that book first. */
   async books(query: string, from: string): Promise<Target[]> {
     const words = fold(query.normalize("NFC")).match(/[\p{L}\p{N}]+/gu) ?? [], own = from.split("/")[0]!;
-    const ids = words.length ? this.files().map(([id]) => id) : [...new Set([own, ...this.store.recent().map((r) => r.book)])];
+    const ids = words.length ? this.files().map(([id]) => id) : [...new Set([own, ...this.lately()])];
     const all = (await Promise.all(ids.map((id) => this.load(id)))).filter((b) => !!b);
     // Titles that begin with the words, then titles and authors with words that do. Only without any of those, words that have them inside.
     const rank = (b: Book) => {
@@ -245,10 +251,11 @@ export class Finder {
     };
     const found = all.filter((b) => { const t = fold(`${b.title} ${b.author}`); return words.every((w) => t.includes(w)); })
       .map((b) => ({ b, rank: rank(b) })).sort((x, y) => x.rank - y.rank);
+    const inside = new Set(this.sheets().map(([id]) => id));
     const papers = this.store.papers().filter((p) => `papers/${p.id}` !== from && words.every((w) => fold(about(p)).includes(w)));
     return [...found.filter((f) => f.rank < 2 || found[0]!.rank === 2).slice(0, 8)
       .map(({ b }): Target => ({ kind: "book", to: `#/${b.id}`, label: short(b), where: b.article?.site || b.author, book: b.id })),
-      ...papers.slice(0, words.length ? 6 : 3).map((p): Target => ({ kind: "paper", to: `#/papers/${p.id}`, label: p.title, where: credit(p) }))];
+      ...papers.slice(0, words.length ? 6 : 3).map((p): Target => ({ kind: "paper", to: `#/papers/${p.id}`, label: p.title, where: credit(p), book: inside.has(`papers/${p.id}`) ? `papers/${p.id}` : undefined }))];
   }
 
   /** What's in a book to refer to: your highlights, its chapters, and passages with these words. */
@@ -264,7 +271,7 @@ export class Finder {
       return c && s && quote.length && has(`${quote.join(" ")} ${h.note}`) ? [{ kind: "highlight" as const, to: `#/${id}/${s.id}/${h.spans[0]!.b}`, label: some(quote.join(" ")), where: within(c, s), quote }] : [];
     });
     out.push(...kept.slice(0, words.length ? 12 : 6));
-    if (!book.article) out.push(...book.chapters.filter((c) => has(`${c.label} ${c.title}`)).slice(0, words.length ? 6 : 200)
+    if (!book.article && !book.paper) out.push(...book.chapters.filter((c) => has(`${c.label} ${c.title}`)).slice(0, words.length ? 6 : 200)
       .map((c) => ({ kind: "chapter" as const, to: `#/${id}/${c.sections[0]!.id}`, label: `${c.title}, ${short(book)}`, where: c.label })));
     const q = query.trim().length > 2 ? parseQuery(query) : null;
     if (!q) return out;

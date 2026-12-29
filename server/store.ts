@@ -185,10 +185,12 @@ export class Store {
     return (this.db.query("SELECT id, body, note, added FROM papers ORDER BY added DESC, rowid DESC").all() as Row[]).map((r) => ({ ...JSON.parse(r.body), id: r.id, note: r.note, added: r.added }));
   }
   /** Saves what's known about a paper. Its note is kept apart, so that neither undoes the other. */
-  putPaper({ id, note, added, ...body }: Paper) {
+  putPaper({ id, note, added, pdf, ...body }: Paper) {
     this.db.query("INSERT INTO papers VALUES (?1, ?2, ?3, ?4) ON CONFLICT (id) DO UPDATE SET body = ?2").run(id, JSON.stringify(body), note, added);
   }
   notePaper(id: string, note: string) { this.db.query("UPDATE papers SET note = ? WHERE id = ?").run(note, id); }
+  /** A new paper can get the address of one that was deleted, but not what was written on that one. */
+  newPaper(p: Paper) { this.forget(`papers/${p.id}`); this.putPaper(p); }
   dropPaper(id: string) { this.db.query("DELETE FROM papers WHERE id = ?").run(id); }
   /** Everything written in a book or article. Words saved from it stay, without the way back. */
   forget(book: string) {

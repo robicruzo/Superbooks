@@ -1,4 +1,5 @@
 /** The notes page: Markdown that is formatted as it's typed. A line shows its symbols only while the cursor is on it. */
+import { plain } from "./quote";
 import { tr } from "./lang";
 import { acceptCompletion, autocompletion, selectedCompletion, startCompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
@@ -192,7 +193,6 @@ const links = (from: string) => async (c: CompletionContext): Promise<Completion
 
 /** After "@", a book. Enter links to it, and Tab goes into it, for its chapters, its passages and your highlights. */
 interface Mention extends Completion { into?: (view: EditorView) => void }
-const plain = (s: string) => s.replace(/[\\`*_[\]<~]/g, "\\$&").replace(/^(#|[-+](?=\s)|\d+(?=[.)]\s))/, (m) => (/\d/.test(m) ? m : `\\${m}`)).replace(/^(\d+)([.)]\s)/, "$1\\$2");
 function mentions(from: string) {
   let inside: { id: string; at: string } | null = null;      // the book that's been gone into
   return async (c: CompletionContext): Promise<CompletionResult | null> => {

@@ -1,13 +1,12 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { cite, doiLink, everyone, plainCite, richCite, STYLES, type Found, type Paper, type Style } from "../../../server/papers";
-  import type { Backlink } from "../../../server/types";
   import { tr } from "./lang";
-  import Markdown from "./Markdown.svelte";
   import PaperForm from "./PaperForm.svelte";
-  import Status from "./Status.svelte";
+  import PaperNotes from "./PaperNotes.svelte";
   import { app } from "./state.svelte";
 
-  let { paper, ondrop }: { paper: Paper; ondrop: () => void } = $props();
+  let { paper, ondrop, onfile, note }: { paper: Paper; ondrop: () => void; onfile: (f: File) => void; note: Snippet } = $props();
   let editing = $state(false), copied = $state(false);
   const kept = localStorage.getItem("cite") ?? "";
   let style = $state<Style>(kept in STYLES ? kept as Style : "apa");
@@ -28,13 +27,16 @@
     copied = true;
     setTimeout(() => (copied = false), 1500);
   }
-  // Notes elsewhere that link here.
-  let links = $state.raw<Backlink[]>([]);
-  $effect(() => {
-    let late = false;
-    void app.settle().then(() => fetch(`/api/linked/papers/${paper.id}`)).then((r) => (r.ok ? r.json() : [])).then((l) => { if (!late) links = l; }).catch(() => { /* they're extra */ });
-    return () => { late = true; };
-  });
+  // A PDF that nothing was found for can still be looked up.
+  let doi = $state(""), busy = $state(false), said = $state("");
+  async function fill(e: Event) {
+    e.preventDefault();
+    if (busy || !doi.trim()) return;
+    busy = true; said = ""; other = null;
+    const now = await app.findPaper(doi);
+    busy = false;
+    if (typeof now === "string") said = now; else save(now);
+  }
 </script>
 
 <main class="vocab papers">
@@ -47,10 +49,21 @@
     {#if paper.authors.length}<p class="by">{everyone(paper.authors)}</p>{/if}
     <p class="none">{#if paper.within}<i>{paper.within}</i>{:else}{paper.publisher}{/if}{#if paper.year}{paper.within || paper.publisher ? ", " : ""}{paper.year}{/if}{#if place}{paper.within || paper.publisher || paper.year ? ", " : ""}{place}{/if}</p>
     <div class="bar">
+      {#if paper.pdf}<a class="button" href="#/papers/{paper.id}">{tr`Read`}</a>{/if}
+      <label class={paper.pdf ? "quiet pdf" : "button pdf"}>{paper.pdf ? tr`Replace PDF` : tr`Attach PDF`}<input type="file" accept="application/pdf,.pdf" onchange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ""; if (f) onfile(f); }} /></label>
       {#if paper.doi || paper.url}<a class="button second" href={paper.doi ? doiLink(paper.doi) : paper.url} target="_blank" rel="noreferrer">{tr`Open the paper’s page`}</a>{/if}
       <button class="quiet" onclick={() => (editing = true)}>{tr`Edit details`}</button>
       <button class="quiet" onclick={ondrop}>{tr`Delete`}</button>
     </div>
+    {@render note()}
+    {#if !paper.doi && !paper.authors.length}
+      <form class="tools" onsubmit={fill}>
+        <input aria-label={tr`DOI or link`} placeholder={tr`Paste its DOI to fill in the details`} bind:value={doi} autocomplete="off" spellcheck="false" />
+        <button class="button" disabled={busy || !doi.trim()}>{busy ? tr`Fetching…` : tr`Fetch details`}</button>
+      </form>
+      {#if said}<p class="none" role="alert">{said}</p>{/if}
+      {#if other}<p class="none" role="alert">{tr`Already in your papers:`} <a href="#/papers/{other.id}">{other.title}</a></p>{/if}
+    {/if}
     {#if paper.abstract}<details open><summary>{tr`Abstract`}</summary>{#each paper.abstract.split(/\n+/) as text}<p>{text}</p>{/each}</details>{/if}
     <section class="cited">
       <div class="bar">
@@ -61,14 +74,5 @@
       <p>{#each cite(paper, style) as [text, italic]}{#if italic}<i>{text}</i>{:else}{text}{/if}{/each}</p>
     </section>
   {/if}
-  <section class="notes own">
-    <div class="top"><h2>{tr`My notes`}</h2><Status url="/api/papers/{paper.id}/note" /></div>
-    <Markdown text={paper.note} label={tr`Notes on ${paper.title}`} hint={tr`Write here. Type @ to refer to a book or paper, or [[ to link to another note.`} from="papers/{paper.id}" onchange={(t) => app.notePaper(paper.id, t)} />
-  </section>
-  {#if links.length}
-    <section class="linked">
-      <h2>{tr`Linked from`}</h2>
-      {#each links as l (l.to)}<a href={l.to}><small>{l.name}{l.book && `, ${l.book}`}</small><span>{l.line}</span></a>{/each}
-    </section>
-  {/if}
+  <PaperNotes {paper} />
 </main>

@@ -16,8 +16,8 @@ class Tabs {
   private returning: string | null = app.route.length < 3 ? app.route[0] ?? null : null;
 
   private set(list: Tab[]) { this.list = list; localStorage.setItem("tabs", JSON.stringify(list)); }
-  /** The tab on the screen. A note's is its whole address. */
-  here = $derived(app.route[0] === "notes" ? app.route.join("/") : app.route[0] ?? "");
+  /** The tab on the screen. A note's is its whole address, and a paper's begins with "papers/". */
+  here = $derived(app.route[0] === "notes" ? app.route.join("/") : app.route[0] === "papers" ? app.route.slice(0, 2).join("/") : app.route[0] ?? "");
   get = (id: string) => this.list.find((t) => t.id === id);
 
   /** A page of a book is on the screen. */
@@ -34,6 +34,11 @@ class Tabs {
     this.note = id;
   }
   note = "";
+  /** A paper's PDF is on the screen. */
+  visitPaper(paper: string, title: string) {
+    const id = `papers/${paper}`, was = this.get(id);
+    if (was?.title !== title) this.set(was ? this.list.map((t) => (t === was ? { ...t, title } : t)) : [...this.list, { id, title, path: id }]);
+  }
   /** Tabs follow notes that moved, or close with ones that are gone. */
   moved(to: (id: string) => string | null) {
     this.set(this.list.flatMap((t) => { const id = to(t.id); return id === null ? [] : id === t.id ? t : { id, title: nameOf(id), path: address(id.slice(6)).slice(2) }; }));
@@ -77,7 +82,7 @@ class Tabs {
     if (i < 0) return;
     const at = this.here;
     if (id === `notes/${localStorage.getItem("note")}`) localStorage.removeItem("note");
-    const home = id.startsWith("notes/") ? "notes" : app.book?.id !== id ? "" : app.book.course ? "courses" : app.book.programming ? "programming" : "";
+    const home = id.startsWith("notes/") ? "notes" : id.startsWith("papers/") ? "papers" : app.book?.id !== id ? "" : app.book.course ? "courses" : app.book.programming ? "programming" : "";
     this.set(this.list.filter((t) => t.id !== id));
     if (at !== id) return;
     const next = this.list[i] ?? this.list[i - 1];
@@ -99,6 +104,12 @@ class Tabs {
     if (path.startsWith("notes/")) {
       e.preventDefault();
       if (!this.get(path)) this.set([...this.list, { id: path, title: nameOf(path), path: a.getAttribute("href")!.slice(2) }]);
+      return;
+    }
+    const paper = path.match(/^papers\/([^/]+)/)?.[1], kept = paper && app.papers?.find((p) => p.id === paper);
+    if (kept && kept.pdf && paper !== app.route[1]) {
+      e.preventDefault();
+      if (!this.get(`papers/${paper}`)) this.set([...this.list, { id: `papers/${paper}`, title: kept.title, path }]);
       return;
     }
     const id = path.split("/")[0]!;

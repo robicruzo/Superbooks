@@ -838,6 +838,92 @@ article .word-pop p { margin: 0 0 8px; }
 .papers .cited p { font-size: 17px; }
 .papers .notes .top { margin-bottom: 10px; }
 .papers .md.write .cm-content { min-height: 160px; }
+.papers .has { margin-right: 8px; padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; font-size: 12.5px; }
+.pdf { position: relative; cursor: pointer; }
+.pdf:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
+.pdf input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; font-size: 0; }
+.vocab .tools .pdf input { flex: none; }
+.papers > .tools + .none { margin-top: -4px; }
+.papers.news { padding: 12px 24px 0; }
+.landing { position: fixed; inset: 12px; z-index: 40; display: grid; place-items: center; border: 2px dashed var(--plum); border-radius: 12px; background: color-mix(in srgb, var(--paper) 88%, transparent); font: 600 20px/1.4 var(--sans); pointer-events: none; }
+
+/* A paper's PDF, with your notes beside it */
+.reader { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); height: calc(100vh - var(--strip)); font: 15px/1.4 var(--sans); }
+.reader > header { display: flex; align-items: baseline; gap: 6px 14px; padding: 12px 20px 4px; }
+.reader > header h1 { flex: 1; min-width: 0; overflow: hidden; font: 600 18px/1.4 var(--serif); text-overflow: ellipsis; white-space: nowrap; }
+.reader .up { color: var(--soft); text-decoration: none; }
+.reader .up:hover { color: var(--ink); text-decoration: underline; }
+.reader a.quiet { text-decoration: none; }
+.reader .none { color: var(--soft); }
+.reader .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; padding: 4px 20px 10px; border-bottom: 1px solid var(--line); }
+.reader .group { display: flex; align-items: center; gap: 4px; }
+.reader .within { flex: 0 1 320px; gap: 10px; margin-left: auto; }
+.reader .tools input { min-width: 0; padding: 5px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); font: inherit; }
+.reader .within input { flex: 1; }
+.reader .within .none { white-space: nowrap; }
+.reader .tools .pageno { width: 48px; text-align: center; }
+.reader button.quiet:disabled { color: var(--soft); text-decoration: none; cursor: default; }
+.reader button.quiet[aria-pressed="true"] { background: light-dark(#0000000d, #ffffff14); }
+.desk { position: relative; display: grid; min-height: 0; }
+.split .desk { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); }
+.desk > .over { position: absolute; inset: 40px 24px auto; }
+.desk .sheets { position: absolute; inset: 0; overflow: auto; background: var(--side); outline-offset: -2px; }
+.split .desk .sheets { right: clamp(300px, 100% / 3, 380px); }
+.split .desk { grid-template-columns: minmax(0, 1fr) clamp(300px, 100% / 3, 380px); }
+.desk .beside { grid-column: -2 / -1; overflow: auto; padding: 18px 20px 60px; border-left: 1px solid var(--line); font: 18px/1.6 var(--serif); }
+.beside .own .md .cm-scroller { font-size: 17px; }
+.beside > .none { margin-bottom: 16px; font: 15px/1.5 var(--sans); }
+.beside .top { display: flex; align-items: baseline; gap: 14px; }
+.listed { margin-top: 32px; }
+.listed button { display: block; width: 100%; margin-top: 12px; padding: 0 0 0 12px; border: 0; border-left: 3px solid var(--edge); background: none; text-align: left; }
+.listed button.green { --edge: light-dark(#52b876, #59b07a); }
+.listed button:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.listed small { display: block; color: var(--soft); font: 13.5px/1.5 var(--sans); }
+.listed span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; font-size: 16px; line-height: 1.45; }
+.listed b { display: block; margin-top: 4px; color: var(--soft); font: 400 15px/1.45 var(--sans); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .split .desk .sheets { visibility: hidden; right: 0; }
+  .split .desk { grid-template-columns: minmax(0, 1fr); }
+  .desk .beside { border: 0; }
+  .reader .within { flex: 1 1 200px; margin-left: 0; }
+}
+
+/* What PDF.js needs of its own stylesheet, which has much more for things that aren't used here */
+.pdfViewer { --scale-factor: 1; padding: 12px 0 30vh; }
+.pdfViewer .page { --user-unit: 1; --total-scale-factor: calc(var(--scale-factor) * var(--user-unit)); --scale-round-x: 1px; --scale-round-y: 1px; position: relative; margin: 0 auto 12px; direction: ltr; background: #fff; box-shadow: 0 1px 4px #0003; color-scheme: light; }
+.pdfViewer .canvasWrapper { width: 100%; height: 100%; overflow: hidden; }
+.pdfViewer canvas { position: absolute; top: 0; left: 0; display: block; width: 100%; height: 100%; margin: 0; contain: content; }
+.pdfViewer .canvasWrapper .selection { position: absolute; inset: 0; pointer-events: none; background: rgb(0 90 255 / .22); }
+.pdfViewer .canvasWrapper .selection svg { display: block; }
+.textLayer { --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); position: absolute; inset: 0; z-index: 0; overflow: clip; text-align: initial; line-height: 1; letter-spacing: normal; word-spacing: normal; -webkit-text-size-adjust: none; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; }
+.textLayer :is(span, br) { position: absolute; color: transparent; white-space: pre; cursor: text; transform-origin: 0% 0%; -webkit-user-select: text; user-select: text; }
+.textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { --font-height: 0; --scale-x: 1; --rotate: 0deg; z-index: 1; font-size: calc(var(--text-scale-factor) * var(--font-height)); transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.textLayer .markedContent { display: contents; }
+.textLayer span[role="img"] { -webkit-user-select: none; user-select: none; cursor: default; }
+.textLayer ::selection { background: rgb(0 90 255 / .25); color: transparent; }
+.textLayer.selectionRendering ::selection, .textLayer br::selection { background: transparent; color: transparent; }
+.textLayer .endOfContent { position: absolute; inset: 100% 0 0; z-index: 0; display: block; cursor: default; -webkit-user-select: none; user-select: none; }
+.textLayer.selecting .endOfContent { top: 0; }
+.textLayer .highlight { margin: -1px; padding: 1px; border-radius: 3px; background: rgb(180 0 170 / .25); }
+.textLayer .highlight.appended { position: initial; }
+.textLayer .highlight.selected { background: rgb(0 100 0 / .4); scroll-margin-top: 50px; }
+.annotationLayer { position: absolute; top: 0; left: 0; pointer-events: none; transform-origin: 0 0; }
+.annotationLayer section { position: absolute; margin: 0; box-sizing: border-box; pointer-events: auto; text-align: initial; transform-origin: 0 0; }
+.annotationLayer :is(.linkAnnotation, .buttonWidgetAnnotation.pushButton) > a { position: absolute; inset: 0; }
+.annotationLayer .linkAnnotation > a:hover { background: rgb(15 98 155 / .15); }
+.annotationLayer .popupAnnotation { display: none; }
+
+.sheets .pop.bar { flex-wrap: nowrap; width: max-content; }
+.sheets .pop.bar > * { flex: none; }
+.pdfViewer .marks { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; }
+.marks i { position: absolute; border-bottom: 2px solid var(--edge); background: var(--hl); box-sizing: content-box; }
+.marks .green { --hl: light-dark(#d3f3dc, #1f4d32); --edge: light-dark(#52b876, #59b07a); }
+.marks .active { border-bottom-width: 3px; }
+.marks .with:last-child::after { content: ""; position: absolute; right: -10px; top: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--edge); }
+/* Dark pages: the colors turned over, with their hues kept. */
+.reader.dark .page { background: #171717; color-scheme: dark; }
+.reader.dark .pdfViewer canvas { filter: invert(.91) hue-rotate(180deg); }
+.reader.dark .marks { mix-blend-mode: screen; }
 .details { grid-template-columns: 1fr 1fr; }
 .details .all { grid-column: 1 / -1; }
 .details label { display: grid; align-content: start; gap: 4px; min-width: 0; color: var(--soft); font: 15px/1.4 var(--sans); }

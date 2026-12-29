@@ -9,8 +9,10 @@ export interface Paper {
   within: string;
   volume: string; issue: string; pages: string; publisher: string; url: string; abstract: string;
   added: number; note: string;
+  /** When its PDF was put here. 0 or absent without one. */
+  pdf?: number;
 }
-export type Found = Omit<Paper, "id" | "added" | "note">;
+export type Found = Omit<Paper, "id" | "added" | "note" | "pdf">;
 /** The fields with one line of text each. */
 export const FIELDS = ["doi", "title", "year", "within", "volume", "issue", "pages", "publisher", "url", "abstract"] as const;
 export const blankPaper = (): Found => ({ kind: "article", authors: [], doi: "", title: "", year: "", within: "", volume: "", issue: "", pages: "", publisher: "", url: "", abstract: "" });
@@ -34,6 +36,25 @@ export function doiIn(text: string): string | null {
     for (const [open, shut] of ["()", "[]", "<>", "{}"]) if (doi.endsWith(shut!) && doi.split(shut!).length > doi.split(open!).length) doi = doi.slice(0, -1);
   }
   return /\/.+/.test(doi) ? doi.toLowerCase() : null;
+}
+/** The text of a PDF: the paragraphs of each page, with how far up the page each one starts, in points. */
+export type Pages = [y: number, text: string][][];
+/** Highlights on a PDF, from its first page to its last. On a page in two columns, the left one comes first. */
+export function inOrder<H extends { spans: { p?: number; at?: number[][] }[] }>(all: H[]): H[] {
+  const key = ({ spans: [s] }: H) => { const [x, y, w] = s?.at?.[0] ?? [0, 0, 0]; return (s?.p ?? 0) * 10 + (x! > 0.49 && w! < 0.5 ? 5 : 0) + y!; };
+  return [...all].sort((a, b) => key(a) - key(b));
+}
+
+/** Every DOI on the first pages of a paper, in order. The first is usually its own, but it can be one it cites. */
+export function doisIn(text: string): string[] {
+  const all = text.replace(/\/[ \t]*\n[ \t]*(?=\S)/g, "/").matchAll(/10\.\d{4,9}(?:\.\d+)*\/[^\s"“”]+|arxiv:\s*(?:\d{4}\.\d{4,5}|[\w.-]+\/\d{7})|jstor\.org\/stable\/\d+/gi);
+  return [...new Set([...all].flatMap((m) => doiIn(m[0]) ?? []))];
+}
+/** Whether a title is the one on these pages, going by its longer words. */
+export function titled(title: string, page: string): boolean {
+  const words = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [];
+  const want = words(title), there = new Set(words(page));
+  return want.filter((w) => there.has(w)).length >= want.length * 0.6;
 }
 export const doiLink = (doi: string) => `https://doi.org/${doi.split("/").map(encodeURIComponent).join("/")}`;
 

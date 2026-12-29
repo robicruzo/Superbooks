@@ -1,6 +1,6 @@
 import { flushSync } from "svelte";
 import { tr } from "./lang";
-import type { Found, Paper } from "../../../server/papers";
+import type { Found, Pages, Paper } from "../../../server/papers";
 import type { ArticleSummary, Book, BookSummary, Chapter, Graph, Highlight, Mark, Reading, Saved, Section, Span, Spent } from "../../../server/types";
 import type { Word } from "../../../server/words";
 import { left, nothing, pace } from "../../../server/pace";
@@ -225,12 +225,11 @@ class App {
     this.papers = await get<Paper[]>("/api/papers");
   }
   /** Adds a paper by its DOI or by hand. Returns it, the one that was already there, or what went wrong. */
-  async addPaper(what: { doi: string } | Found): Promise<{ paper: Paper } | { had: Paper } | string> {
+  async addPaper(what: { doi: string } | { dois: string[]; page: string } | Found): Promise<{ paper: Paper } | { had: Paper } | string> {
     try {
       const r = await fetch("/api/papers", { method: "PUT", body: JSON.stringify(what) });
-      if (r.status === 400) return tr`There’s no DOI in that. They begin with “10.”, and are usually on the paper’s first page.`;
-      if (r.status === 404) return tr`doi.org has no details for that DOI. Check it for typing mistakes, or add the paper by hand.`;
-      if (r.status === 502) return tr`doi.org isn’t answering. Check your internet connection, then try again.`;
+      const no = refused(r.status);
+      if (no) return no;
       if (!r.ok) throw new Error();
       const now = await r.json(), had = now.had && this.papers!.find((p) => p.id === now.had);
       if (had) return { had };
@@ -239,11 +238,30 @@ class App {
       return now;
     } catch { return tr`This couldn’t be saved. Check that Superbooks is running, then try again.`; }
   }
+  /** The details that go with a DOI, or why there are none. */
+  async findPaper(doi: string): Promise<Found | string> {
+    try {
+      const r = await fetch(`/api/doi?${new URLSearchParams({ q: doi })}`);
+      return refused(r.status) ?? (r.ok ? await r.json() : tr`This couldn’t be saved. Check that Superbooks is running, then try again.`);
+    } catch { return tr`This couldn’t be saved. Check that Superbooks is running, then try again.`; }
+  }
   /** Saves a change to a paper, or puts back one that was deleted. */
   putPaper(p: Paper) {
     const at = this.papers!.findIndex((x) => x.id === p.id);
     this.papers = at < 0 ? [p, ...this.papers!] : this.papers!.with(at, p);
     save(`/api/papers/${p.id}`, p, 0);
+  }
+  /** Keeps a PDF with a paper, and its text for the search. False if it couldn't be saved. */
+  async attachPdf(id: string, file: File, text: Pages): Promise<boolean> {
+    try {
+      await flush();
+      const r = await fetch(`/api/papers/${id}/pdf`, { method: "PUT", body: file });
+      if (!r.ok) return false;
+      const { pdf } = await r.json();
+      await fetch(`/api/papers/${id}/text`, { method: "PUT", body: JSON.stringify(text) });
+      this.papers = this.papers!.map((p) => (p.id === id ? { ...p, pdf } : p));
+      return true;
+    } catch { return false; }
   }
   notePaper(id: string, note: string) {
     this.papers = this.papers!.map((p) => (p.id === id ? { ...p, note } : p));
@@ -375,6 +393,12 @@ export const tagName = (typed: string, known: string[]) => {
 export const folderPath = (folder: string) => `#/folder/${folder.split("/").map(encodeURIComponent).join("/")}`;
 
 export const go = (path: string) => { location.hash = `#/${path}`; };
+
+const refused = (status: number): string | undefined => ({
+  400: tr`There’s no DOI in that. They begin with “10.”, and are usually on the paper’s first page.`,
+  404: tr`doi.org has no details for that DOI. Check it for typing mistakes, or add the paper by hand.`,
+  502: tr`doi.org isn’t answering. Check your internet connection, then try again.`,
+})[status];
 
 async function get<T>(url: string): Promise<T> {
   const r = await fetch(url);

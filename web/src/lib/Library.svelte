@@ -120,6 +120,7 @@
   }
   /** Focus mode keeps its own place, which is older if you've read on without it since. */
   function resume(r: Reading) {
+    if (r.id.startsWith("papers/")) return;
     const key = `place:${r.id}:${r.section}`;
     if (r.block && !localStorage.getItem(key)?.startsWith(`["${r.block}",`)) localStorage.setItem(key, JSON.stringify([r.block, 0]));
   }

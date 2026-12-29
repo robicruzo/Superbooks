@@ -89,6 +89,8 @@ export interface Book {
   folder?: string;
   /** The section to open first. */
   start?: string;
+  /** A paper read as a PDF, with a section for each page. Only the search and the notes see it this way. */
+  paper?: true;
   /** An article from the web, kept as a book of one section. */
   article?: { url: string; site: string; date: string; words: number; added: number };
 }
@@ -96,7 +98,11 @@ export interface Book {
 export interface ArticleSummary { id: string; title: string; author: string; url: string; site: string; date: string; words: number; added: number; done: boolean }
 
 /** A stretch of text inside one block: block id, start, end, and the words themselves. */
-export interface Span { b: string; s: number; e: number; q: string }
+export interface Span {
+  b: string; s: number; e: number; q: string;
+  /** On a PDF: the page, and the lines marked on it as [left, top, width, height], each a share of the page. "b" is then the highlight's own id. */
+  p?: number; at?: [number, number, number, number][];
+}
 export interface Highlight {
   id: string; section: string; spans: Span[]; color: string; note: string; created: number;
 }

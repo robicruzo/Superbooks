@@ -4,10 +4,11 @@ import { join, normalize } from "node:path";
 import { Articles, fetchPage } from "./articles";
 import { define } from "./dictionary";
 import { lineText, validDraft } from "./draft";
-import { bookMarkdown, exportMarkdown, fileName, hasNotes } from "./export";
+import { bookMarkdown, exportMarkdown, paperMarkdown, fileName, hasNotes } from "./export";
 import { Notes, relink } from "./notes";
 import { left, nothing, size } from "./pace";
-import { bibtex, doiIn, FIELDS, keyFor, KINDS, lookUp, plainCite, type Found, type Paper } from "./papers";
+import { bibtex, doiIn, titled, FIELDS, keyFor, KINDS, lookUp, plainCite, type Found, type Paper } from "./papers";
+import { Pdfs, validPages } from "./pdfs";
 import { Finder } from "./search";
 import { sameTag, Store } from "./store";
 import { zip } from "./zip";
@@ -22,7 +23,8 @@ const isText = (v: unknown): v is string => typeof v === "string" && v.length < 
 function validHighlight(h: any): h is Highlight {
   return h && isText(h.id) && isText(h.section) && isText(h.color) && isText(h.note) && Number.isFinite(h.created)
     && Array.isArray(h.spans) && h.spans.length > 0
-    && h.spans.every((s: any) => isText(s?.b) && isText(s?.q) && Number.isInteger(s.s) && Number.isInteger(s.e) && s.s < s.e);
+    && h.spans.every((s: any) => isText(s?.b) && isText(s?.q) && Number.isInteger(s.s) && Number.isInteger(s.e) && s.s < s.e
+      && (s.at === undefined || Number.isInteger(s.p) && Array.isArray(s.at) && s.at.length <= 2000 && s.at.every((r: any) => Array.isArray(r) && r.length === 4 && r.every(Number.isFinite))));
 }
 
 function validGraph(g: any): g is Graph {
@@ -49,9 +51,11 @@ export function serve(port: number, home = defaultHome()) {
   const shelf = join(home, "books");
   const articles = new Articles(join(home, "articles"));
   const notes = new Notes(join(home, "notes"));
+  const pdfs = new Pdfs(join(home, "papers"));
   const cache = new Map<string, { at: number; book: Book }>();
 
   async function load(id: string): Promise<Book | null> {
+    if (id.startsWith("papers/")) { const p = store.papers().find((p) => `papers/${p.id}` === id); return p ? pdfs.book(p) : null; }
     if (!/^[\w-]+$/.test(id)) return null;
     const file = Bun.file(id.startsWith("article-") ? articles.file(id) : join(shelf, id, "book.json"));
     if (!(await file.exists())) return null;
@@ -64,7 +68,8 @@ export function serve(port: number, home = defaultHome()) {
 
   const finder = new Finder(home, store, notes, load, () => [
     ...(existsSync(shelf) ? readdirSync(shelf) : []).map((id) => [id, join(shelf, id, "book.json")] as [string, string]),
-    ...articles.ids().map((id) => [id, articles.file(id)] as [string, string])]);
+    ...articles.ids().map((id) => [id, articles.file(id)] as [string, string])],
+    () => store.papers().filter((p) => existsSync(pdfs.text(p.id))).map((p) => [`papers/${p.id}`, pdfs.text(p.id)]));
   const warm = setTimeout(() => void finder.refresh().then(summaries).catch((e) => console.error("Search:", e)), 3000);
 
   const folderOf = (b: Book, moved = store.shelved()) => (moved.get(b.id) ?? b.folder) || undefined;
@@ -157,7 +162,8 @@ export function serve(port: number, home = defaultHome()) {
       yield [name(folder ? top + kept.slice(folder.length) : kept, b.title), what === "notes" ? exportMarkdown(b, saved, "", origin) : bookMarkdown(b)];
     }
     if (what === "notes" && !folder) for (const p of store.papers()) {
-      if (p.note.trim()) yield [name("Papers", p.title), `# ${p.title}\n\n${plainCite(p, "apa")}\n\n${p.note.trim().replaceAll("](#/", `](${origin}/#/`)}\n`];
+      const { highlights } = store.saved(`papers/${p.id}`);
+      if (p.note.trim() || highlights.length) yield [name("Papers", p.title), paperMarkdown(p, highlights, origin)];
     }
   }
 
@@ -170,7 +176,7 @@ export function serve(port: number, home = defaultHome()) {
       const done = new Set(store.saved(id).done);
       if (!b.reference && b.chapters.every((c) => c.sections.every((s) => s.extra || done.has(s.id)))) continue;
       const part = s.title === c.title ? "" : /^(\d+|[IVXLC]+)$/.test(s.title) ? `section ${s.title}` : s.title;
-      out.push({ id, title: b.title, site: b.article && (b.article.site || "Article"), course: b.course?.code ?? b.programming?.about, section, block: block ?? "", where: b.article ? "" : [c.label || c.title, part].filter(Boolean).join(", ") });
+      out.push({ id, title: b.title, site: b.paper ? `Paper, ${s.title.toLowerCase()}` : b.article && (b.article.site || "Article"), course: b.course?.code ?? b.programming?.about, section, block: block ?? "", where: b.article ? "" : [c.label || c.title, part].filter(Boolean).join(", ") });
       if (out.length === most) break;
     }
     return out;
@@ -232,13 +238,49 @@ export function serve(port: number, home = defaultHome()) {
       if (now === "offline") return json({ error: "No answer" }, 502);
       if (had()) return json({ had: had()!.id });      // asked for twice
       found = now;
+    } else if (Array.isArray(body?.dois) && body.dois.length <= 5 && body.dois.every(isText) && isText(body.page)) {
+      // From a PDF: the first of its DOIs with a title that's on its first pages.
+      let now: Found | undefined, down = false;
+      for (const doi of body.dois.flatMap((d: string) => doiIn(d) ?? []) as string[]) {
+        const had = store.papers().find((p) => p.doi === doi);
+        if (had && titled(had.title, body.page)) return json({ had: had.id });
+        const got = had ? "unknown" : await lookUp(doi);
+        if (got === "offline") down = true;
+        else if (got !== "unknown" && titled(got.title, body.page)) { now = got; break; }
+      }
+      if (!now) return json({ error: "Unknown" }, down ? 502 : 404);
+      found = now;
     } else if (validPaper(body)) found = paperOf(body);
     else return json({ error: "Bad request" }, 400);
     const all = store.papers(), had = found.doi && all.find((p) => p.doi === found.doi);
     if (had) return json({ had: had.id });
     const paper: Paper = { ...found, id: keyFor(found, (id) => all.some((p) => p.id === id)), added: Date.now(), note: "" };
-    store.putPaper(paper);
+    store.newPaper(paper);
     return json({ paper });
+  }
+
+  /** A paper's PDF, the text that was read from it, and what you marked in it. */
+  async function paperPdf(req: Request, id: string, item: string, mark: string): Promise<Response> {
+    const own = `papers/${id}`, put = req.method === "PUT";
+    if (!store.papers().some((p) => p.id === id)) return json({ error: "Not found" }, 404);
+    if (item === "pdf" && req.method === "GET" && pdfs.at(id)) return new Response(Bun.file(pdfs.file(id)), { headers: { "content-type": "application/pdf", "x-content-type-options": "nosniff" } });
+    if (item === "marks" && req.method === "GET") {
+      const { highlights, last, at } = store.saved(own), text = pdfs.book(store.papers().find((p) => p.id === id)!);
+      return json({ highlights, last, at, letters: text ? text.chapters[0]!.sections.reduce((n, s) => n + s.blocks.reduce((m, b) => m + (b.t === "p" ? b.r[0]![0].length : 0), 0), 0) : null });
+    }
+    if (item === "highlights" && req.method === "DELETE") { store.deleteHighlight(own, mark); return json({ ok: true }); }
+    if (item === "pdf" && put) {
+      const bytes = new Uint8Array(await req.arrayBuffer());
+      if (!Buffer.from(bytes.subarray(0, 1024)).includes("%PDF-")) return json({ error: "Not a PDF" }, 400);
+      await pdfs.put(id, bytes);
+      return json({ pdf: pdfs.at(id) });
+    }
+    const body = put && await req.json().catch(() => null) as any;
+    if (item === "text" && validPages(body) && pdfs.at(id)) await pdfs.putText(id, body);
+    else if (item === "highlights" && validHighlight(body) && body.id === mark && /^p\.\d+$/.test(body.section)) store.putHighlight(own, body);
+    else if (item === "last" && /^p\.\d+$/.test(body?.section) && /^y-?\d+$/.test(body.block)) store.setLast(own, body.section, body.block);
+    else return json({ error: put ? "Bad request" : "Not found" }, put ? 400 : 404);
+    return json({ ok: true });
   }
 
   async function api(req: Request, path: string[], { searchParams: params, origin }: URL): Promise<Response> {
@@ -270,9 +312,9 @@ export function serve(port: number, home = defaultHome()) {
       return json(await finder.find((params.get("q") ?? "").slice(0, 200), Math.min(most, 1000), params.get("in") ?? ""));
     }
     if (kind === "targets" && !id && req.method === "GET") return json(await finder.targets((params.get("q") ?? "").slice(0, 200), params.get("from") ?? ""));
-    if (kind === "mention" && !item && req.method === "GET") {
+    if (kind === "mention" && (!item || id === "papers") && req.method === "GET") {
       const q = (params.get("q") ?? "").slice(0, 200);
-      return json(await (id ? finder.within(id, q) : finder.books(q, params.get("from") ?? "")));
+      return json(await (id ? finder.within(item ? `${id}/${item}` : id, q) : finder.books(q, params.get("from") ?? "")));
     }
     if (kind === "define" && req.method === "GET") return json(isText(id) && id.length < 100 ? define(id) : null);
     if (kind === "words") {
@@ -306,19 +348,25 @@ export function serve(port: number, home = defaultHome()) {
       const saved = isText(body?.text) && isText(body.was) && isText(body.by) ? notes.write(id, body.text, body.was, body.by) : null;
       return saved ? json(saved) : json({ error: "Bad request" }, 400);
     }
+    if (kind === "doi" && req.method === "GET") {
+      const doi = doiIn(params.get("q") ?? ""), found = doi && await lookUp(doi);
+      return typeof found === "string" || !found ? json({ error: "Nothing found" }, !found ? 400 : found === "unknown" ? 404 : 502) : json(found);
+    }
     if (kind === "papers") {
       if (req.method === "GET" && id === "export") {
         const all = store.papers().sort((a, b) => a.id.localeCompare(b.id));
         return new Response(all.map(bibtex).join("\n"), { headers: { "content-type": "application/x-bibtex; charset=utf-8", "content-disposition": 'attachment; filename="papers.bib"' } });
       }
-      if (req.method === "GET" && !id) return json(store.papers());
-      if (req.method === "DELETE" && id) { store.dropPaper(id); return json({ ok: true }); }
+      if (req.method === "GET" && !id) return json(store.papers().map((p) => ({ ...p, pdf: pdfs.at(p.id) })));
+      if (item && item !== "note") return paperPdf(req, id, item, path[3] ?? "");
+      if (req.method === "DELETE" && /^[a-z0-9-]{1,200}$/.test(id) && !item) { store.dropPaper(id); pdfs.drop(id); return json({ ok: true }); }
       if (req.method !== "PUT") return json({ error: "Not found" }, 404);
       const body = await req.json().catch(() => null) as any;
       if (!id) return addPaper(body);
       if (item === "note" && isText(body?.body)) { store.notePaper(id, body.body); return json({ ok: true }); }
       // Also how one that was deleted comes back.
       if (item || !/^[a-z0-9-]{1,200}$/.test(id) || !validPaper(body) || !isText((body as Paper).note) || !Number.isInteger((body as Paper).added)) return json({ error: "Bad request" }, 400);
+      if (!store.papers().some((p) => p.id === id)) pdfs.restore(id);
       store.putPaper({ ...paperOf(body), id, note: (body as Paper).note, added: (body as Paper).added });
       return json({ ok: true });
     }

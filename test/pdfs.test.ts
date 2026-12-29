@@ -1,0 +1,94 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { serve } from "../server/index";
+import { blankPaper, doisIn, inOrder, titled } from "../server/papers";
+
+const home = mkdtempSync(join(tmpdir(), "superbooks-")), real = globalThis.fetch;
+let app: ReturnType<typeof serve>, base: string;
+const asked: string[] = [];
+beforeAll(() => {
+  app = serve(0, home); base = `http://127.0.0.1:${app.server.port}`;
+  globalThis.fetch = (async (u: any, o: any) => {
+    if (!String(u).startsWith("https://doi.org/")) return real(u, o);
+    asked.push(String(u));
+    if (String(u).endsWith("/cited")) return Response.json({ type: "journal-article", title: "Something Entirely Different", author: [{ family: "Else" }] });
+    if (String(u).endsWith("/own")) return Response.json({ type: "journal-article", title: "Memory for Zebras", author: [{ family: "Abebe", given: "A" }], issued: { "date-parts": [[2020]] } });
+    return new Response("", { status: 404 });
+  }) as any;
+});
+afterAll(async () => { globalThis.fetch = real; await app.stop(); rmSync(home, { recursive: true }); });
+const send = (path: string, body: any, method = "PUT") => fetch(base + path, { method, body: body instanceof Uint8Array ? body as any : JSON.stringify(body) });
+const get = (path: string) => fetch(base + path).then((r) => r.json() as any);
+
+test("finds the DOIs on a page", () => {
+  expect(doisIn("Psych. Sci. doi: 10.1234/a.b.\nSee https://doi.org/10.5678/\ncd, 10.1234/A.B and arXiv:1706.03762v7 [cs.CL]\nhttps://www.jstor.org/stable/2708342"))
+    .toEqual(["10.1234/a.b", "10.5678/cd", "10.48550/arxiv.1706.03762", "10.2307/2708342"]);
+  expect(titled("Memory for Zebras", "MEMORY FOR ZÉBRAS\nA. Abebe")).toBe(true);
+  expect(titled("Something Entirely Different", "Memory for Zebras")).toBe(false);
+});
+
+test("puts highlights in reading order", () => {
+  const h = (id: string, p: number, x: number, y: number) => ({ id, spans: [{ p, at: [[x, y, 0.3, 0.01]] }] });
+  expect(inOrder([h("d", 2, 0.1, 0), h("c", 1, 0.55, 0.1), h("b", 1, 0.1, 0.9), h("a", 1, 0.1, 0.2)]).map((x) => x.id).join("")).toBe("abcd");
+});
+
+test("keeps a PDF with what's marked in it", async () => {
+  const page = "Memory for Zebras. We cite 10.1234/cited here. doi 10.1234/own";
+  const { paper } = await (await send("/api/papers", { dois: ["10.1234/cited", "10.1234/own"], page })).json() as any;
+  expect(paper).toMatchObject({ id: "abebe-2020", doi: "10.1234/own" });      // not the one it cites
+  expect(await (await send("/api/papers", { dois: ["10.1234/own"], page })).json()).toEqual({ had: "abebe-2020" });
+  expect((await send("/api/papers", { dois: ["10.1234/none"], page })).status).toBe(404);
+  expect((await send("/api/papers", { dois: [], page })).status).toBe(404);
+
+  const pdf = new TextEncoder().encode("%PDF-1.4 test");
+  const at = "/api/papers/abebe-2020";
+  expect((await fetch(`${base}${at}/pdf`)).status).toBe(404);
+  expect((await send(`${at}/text`, [[[700, "Too early"]]])).status).toBe(400);
+  expect((await send(`${at}/pdf`, new TextEncoder().encode("<html>"))).status).toBe(400);
+  expect((await send("/api/papers/nobody/pdf", pdf)).status).toBe(404);
+  expect((await (await send(`${at}/pdf`, pdf)).json() as any).pdf).toBeGreaterThan(0);
+  expect((await send(`${at}/text`, [[[700, "Zebras remember rainfall."], [500, "So do we."]], [[650.4, "Rainfall was measured daily."]]])).status).toBe(200);
+  const file = await fetch(`${base}${at}/pdf`);
+  expect([file.headers.get("content-type"), await file.text()]).toEqual(["application/pdf", "%PDF-1.4 test"]);
+
+  const mark = { id: "h1", section: "p.2", color: "blue", note: "Check the gauge", created: 5, spans: [{ b: "h1", s: 0, e: 8, q: "Rainfall", p: 2, at: [[0.1, 0.2, 0.3, 0.02]] }] };
+  expect((await send(`${at}/highlights/h1`, mark)).status).toBe(200);
+  expect((await send(`${at}/highlights/h2`, { ...mark, id: "h2", spans: [{ ...mark.spans[0], at: [["x"]] }] })).status).toBe(400);
+  expect((await send(`${at}/last`, { section: "p.2", block: "y640" })).status).toBe(200);
+  expect((await send(`${at}/last`, { section: "nope", block: "y640" })).status).toBe(400);
+  expect(await get(`${at}/marks`)).toMatchObject({ highlights: [mark], last: "p.2", at: "y640" });
+
+  // The library's search, the notes' links and the list of what's being read all find it.
+  const found = await get("/api/find?q=rainfall");
+  expect(found.books).toMatchObject([{ id: "papers/abebe-2020", title: "Memory for Zebras", count: 2, passages: [{ to: "#/papers/abebe-2020/p.1/t700", where: "Page 1" }, { to: "#/papers/abebe-2020/p.2/t650", where: "Page 2" }] }]);
+  expect((await get("/api/find?q=gauge")).notes).toMatchObject([{ to: "#/papers/abebe-2020/p.2/h1", where: "Note on Memory for Zebras" }]);
+  expect(await get("/api/mention?q=zebras")).toMatchObject([{ kind: "paper", book: "papers/abebe-2020" }]);
+  expect((await get("/api/mention/papers/abebe-2020?q=rainfall")).map((t: any) => [t.kind, t.to])).toEqual([["highlight", "#/papers/abebe-2020/p.2/h1"], ["passage", "#/papers/abebe-2020/p.1/t700"], ["passage", "#/papers/abebe-2020/p.2/t650"]]);
+  expect(await get("/api/reading")).toMatchObject([{ id: "papers/abebe-2020", section: "p.2", block: "y640", site: "Paper, page 2" }]);
+  expect((await get("/api/mention?q=")).map((t: any) => t.kind)).toEqual(["paper"]);
+  const zip = Buffer.from(await fetch(`${base}/api/export?what=notes`).then((r) => r.arrayBuffer()));
+  expect(zip.includes("Papers/Memory for Zebras.md")).toBe(true);
+
+  // Deleting it and thinking better of it brings all of it back.
+  const [whole] = await get("/api/papers");
+  expect(whole.pdf).toBeGreaterThan(0);
+  await send(at, undefined, "DELETE");
+  expect(existsSync(join(home, "papers", "abebe-2020.pdf"))).toBe(false);
+  expect((await get("/api/find?q=rainfall")).books).toEqual([]);
+  await send(at, whole);
+  expect((await get("/api/papers"))[0].pdf).toBe(whole.pdf);
+  expect((await get(`${at}/marks`)).highlights).toEqual([mark]);
+  expect((await get("/api/find?q=rainfall")).books).toHaveLength(1);
+
+  // A new paper with the same address starts with nothing of it.
+  await send(at, undefined, "DELETE");
+  await send("/api/papers", { ...blankPaper(), title: "Another", authors: [{ family: "Abebe", given: "" }], year: "2020" });
+  expect((await get("/api/papers"))[0]).toMatchObject({ id: "abebe-2020", title: "Another", pdf: 0 });
+  expect((await get(`${at}/marks`)).highlights).toEqual([]);
+
+  await Bun.write(join(home, "other.pdf"), "%PDF-");
+  await send("/api/papers/..%2Fother", undefined, "DELETE");
+  expect(existsSync(join(home, "other.pdf"))).toBe(true);
+});
