@@ -56,8 +56,8 @@
     if (goal.unit === "paragraphs" && !app.passed.has(id)) { app.passed.add(id); goal.done++; }
     return (goal.met = goal.done >= goal.of * (goal.unit === "minutes" ? 60 : 1));
   }
-  /** With the rest hidden, the text can come a line at a time. The steps are still its sentences: "at" is how far into the paragraph you are, and "row" the line that's lit. */
-  const lined = () => screen && app.redacted && app.reveal === "line";
+  /** On slides and the whole page, the text can come a line at a time. The steps are still its sentences: "at" is how far into the paragraph you are, and "row" the line that's lit. */
+  const lined = () => screen && app.reveal === "line";
   let at = 0;
   let row = $state.raw<[number, number] | null>(null);
   const linesOf = (step: Step) => lines(step.els[0]!, step.slide?.part?.s ?? 0, Math.min(step.slide?.part?.e ?? Infinity, masked(step.els[0]!).length));
@@ -450,7 +450,7 @@
       <span><kbd>Return</kbd> {app.book!.article ? tr`saves it to this article’s notes` : tr`saves it to this chapter’s notes`}</span>
     </form>
   {:else if app.clear}
-    <p class="keys-list"><kbd>Space</kbd> {tr`light a sentence`} <button onclick={redact}><kbd>R</kbd> {app.reveal === "line" ? tr`hide the other lines` : tr`hide the other sentences`}</button> {@render aim()} <kbd>+</kbd><kbd>-</kbd> {tr`size`} <kbd>Esc</kbd> {tr`leave`}</p>
+    <p class="keys-list"><kbd>Space</kbd> {app.reveal === "line" ? tr`light a line` : tr`light a sentence`} <button onclick={redact}><kbd>R</kbd> {app.reveal === "line" ? tr`hide the other lines` : tr`hide the other sentences`}</button> {@render aim()} <kbd>+</kbd><kbd>-</kbd> {tr`size`} <kbd>Esc</kbd> {tr`leave`}</p>
   {:else if now?.kind === "back"}
     <p><strong>{tr`What was the point?`}</strong></p>
     <p class="keys-list"><kbd>Space</kbd> {tr`go on`} <kbd>↑</kbd> {tr`read it again`} <kbd>N</kbd> {tr`write it down`} {@render choice()}</p>

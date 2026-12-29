@@ -172,7 +172,7 @@ Press `S` in any section, or choose **Read as slides** in the sidebar. The page 
 
 `R` hides the sentences that aren’t lit, so that only the one you’re on can be read. Press it again to show them. While they’re hidden, `T` shows the ones you’ve already read, in faint text, and hides only what’s still to come. Both choices are remembered.
 
-To uncover a line at a time instead of a sentence, choose **A line** under **Settings** in the library. `Space` and `←` then move by line. The lines break in the same places at every slide size. Pictures, tables and code still show whole, and with nothing hidden, the slides go by sentence as before.
+To go a line at a time instead of a sentence, choose **A line** under **Settings** in the library. `Space` and `←` then move by line. The lines break in the same places at every slide size. Pictures, tables and code still show whole, and the choice holds whether or not the rest is hidden.
 
 Choose what stands in for the hidden text there too: bars, nothing, a ■ where the paragraph ends (there from the start, or only at the last sentence or line), or a box around the paragraph. The choice is kept in your browser.
 

@@ -94,17 +94,17 @@
     </fieldset>
   </section>
   <section>
-    <h2>{tr`Hidden text on slides`}</h2>
+    <h2>{tr`Text on slides`}</h2>
     <p>{tr`The same choices count when you read the page full screen, with D.`}</p>
-    <fieldset class="choice">
-      <legend>{tr`Hide the text you’re not on`} <kbd>R</kbd></legend>
-      {#each [[false, tr`Off`], [true, tr`On`]] as const as [is, name] (is)}<label><input type="radio" name="redacted" value={is} checked={app.redacted === is} onchange={() => app.setRedacted(is)} />{name}</label>{/each}
-      <p>{app.redacted ? tr`Slides open with only the part you’re on showing.` : tr`Slides open with all their text showing. The choices below count once you hide it.`}</p>
-    </fieldset>
     <fieldset class="choice">
       <legend>{tr`Show at a time`}</legend>
       {#each REVEALS as r (r.is)}<label><input type="radio" name="reveal" value={r.is} checked={app.reveal === r.is} onchange={() => app.setReveal(r.is)} />{r.name}</label>{/each}
       <p>{REVEALS.find((r) => r.is === app.reveal)!.what}</p>
+    </fieldset>
+    <fieldset class="choice">
+      <legend>{tr`Hide the text you’re not on`} <kbd>R</kbd></legend>
+      {#each [[false, tr`Off`], [true, tr`On`]] as const as [is, name] (is)}<label><input type="radio" name="redacted" value={is} checked={app.redacted === is} onchange={() => app.setRedacted(is)} />{name}</label>{/each}
+      <p>{app.redacted ? tr`Slides open with only the part you’re on showing.` : tr`Slides open with all their text showing. The choices below count once you hide it.`}</p>
     </fieldset>
     <fieldset class="choice">
       <legend>{tr`What you’ve already read`} <kbd>T</kbd></legend>
