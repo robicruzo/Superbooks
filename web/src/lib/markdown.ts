@@ -1,7 +1,7 @@
 /** The notes page: Markdown that is formatted as it's typed. A line shows its symbols only while the cursor is on it. */
 import { type Cells, inTable, newTable, tables } from "./grid";
 import { diagrams, drawn, newDiagram, newEquation } from "./figures";
-import { Formula, formula, inlineMath, math } from "./math";
+import { Formula, formula, inlineMath, math, opens } from "./math";
 import { plain } from "./quote";
 import { tr } from "./lang";
 import { acceptCompletion, autocompletion, selectedCompletion, startCompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
@@ -95,7 +95,7 @@ function dress(view: EditorView): DecorationSet {
     } else if (name === "HorizontalRule") {
       if (!lineOn(node.from)) cut(node.from, node.to, rule);
     } else if (name === "Math") {
-      if (touched(node.from, node.to)) out.push(Decoration.mark({ class: "md-code", attributes: { spellcheck: "false" } }).range(node.from, node.to));
+      if (live && state.selection.ranges.some((r) => opens(r, node.from, node.to))) out.push(Decoration.mark({ class: "md-code", attributes: { spellcheck: "false" } }).range(node.from, node.to));
       else cut(node.from, node.to, Decoration.replace({ widget: new Formula(doc.sliceString(node.from + 1, node.to - 1)) }));
       return false;
     } else if (name === "MathBlock") {

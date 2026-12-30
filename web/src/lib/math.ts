@@ -70,6 +70,38 @@ function drawing(source: string, block: boolean, then: (d: Drawn) => void) { con
 const say = (error: string) => ({
   missing: tr`Install Typst to see this as math.`, slow: tr`This took too long to draw.`, package: tr`Typst packages can’t be used in notes.`, unknown: tr`The equation couldn’t be drawn.`,
 }[error] ?? error);
+/** Whether a selection opens what stands between these points. One that takes it in whole leaves it drawn. */
+export const opens = (r: { from: number; to: number; empty: boolean }, from: number, to: number) => (r.empty ? from <= r.from && r.from <= to : (from < r.from && r.from < to) || (from < r.to && r.to < to));
+
+const DRAWN = ".md-math, .md-equation";
+let count = 0;
+/** What an equation is as text, there to be selected and copied but not seen. */
+function words(text: string) {
+  const el = document.createElement("span");
+  el.className = "md-words"; el.textContent = text; el.setAttribute("aria-hidden", "true");
+  return el;
+}
+if (typeof document !== "undefined") {
+  const around = (n: Node | null) => (n instanceof Element ? n : n?.parentElement)?.closest(DRAWN), note = (n: Node | null) => (n instanceof Element ? n : n?.parentElement)?.closest(".cm-content, .md-grid");
+  const range = () => { const s = getSelection(); return s?.rangeCount && !s.isCollapsed ? s.getRangeAt(0) : null; };
+  // Browsers color selected letters, but not drawings. A class on them would do, but the editor drops the selection when anything in it changes.
+  const colored = document.head.appendChild(document.createElement("style"));
+  document.addEventListener("selectionchange", () => {
+    const r = range(), all = r ? [...document.querySelectorAll(DRAWN)].filter((el) => r.intersectsNode(el)).map((el) => `#${el.id} svg`) : [];
+    const css = all.length ? `${all.join()} { background: var(--picked); }` : "";
+    if (colored.textContent !== css) colored.textContent = css;
+  });
+  // The editor copies a note's own text. This is for what it doesn't: one equation by itself, a table, and more than one note.
+  document.addEventListener("copy", (e) => {
+    const r = range(), one = r && around(r.startContainer);
+    if (!r || !e.clipboardData || (e.target as Element).closest?.("input, textarea")) return;
+    const alone = one && one === around(r.endContainer) ? one.querySelector(".md-words")?.textContent : null, inside = note(r.startContainer);
+    if (!alone && ((inside?.matches(".cm-content") && inside === note(r.endContainer)) || ![...document.querySelectorAll(DRAWN)].some((el) => r.intersectsNode(el)))) return;
+    e.clipboardData.setData("text/plain", alone ?? getSelection()!.toString());
+    e.preventDefault(); e.stopPropagation();
+  }, true);
+}
+
 const SCALE = 1.08;      // its small letters are then as tall as those of the text
 function put(el: HTMLElement, source: string, d: Exclude<Drawn, { error: string }>) {
   el.innerHTML = d.svg;
@@ -81,9 +113,9 @@ function put(el: HTMLElement, source: string, d: Exclude<Drawn, { error: string 
 /** Math in a sentence. What can't be drawn stays as it was typed, and says why. */
 export function formula(source: string, done?: () => void): HTMLElement {
   const el = document.createElement("span");
-  el.className = "md-math"; el.textContent = `$${source}$`;
+  el.className = "md-math"; el.id = `math-${++count}`; el.textContent = `$${source}$`;
   drawing(source, false, (d) => {
-    if ("error" in d) { el.classList.add("md-wrong"); el.title = say(d.error); } else put(el, source, d);
+    if ("error" in d) { el.classList.add("md-wrong"); el.title = say(d.error); } else { put(el, source, d); el.append(words(`$${source}$`)); }
     done?.();
   });
   return el;
@@ -91,22 +123,33 @@ export function formula(source: string, done?: () => void): HTMLElement {
 export class Formula extends WidgetType {
   constructor(readonly source: string) { super(); }
   override eq(o: Formula) { return o.source === this.source; }
-  toDOM(view: EditorView) { return formula(this.source, () => view.requestMeasure()); }
+  toDOM(view: EditorView) {
+    const el = formula(this.source, () => view.requestMeasure());
+    // Where notes are only read, a click selects it.
+    if (view.state.readOnly) el.onclick = () => { if (getSelection()?.isCollapsed) { const anchor = view.posAtDOM(el); view.dispatch({ selection: { anchor, head: anchor + this.source.length + 2 } }); } };
+    return el;
+  }
   override ignoreEvent() { return false; }
 }
 
 /** Math on lines of its own. While it has a mistake, the last one that could be drawn stays. */
 export function equation(el: HTMLElement, done: () => void) {
-  const area = el.appendChild(document.createElement("div")), note = el.appendChild(document.createElement("p"));
+  const area = el.appendChild(document.createElement("div")), note = el.appendChild(document.createElement("p")), copy = el.appendChild(document.createElement("button"));
+  copy.type = "button"; copy.className = "md-copy"; copy.textContent = tr`Copy`;
+  copy.onclick = async () => {
+    await navigator.clipboard.writeText(now!.trim());
+    copy.textContent = tr`Copied`;
+    setTimeout(() => { copy.textContent = tr`Copy`; }, 1500);
+  };
   let now: string | null = null, any = false;
-  el.classList.add("md-equation");
+  el.classList.add("md-equation"); el.id = `math-${++count}`;
   return (source: string) => {
-    now = source;
+    now = source; copy.hidden = !source.trim();
     const tell = (text: string, wrong: boolean) => { note.textContent = text; note.hidden = !text; el.classList.toggle("md-wrong", wrong); done(); };
     if (!source.trim()) { any = false; area.replaceChildren(); tell(tr`Empty equation`, false); return; }
     drawing(source, true, (d) => {
       if (now !== source) return;
-      if ("error" in d) { if (!any) area.textContent = source.trim(); tell(say(d.error), true); } else { any = true; put(area, source, d); tell("", false); }
+      if ("error" in d) { if (!any) area.textContent = source.trim(); tell(say(d.error), true); } else { any = true; put(area, source, d); area.append(words(`$$\n${source.trim()}\n$$`)); tell("", false); }
     });
   };
 }

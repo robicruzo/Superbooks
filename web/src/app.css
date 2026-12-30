@@ -652,10 +652,20 @@ textarea::placeholder { color: var(--soft); }
 .md-math svg, .md-equation svg { display: inline-block; max-width: none; height: auto; overflow: visible; }
 .md-math svg { max-width: 100%; }
 .md-math.md-wrong { color: var(--red); font-family: var(--mono); font-size: .83em; }
-.md-figure.md-equation { overflow-x: auto; }
-.md .md-equation > div { font: inherit; }
+.md-figure.md-equation { position: relative; padding: 0; }
+.md .md-equation > div { position: relative; padding: 12px 0; overflow-x: auto; font: inherit; }
+.md-words { font-size: 0; }
+.md-equation .md-words { position: absolute; white-space: pre; }
+.md:not(.write) .md-grid .md-math { -webkit-user-select: all; user-select: all; }
+.md { --picked: light-dark(#0064e640, #6ea0ff66); }
+.md ::selection { background: var(--picked); }
+:is(.md-math, .md-equation) svg { border-radius: 2px; }
+.md-copy { position: absolute; right: 0; top: 4px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--raised); color: var(--soft); font: 13px/1.4 var(--sans); opacity: 0; -webkit-user-select: none; user-select: none; }
+.md-copy:hover { color: var(--ink); }
+.md-equation:hover .md-copy, .md-copy:focus-visible { opacity: 1; }
+@media (hover: none) { .md-copy { opacity: 1; } .md .md-equation > div { padding-top: 36px; } }
 .md-equation.md-wrong > div { opacity: .4; }
-.md-equation > p { color: var(--soft); font: 14px/1.5 var(--sans); }
+.md-equation > p { padding-bottom: 12px; color: var(--soft); font: 14px/1.5 var(--sans); }
 .md-equation.md-wrong > p { color: var(--red); }
 .md .md-link { color: var(--blue); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .notes h2 a { text-decoration: none; }

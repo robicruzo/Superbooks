@@ -5,7 +5,7 @@ import { Decoration, type DecorationSet, EditorView, keymap, ViewPlugin, WidgetT
 import type { Mounted } from "pele/lazy";
 import { place } from "./grid";
 import { tr } from "./lang";
-import { equation } from "./math";
+import { equation, opens } from "./math";
 
 /** "code" and "end" are where the text between its marks begins and ends. */
 interface Spot { id: number; math: boolean; from: number; to: number; code: number; end: number; source: string }
@@ -85,6 +85,11 @@ class Figure implements Drawing {
 
 function sum(view: EditorView, id: number, text: string): Drawing {
   const dom = frame(view, id), draw = equation(dom, () => view.requestMeasure());
+  // Where notes are only read, a click selects it.
+  if (view.state.readOnly) {
+    dom.onmousedown = null;
+    dom.onclick = (e) => { const all = dom.querySelector(".md-words"); if (all && !(e.target as Element).closest("button") && getSelection()?.isCollapsed) getSelection()!.selectAllChildren(all); };
+  }
   draw(text);
   return { dom, draw, destroy() {} };
 }
@@ -113,7 +118,7 @@ const focused = StateEffect.define<{ on: boolean; held: boolean }>(), released =
 /** While the mouse is down nothing opens or closes, so what's being clicked doesn't move away. */
 interface Found { spots: Spot[]; on: boolean; held: boolean; open: number | undefined; shown: DecorationSet; hidden: DecorationSet }
 function find(state: EditorState, spots: Spot[], was: { on: boolean; held: boolean; open?: number }): Found {
-  const { head } = state.selection.main, open = was.held ? was.open : was.on && !state.readOnly ? spots.find((s) => s.from <= head && head <= s.to)?.id : undefined;
+  const { main } = state.selection, open = was.held ? was.open : was.on && !state.readOnly ? spots.find((s) => opens(main, s.from, s.to))?.id : undefined;
   const hidden: Range<Decoration>[] = [], under: Range<Decoration>[] = [];
   for (const s of spots) {
     const widget = new Shown(s);

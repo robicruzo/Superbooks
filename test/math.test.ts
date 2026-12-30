@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { markdownLanguage } from "@codemirror/lang-markdown";
 import type { MarkdownParser } from "@lezer/markdown";
 import { equation, tidy } from "../server/math";
-import { math } from "../web/src/lib/math";
+import { math, opens } from "../web/src/lib/math";
 
 const parser = (markdownLanguage.parser as MarkdownParser).configure(math);
 const found = (text: string) => { const out: string[] = []; parser.parse(text).iterate({ enter(n) { if (/^Math(Block)?$/.test(n.name)) out.push(text.slice(n.from, n.to)); } }); return out; };
@@ -37,4 +37,10 @@ test.skipIf(!Bun.which("typst"))("draws with Typst, which can't read files or fe
   expect(await equation(["a + foo", false])).toEqual({ error: "unknown variable: foo" });
   expect(await equation(['#read("/etc/hosts")', false])).toHaveProperty("error");
   expect(await equation(['#import "@preview/superbooks-has-no-such-package:0.0.1"', false])).toEqual({ error: "package" });
+});
+
+test("a selection that takes in a whole equation leaves it drawn", () => {
+  const at = (from: number, to = from) => opens({ from, to, empty: from === to }, 10, 15);
+  expect([at(10), at(12), at(15), at(12, 20), at(11, 14)]).toEqual([true, true, true, true, true]);
+  expect([at(9), at(5, 20), at(10, 15), at(5, 10), at(15, 20)]).toEqual([false, false, false, false, false]);
 });
