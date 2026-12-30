@@ -72,6 +72,9 @@ Superbooks can import these books, and works out which one you gave it:
 - Simon Blackburn's *Think*, from the Internet Archive's scan. As with Higham, the first import takes some minutes
 - Stephen King's *On Writing*, from Scribner's EPUB
 - Vladimir Nabokov's *Lolita*, from an EPUB that had lost some 800 of its dashes. `importer/lolita_repairs.py` puts them back
+- Tolstoy's *The Death of Ivan Ilyich and Other Stories* (Penguin Classics), from its EPUB. The file has no cover, so the importer draws one
+- *The Portable Edgar Allan Poe* (ed. J. Gerald Kennedy), from Penguin's EPUB, with the turned-over lines of verse made whole
+- Natsume Sōseki's *Botchan* (tr. J. Cohn) and Daniel Keyes's *Flowers for Algernon*, from their EPUBs
 - Lane Greene's *You Are What You Speak* and *Talk on the Wild Side*, James Turner's *Philology*, and *Roget's Thesaurus of Words for Writers*, from their EPUBs
 - Charles Wheelan's *Naked Economics* and *Naked Money*, in the Economics folder, and David Spiegelhalter's *The Art of Statistics*, from their EPUBs
 - Five of Oxford's Very Short Introductions: Ritchie Robertson's *Kafka* and Jonathan Culler's *Literary Theory*, from their PDFs, and Roger Scruton's *Kant*, David Miller's *Political Philosophy* and Steve Bruce's *Sociology*, from EPUBs. *Kafka* goes in the Franz Kafka folder, and the rest in one called Very Short Introductions
