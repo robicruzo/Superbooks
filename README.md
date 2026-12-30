@@ -221,6 +221,8 @@ A shelf with more than 20 books and folders goes on over pages. The numbers abov
 
 ## Favorites and tags
 
+To delete a book, open it and choose **Delete book** at the bottom of its sidebar. **Undo** in the library brings it back with your notes and highlights. Until you delete it yourself, it stays in `~/.superbooks/.trash`.
+
 The star on a cover, or beside a book's title when it's open, makes it a favorite. A book can also have any number of tags. Add them under its title, or choose **Tags** in the library to put one on many books at once, rename it or delete it.
 
 - The row above the shelves shows **Favorites** and your tags. Pick one to see its books from every folder, and another to see only the books with both. The number is how many books you'd get.

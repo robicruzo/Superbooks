@@ -5,6 +5,7 @@
   import { apart, app, folderPath, short } from "./state.svelte";
   import Bookmark from "./Bookmark.svelte";
   import BookTags from "./BookTags.svelte";
+  import DeleteBook from "./DeleteBook.svelte";
   import Star from "./Star.svelte";
   import Tick from "./Tick.svelte";
   import { tabs } from "./tabs.svelte";
@@ -109,5 +110,6 @@
         <option value="auto">{tr`Match Mac`}</option><option value="light">{tr`Light`}</option><option value="dark">{tr`Dark`}</option>
       </select>
     </label>
+    {#if !app.preview && !book.article}{#key book.id}<DeleteBook />{/key}{/if}
   </footer>
 </aside>

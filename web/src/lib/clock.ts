@@ -25,6 +25,8 @@ export class Clock {
     this.open = true;
     this.last = Date.now();
   }
+  /** What was being read is gone, and the time spent on it isn't saved any more. */
+  drop() { this.now = null; this.open = false; }
   end() { this.stir(); this.keep(); this.open = false; }
 
   private stir() {

@@ -12,6 +12,10 @@ export const sameTag = (a: string, b: string) => a.normalize().toLowerCase() ===
 /** Books have tags, and papers have groups, which work the same way. */
 type Kind = "tags" | "paper_groups";
 
+/** The tables with something about each book. */
+const OF_BOOK = ["highlights", "notes", "answers", "marks", "graphs", "done", "last", "sittings", "bookmarks", "stars", "tags", "shelved"];
+export interface Written { rows: Record<string, Row[]>; words: Record<string, string> }
+
 /** Everything the reader writes, in one SQLite file. */
 export class Store {
   private db: Database;
@@ -223,11 +227,29 @@ export class Store {
       return say(old.title) === say(p.title) && old.year === p.year && who(old) === who(p) && near(given(old), given(p)) && (!within(old) || !within(p) || within(old) === within(p));
     })?.id;
   }
-  /** Everything written in a book or article. Words saved from it stay, without the way back. */
+  /** Everything there is about a book, and which words were saved from it. */
+  written(book: string): Written {
+    return { rows: Object.fromEntries(OF_BOOK.map((t) => [t, this.db.query(`SELECT * FROM ${t} WHERE book = ?`).all(book) as Row[]])),
+      words: Object.fromEntries(this.words().filter((w) => w.at.startsWith(`${book}/`)).map((w) => [w.id, w.at])) };
+  }
+  /** Forgets all of it. Words saved from the book stay, without the way back. */
   forget(book: string) {
     this.db.transaction(() => {
-      for (const t of ["highlights", "notes", "answers", "marks", "graphs", "done", "last", "sittings", "bookmarks"]) this.db.query(`DELETE FROM ${t} WHERE book = ?`).run(book);
+      for (const t of OF_BOOK) this.db.query(`DELETE FROM ${t} WHERE book = ?`).run(book);
       this.putWords(this.words().filter((w) => w.at.startsWith(`${book}/`)).map((w) => ({ ...w, at: "" })));
+    })();
+  }
+  /** Brings it back, in place of what may have been written under the same name since. */
+  putBack(book: string, { rows, words }: Written) {
+    this.db.transaction(() => {
+      for (const t of OF_BOOK) {
+        this.db.query(`DELETE FROM ${t} WHERE book = ?`).run(book);
+        for (const r of rows[t] ?? []) {
+          const names = Object.keys(r);
+          this.db.query(`INSERT INTO ${t} (${names.map((n) => `"${n}"`).join(", ")}) VALUES (${names.map(() => "?").join(", ")})`).run(...names.map((n) => r[n]));
+        }
+      }
+      this.putWords(this.words().filter((w) => words[w.id] && !w.at).map((w) => ({ ...w, at: words[w.id]! })));
     })();
   }
   close() { this.db.close(); }

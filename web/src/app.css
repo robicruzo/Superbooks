@@ -69,6 +69,7 @@ button { cursor: pointer; }
 @keyframes unfurl { from { transform: scale(0); } }
 @keyframes wither { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .vine .leaf { animation: none; } }
+.library > .told { max-width: none; margin: 0 0 24px; }
 .library h1 { font-size: 34px; line-height: 1.2; }
 .logo { display: block; height: 60px; }
 .library pre { font-size: 15px; padding: 14px 16px; background: var(--side); border-radius: 6px; overflow-x: auto; }
@@ -249,6 +250,9 @@ nav .heads a { padding: 3px 10px; }
 .tick { flex: none; color: var(--plum); align-self: center; }
 aside > footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 16px; white-space: nowrap; padding: 10px 20px; border-top: 1px solid var(--line); }
 aside > footer label { color: var(--soft); }
+.dropbook { flex: 1 0 100%; white-space: normal; font-size: 13.5px; }
+.dropbook p { margin: 4px 0; }
+.dropbook .quiet { padding: 4px 0; margin-right: 16px; font: inherit; }
 aside select { border: 0; background: none; color: var(--ink); }
 
 /* The books' text can be set in another font and size. Libron is drawn larger than the rest, so it's brought down to them. */

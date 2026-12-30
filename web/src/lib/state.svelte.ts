@@ -38,6 +38,7 @@ class App {
   route = $state<string[]>(parse());
   shelf = $state.raw<BookSummary[] | null>(null);
   reading = $state.raw<Reading[]>([]);      // what to pick up again, the latest first
+  gone = $state.raw<{ title: string; trash: string } | null>(null);      // the book that was just deleted
   folders = $state.raw<string[]>([]);      // "Fiction/Russian Literature" is inside "Fiction"
   all = $state.raw<Spent>(nothing());      // time spent on everything
   book = $state.raw<Book | null>(null);
@@ -159,7 +160,7 @@ class App {
     await queue.flush();
     const [book, saved] = await Promise.all([get<Book>(`/api/books/${id}`), get<Saved>(`/api/saved/${id}`)]);
     if (this.wanted !== id) return;
-    this.saved = known(id, saved); this.book = book;
+    this.saved = known(id, saved); this.book = book; this.gone = null;
     this.recall = localStorage.getItem(recallKey(book)) === "on";
   }
   /** Reads the book on the screen again, once it's been corrected. */
@@ -223,6 +224,33 @@ class App {
     this.shelf = this.shelf?.map((b) => (b.id === id ? { ...b, star: on } : b)) ?? null;
     if (this.book?.id === id) this.saved.star = on;
     save(`/api/star/${id}`, { on }, 0);
+  }
+  /** Deletes the open book with everything written in it, and goes to the library, where it can be undone. Returns what went wrong, if anything did. */
+  async dropBook(id: string): Promise<string> {
+    const title = short(this.book!), failed = tr`This couldn’t be deleted. Check that Superbooks is running, then try again.`;
+    try {
+      this.clock.end();
+      await queue.flush();      // so that undoing it brings back the last of it too
+      if (this.unsaved) return failed;
+      const r = await fetch(`/api/books/${id}`, { method: "DELETE" });
+      if (!r.ok) return failed;
+      const { trash } = await r.json();
+      this.clock.drop();
+      flushSync(() => { history.pushState(null, "", "#/"); this.route = []; });
+      queue.forget((url) => url.split("/")[3] === id && !url.startsWith("/api/papers/"));
+      this.gone = { title, trash };
+      return "";
+    } catch { return failed; }
+  }
+  async undrop(): Promise<string> {
+    try {
+      const r = await fetch("/api/books", { method: "PUT", body: JSON.stringify({ restore: this.gone!.trash }) });
+      if (r.status === 409) return tr`Another book has taken its place since, so it can’t be brought back.`;
+      if (!r.ok) throw new Error();
+      this.gone = null;
+      await this.loadShelf();
+      return "";
+    } catch { return tr`This couldn’t be undone. Check that Superbooks is running, then try again.`; }
   }
   setBookmark(chapter: string, on: boolean) {
     this.saved.bookmarks = on ? [...this.saved.bookmarks, chapter] : this.saved.bookmarks.filter((c) => c !== chapter);

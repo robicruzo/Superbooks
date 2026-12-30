@@ -15,6 +15,7 @@ import { bibtex, doiIn, titled, FIELDS, keyFor, KINDS, lookUp, plainCite, type F
 import { Pdfs, validPages } from "./pdfs";
 import { Finder } from "./search";
 import { sameTag, Store } from "./store";
+import { Trash } from "./trash";
 import { zip } from "./zip";
 import type { ArticleSummary, Book, BookSummary, Graph, Highlight, Imported, Reading } from "./types";
 import type { Word } from "./words";
@@ -61,6 +62,7 @@ export function serve(port: number, home = defaultHome()) {
   const notes = new Notes(join(home, "notes"));
   const pdfs = new Pdfs(join(home, "papers"));
   const epubs = new Epubs(home);
+  const trash = new Trash(home, store);
   const open = new Map<string, { at: number; book: Book }>(), outlines = new Map<string, { at: number; book: Promise<Outline | null> }>();
   const bookFile = (id: string) => (/^[\w-]+$/.test(id) ? Bun.file(id.startsWith("article-") ? articles.file(id) : id.startsWith("import-") ? epubs.file(id) : join(shelf, id, "book.json")) : null);
 
@@ -383,7 +385,19 @@ export function serve(port: number, home = defaultHome()) {
   async function api(req: Request, path: string[], { searchParams: params, origin }: URL): Promise<Response> {
     const [kind, id = "", item = ""] = path;
     if (kind === "ping") return json({ app: "superbooks" });
-    if (kind === "books" && !id) return json(await summaries());
+    if (kind === "books" && !id && req.method === "GET") return json(await summaries());
+    if (kind === "books" && !id && req.method === "PUT") {
+      const back = trash.restore(shelf, (await req.json().catch(() => null) as any)?.restore);
+      return back === "taken" ? json({ error: "Taken" }, 409) : back ? json(back) : json({ error: "Not found" }, 404);
+    }
+    if (kind === "books" && !item && req.method === "DELETE") {
+      const folders = allFolders(await summaries());
+      if (!/^[\w-]+$/.test(id) || !existsSync(join(shelf, id, "book.json"))) return json({ error: "No such book" }, 404);
+      const name = trash.drop(shelf, id);
+      store.arrange([], folders);      // so a folder stays when its last book leaves
+      open.delete(id); outlines.delete(id);
+      return json({ trash: name });
+    }
     if (kind === "folders" && !id) {
       if (req.method === "GET") return json(allFolders(await summaries()));
       if (req.method === "PUT") return arrange(await req.json().catch(() => null));
