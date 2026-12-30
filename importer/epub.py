@@ -25,6 +25,10 @@ PART = re.compile(r"^(part|book|volume|ክፍል)\b", re.I)
 CHAPTER = re.compile(r"^(chapter|ምዕራፍ|\d+\b)", re.I)
 CAPTION = re.compile(r"^(fig(ure|\.)|table|chart|map|plate|box|illustration|exhibit|ሥዕል|ስዕል|ሠንጠረዥ|ሰንጠረዥ)\b", re.I)
 TOKEN = re.compile(r"^[\s\[(]*(\d{1,4}|[*†‡§¶]{1,4}|[ivxlc]{1,6}|[a-z])[\s\]).:]*$", re.I)
+NUMBER = re.compile(r"[\[(]?(\d{1,4}(?=[a-c]?\b)|[ivxlc]{1,8})[a-c]?[\]).]*", re.I)
+POEM = re.compile(r"(?<![a-z])(poem|poetry|verses?|stanza)(?![a-z])")
+COUNT = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split()
+LABEL = re.compile(rf"((?:part|book|volume|chapter|appendix|lesson|essay|ክፍል|ምዕራፍ) (?:\d+|[ivxlc]+|[a-h]|{'|'.join(COUNT)}))(?:\s*[:.–—]\s*|(?<=\d)\s+)(\S.*)", re.I)
 MARK = re.compile(r"^\s*([•▪◦‣●·–—-]|\(?(?:\d{1,3}|[a-z]|[ivx]{1,5})[.)])\s+", re.I)
 
 
@@ -439,7 +443,30 @@ class Maker:
             # A caption belongs to something, and who said a thing isn't a heading.
             if i.kind == "caption" and i.said == "caption" and not CAPTION.match(i.text) and all(j.what == "text" for j in near): i.kind = "quote" if i.quote else "body"
             elif i.kind == "heading" and re.match(r"[—–―]\s*\w", i.text) and i.n and self.items[i.n - 1].kind in ("quote", "verse", "attribution"): i.kind, i.level = "attribution", 9
-        self.notes(); self.outline(); self.write()
+        self.alike(); self.notes(); self.outline(); self.write()
+
+    def alike(self):
+        """Paragraphs that belong together are the same kind, whatever was said of each."""
+        free = lambda i: i.what == "text" and (i.page, i.path) not in self.fixed and not i.note and i.mk is None
+        groups, leads = {}, {}
+        for i in self.items:
+            if i.what != "text": continue
+            groups.setdefault((i.page, i.sig), []).append(i)
+            to = {beside(self.pages.spine[i.page], l[0]) for l, _, _ in links(i.chars)}
+            if len(to) == 1 and all(l or not t.strip() for t, (_, l) in i.chars): leads.setdefault(i.page, []).append(i)
+        # In a box for a poem, a line is a line.
+        for i in self.items:
+            if free(i) and i.kind in ("body", "reference", "caption", "quote") and POEM.search(i.cues) and len(i.text) < 200 and re.search(r"\w", i.text): i.kind, i.hang = "verse", False
+        # A few of many that look the same were misjudged.
+        for g in groups.values():
+            g = [i for i in g if free(i) and i.kind in ("body", "reference")]; n = sum(i.kind == "reference" for i in g)
+            if len(g) > 4 and n and (n <= .2 * len(g) or n >= .8 * len(g)):
+                for i in g: i.kind = "reference" if n > len(g) / 2 else "body"
+        # A page of links to the chapters is a list of them, not a page of headings.
+        for page, g in leads.items():
+            if len(g) > 4 and len(g) > .6 * sum(i.what == "text" and i.page == page for i in self.items):
+                for i in g:
+                    if free(i) and i.kind == "heading" and i.said == "heading" and i.level == 9: i.kind, i.head = "body", False
 
     def settle(self, i):
         i.was = i.kind
@@ -563,10 +590,33 @@ class Maker:
         # Where the contents stop at the names of whole novels, their chapters are found by their headings.
         for k in range(len(out) - 1, -1, -1):
             at, end = out[k][0], out[k + 1][0] if k + 1 < len(out) else len(self.items)
-            if end - at > 40 and not MATTER.match(out[k][2]): out[k + 1:k + 1] = self.divided(at, end, out[k][1] == "section")
+            if MATTER.match(out[k][2]): continue
+            deep = out[k][1] == "section"; here, more = self.numbered(at, end, deep), self.divided(at, end, deep) if end - at > 40 else []
+            out[k + 1:k + 1] = here if len(here) > len(more) else more
         if not out or out[0][0] > 0: out.insert(0, [0, "chapter", "Front matter" if out else self.meta("title") or "Book", None, False])
         if out[0][1] != "chapter": out[0][1] = "chapter"
+        # The cover, the title page and the like are one chapter, not five.
+        n = next((k for k, p in enumerate(out) if p[1] == "chapter" and (p[3] or not MATTER.match(p[2]))), 0)
+        if sum(p[1] == "chapter" for p in out[:n]) > 1:
+            for p in out[:n]: p[1], p[4] = "section", p[1] == "section"
+            if out[0][2] == "Front matter": out[0][1] = "chapter"
+            else: out.insert(0, [out[0][0], "chapter", "Front matter", None, False])
         self.plan = out
+
+    def numbered(self, a, b, deep):
+        """Where a chapter is a run of numbered pieces, such as aphorisms, each is a section."""
+        heads = [i for i in self.items[a:b] if i.what == "text" and i.kind == "heading" and not i.note]
+        first = next((k for k, i in enumerate(heads) if NUMBER.fullmatch(i.text.strip())), None)
+        if first is None: return []
+        level = heads[first].level; heads = heads[first:]
+        if any(i.level < level for i in heads): return []
+        heads = [i for i in heads if i.level == level]; here = [i for i in heads if NUMBER.fullmatch(i.text.strip())]
+        said = [NUMBER.fullmatch(i.text.strip())[1].casefold() for i in here]
+        for count in (lambda t: int(t) if t.isdigit() else None, lambda t: next((n for n in range(1, 400) if roman(n) == t), None)):
+            ns = [count(t) for t in said]
+            if len(ns) > 2 and None not in ns and len(here) > .8 * len(heads) and all(0 <= y - x < 4 for x, y in zip(ns, ns[1:])):
+                return [[i.n, "section", self.name(i), None, deep] for i in here if i.n > a]
+        return []
 
     def divided(self, a, b, deep):
         pages = {s for s in self.pages.starts.values() if a < s < b}
@@ -630,6 +680,12 @@ class Maker:
                 for b in s["blocks"]:
                     if "r" in b: b["r"] = self.linked(b["r"])
                     elif b["t"] == "table": b["rows"] = [[self.linked(x) for x in row] for row in b["rows"]]
+        # "Part One: The Free Spirit" is a label and a title.
+        for c in chapters:
+            if (m := LABEL.fullmatch(c["title"])) and c["title"] != c["part"] and not any(o["part"] == c["title"] for o in chapters):
+                for s in c["sections"]:
+                    if s["title"] == c["title"]: s["title"] = m[2]
+                c["label"], c["title"] = " ".join(w if w.isdigit() or re.fullmatch("[IVXLC]+", w) else w.capitalize() for w in m[1].split()), m[2]
         start = next((c for c in chapters if not all(s.get("extra") for s in c["sections"]) and not (c["title"] == "Front matter")), chapters[0])["sections"][0]["id"]
         book = {"id": "book", "title": self.meta("title") or "Untitled", "author": self.authors(), "edition": self.edition(), "pageOffset": 0, "linked": True,
                 "answers": {}, "answersIntro": [], **({"terms": self.terms} if self.terms else {}), "chapters": chapters, "start": start}

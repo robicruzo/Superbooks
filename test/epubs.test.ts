@@ -169,6 +169,44 @@ test("finds the chapters of an EPUB without contents", async () => {
 
 const LINES = { "a.xhtml": page(`<p class="l">First line</p><p class="l">Second line</p><p class="l">Third line</p>${"<p>An ordinary paragraph.</p>".repeat(9)}`) };
 
+test("makes a section of each numbered piece, and one chapter of the front matter", async () => {
+  const piece = (n: string) => `<div><h2>${n}</h2><p>What piece ${n} says.</p></div>`;
+  const it = await bring(await epub({
+    "a.xhtml": page(`<h1>Title Page</h1><p>Small Book</p>`), "b.xhtml": page(`<h1>Copyright</h1><p>Nobody’s.</p>`),
+    "c.xhtml": page(`<h1>Part One: Small Things</h1><p>Before them.</p>${["1", "2", "2a", "3"].map(piece).join("")}`),
+    "d.xhtml": page(`<h1>Part Two: Years</h1><h2>1914</h2><p>War.</p><h2>1807</h2><p>Peace.</p><h2>1950</h2><p>Neither.</p>`),
+  }, { toc: false }));
+  const b = await get(`/api/books/${it.id}`) as Book;
+  expect(b.chapters.map((c) => [c.label, c.title, c.sections.map((s) => s.title)])).toEqual([
+    ["", "Front matter", ["Title Page", "Copyright"]],
+    ["Part One", "Small Things", ["Small Things", "1", "2", "2a", "3"]],
+    ["Part Two", "Years", ["Years"]],
+  ]);
+  expect(b.chapters[0]!.sections.every((s) => s.extra)).toBe(true);
+  expect(it.start).toBe("c2.1");
+  expect(it.text.same).toBe(true);
+});
+
+test("keeps a poem whole, and paragraphs that look alike the same, whatever the classifier says of each", async () => {
+  const lines = ["Is this still German?", "Of German body this?", "German this reeling,", "This muddy booming!"];
+  const names = ["One", "Two", "Three", "Four", "Five"];
+  model("m", `import json
+def say(spine,path,label): print(json.dumps({"spine":spine,"path":path,"label":label,"semantic_note":False,"hanging_indent":False}))
+for n,l in enumerate(["verse","hanging","verse","body"]): say(0,f"/html/body/div/p[{n+1}]",l)
+for n in range(1,8): say(0,f"/html/body/p[{n}]","hanging" if n==4 else "body")
+for n in range(1,6): say(1,f"/html/body/p[{n}]","heading")`);
+  const it = await bring(await epub({
+    "a.xhtml": page(`<h1>A</h1><div class="poem">${lines.map((l) => `<p class="line">${l}</p>`).join("")}</div>${[1, 2, 3, 4, 5, 6, 7].map((n) => `<p>Plain ${n}.</p>`).join("")}`),
+    "b.xhtml": page(`<h1>What is in it</h1>${names.map((n) => `<p><a href="a.xhtml#${n}">${n}</a></p>`).join("")}`),
+  }));
+  expect(it.plain).toBeFalsy();
+  const b = await get(`/api/books/${it.id}`) as Book, poem = find(b, "Is this still");
+  expect(said(poem)).toBe(lines.join("\n"));
+  expect(poem.verse).toBe(1);
+  expect(find(b, "Plain 4").hang).toBeUndefined();
+  for (const n of names) expect(find(b, n).t).toBe("p");
+});
+
 test("corrects a paragraph and the ones like it, takes it back, and keeps a log apart", async () => {
   model("one");
   const now = await bring(await epub(LINES, { title: "Lines" }));
