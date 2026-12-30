@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serve } from "../server/index";
+import { Pdfs } from "../server/pdfs";
 import { blankPaper, doisIn, inOrder, titled } from "../server/papers";
 
 const home = mkdtempSync(join(tmpdir(), "superbooks-")), real = globalThis.fetch;
@@ -102,6 +103,22 @@ test("a PDF comes with its text, or not at all", async () => {
   expect([await (await fetch(`${base}${at}/pdf`)).text(), (await get(`${at}/marks`)).letters]).toEqual(["%PDF-1 first", 11]);
   expect(await both("%PDF-1 second", [[[700, "Second"]]])).toBe(200);
   expect([await (await fetch(`${base}${at}/pdf`)).text(), (await get(`${at}/marks`)).letters]).toEqual(["%PDF-1 second", 6]);
+});
+
+test("two PDFs at once leave one of them, whole", async () => {
+  const dir = join(home, "twice"), pdfs = new Pdfs(dir), put = (n: number, wanted?: () => boolean) => pdfs.put("a", new TextEncoder().encode(`%PDF-${n}`), [[[1, `${n}`]]], wanted);
+  await put(0);
+  expect(await Promise.all([put(1), put(2), put(3)])).toEqual([true, true, true]);
+  const now = readFileSync(pdfs.file("a"), "utf8").slice(5);
+  expect(JSON.parse(readFileSync(pdfs.text("a"), "utf8"))).toEqual([[[1, now]]]);
+  expect(await put(4, () => false)).toBe(false);      // the paper was deleted meanwhile
+  expect([readFileSync(pdfs.file("a"), "utf8"), readdirSync(dir).sort()]).toEqual([`%PDF-${now}`, [".trash", "a.json", "a.pdf"]]);
+  // When the old one can't be moved away, it stays.
+  rmSync(join(dir, ".trash"), { recursive: true }); writeFileSync(join(dir, ".trash"), "in the way");
+  expect(put(5)).rejects.toThrow();
+  await Bun.sleep(20);
+  expect(readdirSync(dir).sort()).toEqual([".trash", "a.json", "a.pdf"]);
+  expect(readFileSync(pdfs.file("a"), "utf8")).toBe(`%PDF-${now}`);
 });
 
 test("a title of short words has to be there whole", () => {

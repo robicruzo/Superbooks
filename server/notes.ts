@@ -1,11 +1,10 @@
 /** The notes that belong to no book: Markdown files in folders, which any other editor can open too. */
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { address, fit, folderOf, goodName, nameOf } from "./address";
+import { address, fit, folderOf, goodName, mark, nameOf } from "./address";
 import type { Vault } from "./types";
 
 const TRASH = ".trash", PINS = ".pins.json";
-export const hash = (text: string) => Bun.hash(text).toString(36);
 
 const goodPath = (p: unknown): p is string => typeof p === "string" && p.length < 2000 && p.split("/").every(goodName);
 const LINK = /(\]\()#\/notes\/([^)\s]+)(\))/g;
@@ -21,9 +20,14 @@ export function relink(text: string, what: "note" | "folder", from: string, to: 
   });
 }
 
+export interface Settled { kept?: string; left?: boolean }
+/** What to do with the version that's there when another is saved. "keep" keeps one of them elsewhere, and returns where. */
+export function settle(now: string, text: string, was: string[], recovered: boolean, keep: (text: string) => string): Settled {
+  if (!now.trim() || now === text || was.includes(mark(now))) return {};
+  return recovered ? { left: true, kept: text.trim() ? keep(text) : undefined } : { kept: keep(now) };
+}
+
 export class Notes {
-  /** What was last written here, and by which window, to tell it from what another editor wrote. */
-  private last = new Map<string, { hash: string; by: string }>();
   constructor(private dir: string) {}
 
   private file = (path: string) => join(this.dir, ...path.split("/")) + ".md";
@@ -53,42 +57,46 @@ export class Notes {
 
   read(path: string): { text: string; at: string } | null {
     if (!goodPath(path)) return null;
-    try { const text = readFileSync(this.file(path), "utf8"); return { text, at: hash(text) }; } catch { return null; }
+    try { const text = readFileSync(this.file(path), "utf8"); return { text, at: mark(text) }; } catch { return null; }
   }
   /** Every note with its text, the latest first. */
   texts(): { path: string; body: string }[] {
     return this.all().notes.flatMap((path) => { try { return [{ path, at: statSync(this.file(path)).mtimeMs, body: readFileSync(this.file(path), "utf8") }]; } catch { return []; } }).sort((a, b) => b.at - a.at);
   }
 
-  private put(path: string, text: string, by = "") {
+  private put(path: string, text: string) {
     mkdirSync(dirname(this.file(path)), { recursive: true });
     const file = this.file(path), draft = join(dirname(file), `.${process.pid}.writing`);
     writeFileSync(draft, text);
     renameSync(draft, file);      // so that a note is never left half written
-    this.last.set(path, { hash: hash(text), by });
   }
-  /** Saves a note. "was" is the version it was written from. If the file has changed since, that text is kept beside it. */
-  write(path: string, text: string, was: string, by: string): { at: string; kept?: string } | null {
+  /**
+   * Saves a note. "was" has the versions it may have been written from. If the file is none of them, someone else changed it, and that text is kept beside it.
+   * A draft that comes back after its tab was closed doesn't take the place of such a text: it's kept beside it instead, and "left" says so.
+   */
+  write(path: string, text: string, was: string[], recovered = false): Settled & { at: string } | null {
     if (!goodPath(path)) return null;
-    const now = this.read(path), last = this.last.get(path);
-    let kept: string | undefined;
-    if (now && now.text !== text && now.at !== was && !(last?.hash === now.at && last.by === by)) this.put(kept = this.free(path, " (other copy)"), now.text);
-    this.put(path, text, by);
-    return { at: hash(text), kept };
+    const now = this.read(path), said = settle(now?.text ?? "", text, was, recovered, (other) => this.aside(path, other));
+    if (!said.left) this.put(path, text);
+    return { at: said.left ? now!.at : mark(text), ...said };
   }
 
   /** Keeps a text as a note of its own, named after where it came from. Returns its path. */
   keep(title: string, text: string): string {
-    const name = title.replace(/\s*[/\\:\x00-\x1f]+\s*/g, " ").replace(/^[\s.]+/, "").trim() || "Notes", path = this.free(name, " (other copy)");
-    this.put(path, text);
-    return path;
+    return this.aside(title.replace(/\s*[/\\:\x00-\x1f]+\s*/g, " ").replace(/^[\s.]+/, "").trim() || "Notes", text);
+  }
+  /** The same text isn't kept twice, when it's sent again. */
+  private aside(path: string, text: string): string {
+    const at = this.free(path, " (other copy)", text);
+    if (!this.taken(at)) this.put(at, text);
+    return at;
   }
 
   private taken = (path: string) => existsSync(this.file(path)) || existsSync(this.folder(path));
-  /** The path with this after it, and a number if that's taken. */
-  private free(path: string, end = ""): string {
+  /** The path with this after it, and a number if that's taken by anything but this text. */
+  private free(path: string, end = "", text?: string): string {
     const up = folderOf(path);
-    for (let n = 1; ; n++) { const name = fit(nameOf(path), end + (n > 1 ? ` ${n}` : "")), at = up ? `${up}/${name}` : name; if (!this.taken(at)) return at; }
+    for (let n = 1; ; n++) { const name = fit(nameOf(path), end + (n > 1 ? ` ${n}` : "")), at = up ? `${up}/${name}` : name; if (!this.taken(at) || text !== undefined && this.read(at)?.text === text) return at; }
   }
 
   /** Makes a note or folder. If the name is taken, it gets a number. */
@@ -110,7 +118,6 @@ export class Notes {
     renameSync(at(from), at(to));
     const moved = (p: string) => (what === "note" ? (p === from ? to : p) : p.startsWith(`${from}/`) ? to + p.slice(from.length) : p);
     this.setPins(this.pins().map(moved));
-    this.last.clear();
     for (const n of this.texts()) {
       if (relink(n.body, what, from, to) === n.body) continue;
       const now = this.read(n.path);      // read again, in case another editor has just saved it

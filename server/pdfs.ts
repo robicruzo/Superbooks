@@ -16,24 +16,36 @@ export class Pdfs {
   /** When it was put here, or 0 without one. */
   at(id: string): number { try { return Math.floor(statSync(this.file(id)).mtimeMs); } catch { return 0; } }
 
-  /** One that was already there goes to the trash, once this one is on the disk. */
-  async put(id: string, bytes: Uint8Array, pages?: Pages) {
+  /** Written in full under a name of its own first, so that two at once can't get in each other's way. */
+  private async stage(files: [string, Uint8Array | string][], then: (parts: string[]) => void) {
     mkdirSync(this.dir, { recursive: true });
-    const pdf = this.file(id), text = this.text(id);
-    try {
-      await Bun.write(`${pdf}.part`, bytes);
-      if (pages) await Bun.write(`${text}.part`, JSON.stringify(pages));
-    } catch (e) { for (const f of [pdf, text]) rmSync(`${f}.part`, { force: true }); throw e; }
-    this.drop(id);
-    if (pages) renameSync(`${text}.part`, text);
-    renameSync(`${pdf}.part`, pdf);
+    const parts = files.map(([to]) => `${to}.${crypto.randomUUID()}.part`);
+    try { for (const [i, [, what]] of files.entries()) await Bun.write(parts[i]!, what); then(parts); }
+    finally { for (const p of parts) rmSync(p, { force: true }); }
   }
-  async putText(id: string, pages: Pages) { await Bun.write(this.text(id), JSON.stringify(pages)); }
+  /** One that was already there goes to the trash, once this one is on the disk. False if it's no longer "wanted" by then. */
+  async put(id: string, bytes: Uint8Array, pages?: Pages, wanted = () => true): Promise<boolean> {
+    let done = false;
+    await this.stage([[this.file(id), bytes], ...(pages ? [[this.text(id), JSON.stringify(pages)] as [string, string]] : [])], ([pdf, text]) => {
+      if (!wanted()) return;
+      // Nothing else runs between these.
+      this.drop(id);
+      try { if (text) renameSync(text, this.text(id)); renameSync(pdf!, this.file(id)); }
+      catch (e) { rmSync(this.text(id), { force: true }); this.restore(id); throw e; }
+      done = true;
+    });
+    return done;
+  }
+  async putText(id: string, pages: Pages) { await this.stage([[this.text(id), JSON.stringify(pages)]], ([text]) => { if (this.at(id)) renameSync(text!, this.text(id)); }); }
 
   private move(id: string, from: string, to: string) {
     for (const end of [".pdf", ".json"]) if (existsSync(join(from, id + end))) { mkdirSync(to, { recursive: true }); renameSync(join(from, id + end), join(to, id + end)); }
   }
-  drop(id: string) { this.move(id, this.dir, join(this.dir, TRASH)); }
+  drop(id: string) {
+    // Not to be mixed with what was put in the trash before.
+    if (this.at(id)) for (const end of [".pdf", ".json"]) rmSync(join(this.dir, TRASH, id + end), { force: true });
+    this.move(id, this.dir, join(this.dir, TRASH));
+  }
   restore(id: string) { if (!this.at(id)) this.move(id, join(this.dir, TRASH), this.dir); }
 
   /** The paper in the shape of a book with a section for each page, which is what the search and the notes go by. */

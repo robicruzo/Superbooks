@@ -6,6 +6,7 @@ import type { Word } from "../../../server/words";
 import { TAGS } from "../../../server/address";
 import { left, nothing, pace } from "../../../server/pace";
 import { Clock } from "./clock";
+import { Queue } from "./queue";
 import { recallKey } from "./recall";
 
 export const COLORS = ["yellow", "blue", "green", "orange"] as const;
@@ -43,12 +44,12 @@ class App {
   saved = $state<Saved>({ highlights: [], notes: {}, answers: {}, graphs: {}, marks: {}, done: [], last: null, at: null, star: false, tags: [], bookmarks: [], time: nothing(), all: nothing() });
   error = $state("");
   unsaved = $state(false);
-  saving = $state(false);
+  stuck = $state(false);      // the server won't take something you wrote
   refused = $state(false);      // the server said no to a change, and would again
   /** Where another tab's version of a note went, when both had changed. */
   kept = $state.raw<{ url: string; path: string } | null>(null);
   /** Counts up when notes on the screen have to be replaced. */
-  turn = $state(0);
+  turns = $state.raw<Record<string, number>>({});
   told = $state.raw<{ url: string; step: "saving" | "saved" } | null>(null);      // what the page of a note says about it
   theme = $state(localStorage.getItem("theme") ?? "auto");
   paper = $state(localStorage.getItem("paper") ?? "plain");      // the background
@@ -150,34 +151,39 @@ class App {
   async open(id: string) {
     this.wanted = id;
     if (this.book?.id === id) return;
-    await flush();
+    await queue.flush();
     const [book, saved] = await Promise.all([get<Book>(`/api/books/${id}`), get<Saved>(`/api/saved/${id}`)]);
     if (this.wanted !== id) return;
     this.saved = known(id, saved); this.book = book;
     this.recall = localStorage.getItem(recallKey(book)) === "on";
   }
-  /** Takes in what another tab has written, unless there's something here that isn't saved yet. */
+  /** Takes in what another tab has written, unless something was written here meanwhile. Only the notes that changed are read afresh. */
   async look() {
-    const { papers } = this, here = this.route[0] === "papers", book = here ? null : this.book;
-    if (pending.size || this.editing) return;
+    const { papers } = this, here = this.route[0] === "papers", book = here ? null : this.book, { edits } = queue;
+    const busy = () => queue.writing || queue.edits !== edits || !!this.editing;
+    if (busy()) return;
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
     if (book) {
       const now = await get<Saved>(`/api/saved/${book.id}`).catch(() => null);
-      if (!now || this.book !== book || this.route[0] === "papers" || pending.size || this.editing) return;
-      const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b), { notes, answers, highlights } = known(book.id, now);
+      if (!now || this.book !== book || busy()) return;
+      const { notes, answers, highlights } = known(book.id, now), old = this.saved.notes;
       if (!same(highlights, this.saved.highlights)) this.saved.highlights = highlights;
       if (!same(answers, this.saved.answers)) this.saved.answers = answers;
-      if (!same(notes, this.saved.notes)) { this.saved.notes = notes; this.turn++; }
+      const changed = [...new Set([...Object.keys(notes), ...Object.keys(old)])].filter((c) => (notes[c] ?? "") !== (old[c] ?? ""));
+      for (const c of changed) this.saved.notes[c] = notes[c] ?? "";
+      this.turned(changed.map((c) => `/api/notes/${book.id}/${c}`));
     } else if (papers && here) {
       const now = await get<Paper[]>("/api/papers").catch(() => null);
-      if (!now || this.papers !== papers || pending.size) return;
-      const changed = now.some((p) => p.note !== papers.find((x) => x.id === p.id)?.note);
+      if (!now || this.papers !== papers || busy()) return;
+      const old = new Map(papers.map((p) => [p.id, p.note]));
       this.papers = knownPapers(now);
-      if (changed) this.turn++;
+      this.turned(now.filter((p) => old.has(p.id) && old.get(p.id) !== p.note).map((p) => `/api/papers/${p.id}/note`));
     }
   }
+  private turned(urls: string[]) { if (urls.length) this.turns = { ...this.turns, ...Object.fromEntries(urls.map((u) => [u, (this.turns[u] ?? 0) + 1])) }; }
   async loadShelf() {
     this.wanted = "";
-    await flush();
+    await queue.flush();
     if (!this.wanted) this.book = null;
     [this.shelf, this.folders, this.reading, this.all] = await Promise.all([get<BookSummary[]>("/api/books"), get<string[]>("/api/folders"), get<Reading[]>("/api/reading"), get<Spent>("/api/time")]);
   }
@@ -196,7 +202,7 @@ class App {
   /** Puts a tag on several books, renames it or takes it away. The same for a group of papers. */
   async retag(change: { do: "set"; tag: string; books: string[] } | { do: "rename"; tag: string; name: string } | { do: "delete"; tag: string }, papers = false): Promise<string> {
     try {
-      await flush();
+      await queue.flush();
       const r = await fetch(papers ? "/api/groups" : "/api/tags", { method: "PUT", body: JSON.stringify(change) });
       if (r.status === 422) return papers ? tr`A paper can be in up to ${TAGS} groups.` : tr`A book can have up to ${TAGS} tags.`;
       if (r.status === 409) return papers ? tr`There’s already a group with this name.` : tr`There’s already a tag with this name.`;
@@ -220,13 +226,13 @@ class App {
     save(`/api/tags/${this.book!.id}`, { tags }, 0);
   }
   /** Every tag in use, to suggest. */
-  tagNames = async () => { await flush(); return get<string[]>("/api/tags"); };
+  tagNames = async () => { await queue.flush(); return get<string[]>("/api/tags"); };
 
   /** Leaves the book, so that it's read afresh: links in its notes may follow what's renamed. */
-  async leave() { this.wanted = ""; await flush(); if (!this.wanted) this.book = null; }
+  async leave() { this.wanted = ""; await queue.flush(); if (!this.wanted) this.book = null; }
 
   async loadArticles() {
-    await flush();
+    await queue.flush();
     this.articles = await get<ArticleSummary[]>("/api/articles");
   }
   /** Finished articles are the archive. */
@@ -238,11 +244,12 @@ class App {
   dropArticle(id: string) {
     this.articles = this.articles!.filter((a) => a.id !== id);
     if (this.book?.id === id) this.book = null;
+    queue.forget((url) => url.split("/")[3] === id && !url.startsWith("/api/papers/"));
     save(`/api/articles/${id}`, null, 0);
   }
 
   async loadWords() {
-    await flush();
+    await queue.flush();
     this.words = await get<Word[]>("/api/words");
   }
   /** Adds a word, or saves a change to one. */
@@ -257,7 +264,7 @@ class App {
   }
 
   async loadPapers() {
-    await flush();
+    await queue.flush();
     this.papers = knownPapers(await get<Paper[]>("/api/papers"));
   }
   /** Adds a paper by its DOI or by hand. Returns it, the one that was already there, or what went wrong. */
@@ -284,13 +291,14 @@ class App {
   /** Saves a change to a paper, or puts back one that was deleted. */
   putPaper(p: Paper) {
     const at = this.papers!.findIndex((x) => x.id === p.id);
+    if (at < 0) queue.base(`/api/papers/${p.id}/note`, p.note);
     this.papers = at < 0 ? [p, ...this.papers!] : this.papers!.with(at, p);
     save(`/api/papers/${p.id}`, p, 0);
   }
   /** Keeps a PDF with a paper, and its text for the search: both, or neither. False if they couldn't be saved. */
   async attachPdf(id: string, file: File, text: Pages): Promise<boolean> {
     try {
-      await flush();
+      await queue.flush();
       const both = new FormData();
       both.set("pdf", file); both.set("text", JSON.stringify(text));
       const r = await fetch(`/api/papers/${id}/pdf`, { method: "PUT", body: both });
@@ -311,6 +319,7 @@ class App {
   }
   dropPaper(id: string) {
     this.papers = this.papers!.filter((p) => p.id !== id);
+    queue.forget((url) => url.startsWith(`/api/papers/${id}/`));
     save(`/api/papers/${id}`, null, 0);
   }
 
@@ -348,7 +357,7 @@ class App {
   });
 
   /** Saves what's waiting. False if it couldn't be. */
-  async settle() { await flush(); return !this.unsaved; }
+  settle = () => queue.flush();
 
   addHighlight(section: string, spans: Span[], color: string): Highlight {
     const h = { id: crypto.randomUUID(), section, spans, color, note: "", created: Date.now() };
@@ -454,104 +463,66 @@ async function get<T>(url: string): Promise<T> {
   return r.json();
 }
 
-// Unsaved writes wait here, newest per address, until the server confirms them.
-const pending = new Map<string, unknown>();
-const timers = new Map<string, ReturnType<typeof setTimeout>>();
-const landed = new Map<string, (answer: any) => void>();
-const busy = new Map<string, Promise<void>>();      // one at a time per address, so that an older one can't land last
-const bases = new Map<string, string>();      // the text each note was written from
-const BY = crypto.randomUUID();      // this tab, so its own saves aren't taken for another's
-/** What a browser still sends when its page closes, in all. */
-const LAST = 60_000;
-/** Notes in a book or on a paper. Those outside them say themselves what they were written from. */
-const NOTE = /^\/api\/(notes\/|papers\/[^/]+\/note$)/;
-/** What can be let go of when the server won't have it. Anything you wrote stays. */
-const SMALL = /^\/api\/(tags|star|bookmarks|last|time|done|marks)\/|\/(groups|last)$/;
+const BY = crypto.randomUUID();      // this tab
+let telling: ReturnType<typeof setTimeout> | undefined, began = 0;
+function tell(now: typeof app.told) { clearTimeout(telling); app.told = now; }
 
+export const queue: Queue = new Queue({
+  by: BY, fetch: (url, init) => fetch(url, init),
+  drafts: {
+    get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v), remove: (k) => localStorage.removeItem(k),
+    keys: () => Object.keys(localStorage),
+  },
+  on: {
+    state: (now) => { app.unsaved = now.unsaved; app.stuck = now.stuck; },
+    refused: () => { app.refused = true; },
+    step(url, step) {
+      if (!/^\/api\/(notes|vault|papers)\//.test(url)) return;
+      if (step === "typing") { if (app.told?.url === url) tell(null); }
+      else if (step === "saving") { began = Date.now(); tell({ url, step }); }
+      // Saving takes a few milliseconds, so the word stays up long enough to read.
+      else if (app.told?.url === url) telling = setTimeout(() => {
+        tell({ url, step });
+        telling = setTimeout(() => tell(null), 1500);
+      }, Math.max(0, 600 - (Date.now() - began)));
+    },
+    kept: (url, path) => { app.kept = { url, path }; },
+    stale: () => { setTimeout(() => dispatchEvent(new Event("stale"))); },
+  },
+});
+export const save = (url: string, body: unknown, wait?: number, then?: (answer: any) => void) => queue.save(url, body, wait, then);
 /** What's still to be saved at an address. */
-export const waiting = (url: string): any => pending.get(url);
+export const waiting = queue.waiting;
+/** Highlights with what couldn't be saved yet over them. */
+export function laid(highlights: Highlight[], at: string): Highlight[] {
+  for (const [url, body] of queue.under(`${at}/`)) { const id = url.split("/").at(-1); highlights = [...highlights.filter((h) => h.id !== id), ...(body ? [body as Highlight] : [])]; }
+  return highlights.sort((a, b) => a.created - b.created);
+}
 /** What's saved in a book, with what couldn't be saved yet over it. */
 function known(id: string, saved: Saved): Saved {
-  for (const [c, body] of Object.entries(saved.notes)) if (!pending.has(`/api/notes/${id}/${c}`)) bases.set(`/api/notes/${id}/${c}`, body);
-  for (const [url, body] of pending as Map<string, any>) {
-    const [, , kind, book, item = ""] = url.split("/");
-    if (book !== id) continue;
-    if (kind === "notes") saved.notes[item] = body.body;
-    else if (kind === "answers") saved.answers[decodeURIComponent(item)] = body.body;
-    else if (kind === "highlights") saved.highlights = [...saved.highlights.filter((h) => h.id !== item), ...(body ? [body as Highlight] : [])].sort((a, b) => a.created - b.created);
-  }
+  for (const [c, body] of Object.entries(saved.notes)) queue.base(`/api/notes/${id}/${c}`, body);
+  for (const [url, body] of queue.under(`/api/notes/${id}/`)) saved.notes[url.split("/").at(-1)!] = body.body;
+  for (const [url, body] of queue.under(`/api/answers/${id}/`)) saved.answers[decodeURIComponent(url.split("/").at(-1)!)] = body.body;
+  saved.highlights = laid(saved.highlights, `/api/highlights/${id}`);
   return saved;
 }
 const knownPapers = (all: Paper[]) => all.map((p) => {
-  const url = `/api/papers/${p.id}/note`;
-  if (pending.has(url)) return { ...p, note: waiting(url).body as string };
-  bases.set(url, p.note);
+  const url = `/api/papers/${p.id}/note`, mine = waiting(url);
+  if (mine) return { ...p, note: mine.body as string };
+  queue.base(url, p.note);
   return p;
 });
-
-export function save(url: string, body: unknown, wait = 500, then?: (answer: any) => void) {
-  if (then) landed.set(url, then);
-  pending.set(url, body);
-  app.saving = true;
-  if (app.told?.url === url) tell(null);      // still typing
-  clearTimeout(timers.get(url));
-  timers.set(url, setTimeout(() => send(url), wait));
-}
-
-let telling: ReturnType<typeof setTimeout> | undefined;
-function tell(now: typeof app.told) { clearTimeout(telling); app.told = now; }
-
-function send(url: string): Promise<void> {
-  clearTimeout(timers.get(url));
-  const going = busy.get(url);
-  if (going) return going.then(() => (pending.has(url) ? send(url) : undefined));
-  if (!pending.has(url)) return Promise.resolve();
-  const now = put(url).finally(() => busy.delete(url));
-  busy.set(url, now);
-  return now;
-}
-async function put(url: string, keepalive = false) {
-  const body = pending.get(url) as any, note = /^\/api\/(notes|vault|papers)\//.test(url), began = Date.now();
-  const whole = NOTE.test(url) ? { ...body, was: bases.get(url) ?? "", by: BY } : body;
-  let no = false;
-  if (note) tell({ url, step: "saving" });
-  try {
-    const r = await fetch(url, body === null ? { method: "DELETE", keepalive } : { method: "PUT", body: JSON.stringify(whole), keepalive });
-    no = r.status >= 400 && r.status < 500;
-    if (!r.ok) throw new Error(String(r.status));
-    const answer = await r.json();
-    if (NOTE.test(url)) { bases.set(url, body.body); if (answer.kept) app.kept = { url, path: answer.kept }; }
-    landed.get(url)?.(answer);
-    if (pending.get(url) === body) {
-      pending.delete(url);
-      // Saving takes a few milliseconds, so the word stays up long enough to read.
-      if (note && app.told?.url === url) telling = setTimeout(() => {
-        tell({ url, step: "saved" });
-        telling = setTimeout(() => tell(null), 1500);
-      }, Math.max(0, 600 - (Date.now() - began)));
-    }
-  } catch {
-    // Asking again wouldn't help. What you wrote waits for your next change, or for the page to be left.
-    if (no && SMALL.test(url)) { if (pending.get(url) === body) pending.delete(url); app.refused = true; }
-    else {
-      app.unsaved = true;
-      if (!keepalive && !no) { clearTimeout(timers.get(url)); timers.set(url, setTimeout(() => send(url), 3000)); }
-    }
-  }
-  if (!pending.size) app.saving = app.unsaved = false;
-}
-const flush = () => Promise.all([...new Set([...pending.keys(), ...busy.keys()])].map(send));
 
 /** Kept on a page of its own, Courses or Programming, and off the shelves. */
 export const apart = (b: { course?: object; programming?: object }) => !!(b.course || b.programming);
 
 export const app = new App();
 addEventListener("hashchange", () => { app.route = parse(); app.refused = false; });
-addEventListener("focus", () => void app.look());
-addEventListener("pagehide", () => { for (const u of pending.keys()) void put(u, true); });
-addEventListener("beforeunload", (e) => {
-  // More than fits in a last request is sent now, and the question whether to leave gives it the time.
-  const long = [...pending.values()].reduce((n: number, b) => n + new Blob([JSON.stringify(b)]).size, 0) > LAST;
-  if (long) void flush();
-  if (app.unsaved || long) e.preventDefault();
-});
+// Each tab holds a lock while it's open, so that the others know whose drafts are left behind.
+void navigator.locks?.request(`tab:${BY}`, () => new Promise(() => { /* until it's closed */ }));
+const recover = () => queue.recover(async () => (navigator.locks ? new Set((await navigator.locks.query()).held!.flatMap((l) => (l.name?.startsWith("tab:") ? [l.name.slice(4)] : []))) : null));
+void recover();
+addEventListener("focus", () => { void recover(); void app.look(); });
+addEventListener("stale", () => void app.look());
+addEventListener("pagehide", () => queue.left());
+addEventListener("beforeunload", (e) => { if (queue.leaving()) e.preventDefault(); });

@@ -149,19 +149,23 @@ test("a deleted paper's key isn't given to another", async () => {
   await fetch(at, { method: "DELETE" });
   expect((await fetch(`${at}/note`, { method: "PUT", body: JSON.stringify({ body: "late" }) })).status).toBe(404);
   expect((await add("Drought")).id).toBe("kebede-1999-2");
+  expect((await add("Rain", { authors: [{ family: "Kebede", given: "Mary" }] })).id).toBe("kebede-1999-3");
   expect((await add("Rain")).id).toBe("kebede-1999");      // the same one again
 });
 
 test("a paper's note keeps what another tab wrote", async () => {
   const put = async (body: object) => (await fetch(`${base}/api/papers/kebede-1999/note`, { method: "PUT", body: JSON.stringify(body) })).json() as Promise<{ kept?: string }>;
-  await put({ body: "one", was: "", by: "A" });
-  expect((await put({ body: "two", was: "", by: "B" })).kept).toBe("Rain (other copy)");
+  await put({ body: "one", was: "" });
+  expect((await put({ body: "two", was: "" })).kept).toBe("Rain (other copy)");
 });
 
 test("a citation in a code block isn't a link", async () => {
-  const linked = async (text: string) => { await fetch(`${base}/api/vault/Fenced`, { method: "PUT", body: JSON.stringify({ text, was: "", by: "A" }) }); return (await (await fetch(`${base}/api/linked/papers/kebede-1999`)).json() as any[]).map((l) => l.line); };
+  let was = "";
+  const linked = async (text: string) => { was = (await (await fetch(`${base}/api/vault/Fenced`, { method: "PUT", body: JSON.stringify({ text, was }) })).json() as any).at; return (await (await fetch(`${base}/api/linked/papers/kebede-1999`)).json() as any[]).map((l) => l.line); };
   expect(await linked("```\n[@kebede-1999]\n```")).toEqual([]);
   expect(await linked("```\ncode\n```\nSo [@kebede-1999].")).toEqual(["So (Kebede, 1999)."]);
+  for (const code of ["> ~~~\n> [@kebede-1999]\n> ~~~", "- ```\n  [@kebede-1999]\n  ```", "> > ```\n> > [@kebede-1999]"]) expect(await linked(code)).toEqual([]);
+  expect(await linked("> ```\n> code\n\nSo [@kebede-1999].")).toEqual(["So (Kebede, 1999)."]);      // the quote ends, and its code with it
 });
 
 test("a paper is in up to 30 groups", async () => {

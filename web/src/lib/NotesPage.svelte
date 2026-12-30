@@ -164,7 +164,7 @@
   }
 </script>
 
-<svelte:window onfocus={() => void mine.look()} onpointerdown={(e) => { if (on && !(e.target as HTMLElement).closest(".menu-pop")) on = null; }} onresize={() => (on = null)} />
+<svelte:window onfocus={() => void mine.look()} {@attach (w) => { const f = () => void mine.look(); w.addEventListener("stale", f); return () => w.removeEventListener("stale", f); }} onpointerdown={(e) => { if (on && !(e.target as HTMLElement).closest(".menu-pop")) on = null; }} onresize={() => (on = null)} />
 
 {#snippet level(up: string)}
   {#each inside.get(up) ?? [] as x (key(x.what, x.path))}
@@ -224,7 +224,7 @@
           <p>{folderOf(note.path).replaceAll("/", ", ")} <Status url={at(note.path)} /></p>
           {#key note.path}<h1 contenteditable="plaintext-only" spellcheck="false" bind:this={title} onblur={entitle}
             onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); document.querySelector<HTMLElement>(".own .cm-content")?.focus(); } else if (e.key === "Escape") { title!.textContent = nameOf(note.path); title!.blur(); } }}>{nameOf(note.path)}</h1>{/key}
-          {#if mine.kept}<p class="told" role="alert">{tr`This note was also changed in another app. That version is now “${nameOf(mine.kept)}”.`} <a href={address(mine.kept)}>{tr`Open it`}</a></p>{/if}
+          {#if mine.kept}<p class="told" role="alert">{tr`This note was changed in two places. The other version is now “${nameOf(mine.kept)}”.`} <a href={address(mine.kept)}>{tr`Open it`}</a></p>{/if}
         </header>
         {#key mine.turn}<Markdown text={mine.text} label={nameOf(note.path)} hint={tr`Write here. Type @ to refer to a book or paper, [@ to cite a paper, [[ to link to another note, or / to add a table, a diagram or an equation.`} from="notes/{note.path}" onchange={(t) => mine.write(t)} />{/key}
         {#if links.length}

@@ -1,13 +1,13 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, normalize } from "node:path";
-import { TAGS } from "./address";
+import { mark, TAGS } from "./address";
 import { Articles, fetchPage } from "./articles";
 import { define } from "./dictionary";
 import { lineText, validDraft } from "./draft";
 import { bookMarkdown, exportMarkdown, paperMarkdown, fileName, hasNotes } from "./export";
 import { equation } from "./math";
-import { Notes, relink } from "./notes";
+import { Notes, relink, settle, type Settled } from "./notes";
 import { outline, type Outline } from "./outline";
 import { left, nothing } from "./pace";
 import { bibtex, doiIn, titled, FIELDS, keyFor, KINDS, lookUp, plainCite, type Found, type Pages, type Paper } from "./papers";
@@ -138,14 +138,10 @@ export function serve(port: number, home = defaultHome()) {
     return json({ books: now, folders: allFolders(now) });
   }
 
-  /** What was last written in each note, and by which tab, to tell it from what another one wrote. */
-  const wrote = new Map<string, { text: string; by: string }>();
-  /** Keeps the version another tab wrote, as a note of its own, when this one was written without it. Returns where. */
-  function keepOther(key: string, title: string, now: string, body: any): string | undefined {
-    const last = wrote.get(key), own = !isText(body.was) || body.was === now || last?.text === now && last.by === body.by;
-    wrote.set(key, { text: body.body, by: String(body.by ?? "") });
-    return own || !now.trim() || now === body.body ? undefined : notes.keep(title, now);
-  }
+  /** The versions a note may have been written from. A tab that's older than this server sends the text itself. */
+  const versions = (was: unknown, own = false): string[] | undefined => (isText(was) ? [own ? was : mark(was)] : Array.isArray(was) && was.length < 1000 && was.every((m) => isText(m) && m.length < 40) ? was : undefined);
+  /** Keeps the version that's there, when it's not one this was written from. */
+  const guard = (title: string, now: string, body: any): Settled => { const was = versions(body.was); return was ? settle(now, body.body, was, body.recovered === true, (text) => notes.keep(title, text)) : {}; };
 
   const validTag = (t: unknown): t is string => typeof t === "string" && t === t.trim() && t.length > 0 && t.length <= 40 && !t.includes(",");
   const catalogue = (): Paper[] => { const groups = store.tagged("paper_groups"); return store.papers().map((p) => ({ ...p, pdf: pdfs.at(p.id), groups: groups.get(p.id) ?? [] })); };
@@ -326,7 +322,8 @@ export function serve(port: number, home = defaultHome()) {
       if (form && !validPages(pages)) return json({ error: "Bad request" }, 400);
       const bytes = new Uint8Array(await (form ? file as Blob : req).arrayBuffer());
       if (!Buffer.from(bytes.subarray(0, 1024)).includes("%PDF-")) return json({ error: "Not a PDF" }, 400);
-      await pdfs.put(id, bytes, pages as Pages | undefined);
+      // The paper may have been deleted while this came in.
+      if (!await pdfs.put(id, bytes, pages as Pages | undefined, () => store.papers().some((p) => p.id === id))) return json({ error: "Not found" }, 404);
       return json({ pdf: pdfs.at(id) });
     }
     const body = put && await req.json().catch(() => null) as any;
@@ -405,7 +402,7 @@ export function serve(port: number, home = defaultHome()) {
       if (req.method !== "PUT") return json({ error: "Not found" }, 404);
       const body = await req.json().catch(() => null) as any;
       if (!id) return tend(body);
-      const saved = isText(body?.text) && isText(body.was) && isText(body.by) ? notes.write(id, body.text, body.was, body.by) : null;
+      const was = versions(body?.was, true), saved = isText(body?.text) && was ? notes.write(id, body.text, was, body.recovered === true) : null;
       return saved ? json(saved) : json({ error: "Bad request" }, 400);
     }
     if (kind === "doi" && req.method === "GET") {
@@ -428,9 +425,9 @@ export function serve(port: number, home = defaultHome()) {
       if (item === "note" && isText(body?.body)) {
         const p = store.papers().find((p) => p.id === id);
         if (!p) return json({ error: "Not found" }, 404);
-        const kept = keepOther(`papers/${id}`, p.title, p.note, body);
-        store.notePaper(id, body.body);
-        return json({ ok: true, kept });
+        const said = guard(p.title, p.note, body);
+        if (!said.left) store.notePaper(id, body.body);
+        return json({ ok: true, ...said });
       }
       if (item === "groups" && Array.isArray(body?.groups) && body.groups.length <= TAGS && body.groups.every(validTag) && store.papers().some((p) => p.id === id)) { store.setTags(id, body.groups, "paper_groups"); return json({ ok: true }); }
       // Also how one that was deleted comes back.
@@ -486,9 +483,9 @@ export function serve(port: number, home = defaultHome()) {
     const body = await req.json().catch(() => null) as any;
     if (kind === "highlights" && validHighlight(body) && body.id === item) store.putHighlight(id, body);
     else if (kind === "notes" && isText(body?.body)) {
-      const kept = keepOther(`${id}/${item}`, book.chapters.find((c) => c.id === item)?.title ?? book.title, store.saved(id).notes[item] ?? "", body);
-      store.putNote(id, item, body.body);
-      return json({ ok: true, kept });
+      const said = guard(book.chapters.find((c) => c.id === item)?.title ?? book.title, store.saved(id).notes[item] ?? "", body);
+      if (!said.left) store.putNote(id, item, body.body);
+      return json({ ok: true, ...said });
     }
     else if (kind === "answers" && isText(body?.body)) store.putAnswer(id, item, body.body);
     else if (kind === "graphs" && (body?.graph === null || validGraph(body?.graph))) store.setGraph(id, item, body.graph);
@@ -499,6 +496,30 @@ export function serve(port: number, home = defaultHome()) {
     else if (kind === "last" && (body?.block === undefined || (isText(body.block) && body.block.length < 200))) store.setLast(id, item, body?.block);
     else return json({ error: "Bad request" }, 400);
     return json({ ok: true });
+  }
+
+  const turns = new Map<string, number>(), lines = new Map<string, Promise<Response>>(), saved = new Map<string, string[]>();
+  /** What a tab saves is numbered. One at a time per address, and one that comes after a newer one is let go. */
+  async function inTurn(req: Request, path: string[], url: URL): Promise<Response> {
+    const tab = req.headers.get("x-tab"), turn = Number(req.headers.get("x-turn")), at = url.pathname;
+    const numbered = tab && turn > 0, note = req.method === "PUT" && (path[0] === "notes" && path[2] || path[0] === "vault" && path[1] || path[0] === "papers" && path[2] === "note");
+    if (req.method === "GET" || !numbered && !note) return api(req, path, url);
+    const body = req.method === "PUT" ? await req.arrayBuffer() : undefined, before = lines.get(at), key = `${tab} ${at}`;
+    let said: any = null;
+    if (note) try { said = JSON.parse(new TextDecoder().decode(body)); } catch { /* it's refused below */ }
+    const text = said?.text ?? said?.body, version = isText(text) ? mark(text) : "";
+    const now = (async () => {
+      await before?.catch(() => { /* that one has its own answer */ });
+      if (numbered && (turns.get(key) ?? 0) > turn) return json({ ok: true, late: true });
+      // Its tab had saved it after all, before it was closed.
+      if (said?.recovered === true && saved.get(at)?.includes(version) && !versions(said.was)?.includes(saved.get(at)!.at(-1)!)) return json({ ok: true, left: true });
+      const r = await api(new Request(req.url, { method: req.method, headers: req.headers, body }), path, url);
+      if (r.ok && numbered) { turns.delete(key); turns.set(key, turn); if (turns.size > 5000) turns.delete(turns.keys().next().value!); }
+      if (r.ok && version && !(await r.clone().json() as Settled).left) saved.set(at, [...(saved.get(at) ?? []).slice(-200), version]);
+      return r;
+    })();
+    lines.set(at, now);
+    try { return await now; } finally { if (lines.get(at) === now) lines.delete(at); }
   }
 
   const server = Bun.serve({
@@ -515,7 +536,7 @@ export function serve(port: number, home = defaultHome()) {
       let parts: string[];
       try { parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent); }
       catch { return new Response("Bad request", { status: 400 }); }
-      if (parts[0] === "api") return api(req, parts.slice(1), url);
+      if (parts[0] === "api") return inTurn(req, parts.slice(1), url);
 
       const wanted = normalize(join(DIST, ...parts));
       const file = Bun.file(wanted.startsWith(DIST + "/") ? wanted : join(DIST, "index.html"));

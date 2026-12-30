@@ -7,7 +7,7 @@
   import { tr, word as named } from "./lang";
   import PaperNotes from "./PaperNotes.svelte";
   import { joined, plain } from "./quote";
-  import { app, COLORS, save } from "./state.svelte";
+  import { app, COLORS, laid, save } from "./state.svelte";
   import { tabs } from "./tabs.svelte";
 
   /** A paper's pages, as they were printed. "spot" is where a link leads: "p.3", and a highlight or a height on it. */
@@ -64,11 +64,11 @@
         task = openPdf({ url: `${url}/pdf?${paper.pdf}` });
         const pdf = await task.promise;
         if (gone) return;
-        highlights = kept.highlights; pages = pdf.numPages; scan = kept.letters !== null && kept.letters < 40 * pages;
-        const laid = new Promise((done) => bus.on("pagesloaded", done, { once: true }));
+        highlights = laid(kept.highlights, `${url}/highlights`); pages = pdf.numPages; scan = kept.letters !== null && kept.letters < 40 * pages;
+        const drawn = new Promise((done) => bus.on("pagesloaded", done, { once: true }));
         links.setDocument(pdf);
         viewer.setDocument(pdf);
-        await laid;
+        await drawn;
         if (gone) return;
         if (number(spot[0])) show(spot); else if (kept.last) show([kept.last, kept.at ?? ""]);
         ready = true;

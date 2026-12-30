@@ -213,8 +213,15 @@ export class Store {
   retired(id: string): boolean { return !!this.db.query("SELECT 1 FROM retired WHERE id = ?").get(id); }
   /** The address this same paper had before it was deleted. */
   oldKey(p: Found): string | undefined {
-    const say = (x: Found) => [x.title, x.year, x.authors[0]?.family || x.authors[0]?.given || ""].join("\n").normalize().toLowerCase();
-    return (this.db.query("SELECT id, body FROM retired").all() as Row[]).find((r) => { const old = JSON.parse(r.body) as Found; return p.doi && old.doi ? p.doi === old.doi : say(old) === say(p); })?.id;
+    const say = (s = "") => s.normalize().toLowerCase().replace(/[\s.]+/g, " ").trim(), who = (x: Found) => say(x.authors[0]?.family || x.authors[0]?.given);
+    // "J." may be John. In doubt it's another paper, since a citation that leads nowhere is better than one that leads to the wrong one.
+    const near = (a: string, b: string) => a === b || !!a && !!b && (a.startsWith(b) || b.startsWith(a));
+    const given = (x: Found) => say(x.authors[0]?.given), within = (x: Found) => say(x.within);
+    return (this.db.query("SELECT id, body FROM retired").all() as Row[]).find((r) => {
+      const old = JSON.parse(r.body) as Found;
+      if (p.doi && old.doi) return p.doi === old.doi;
+      return say(old.title) === say(p.title) && old.year === p.year && who(old) === who(p) && near(given(old), given(p)) && (!within(old) || !within(p) || within(old) === within(p));
+    })?.id;
   }
   /** Everything written in a book or article. Words saved from it stay, without the way back. */
   forget(book: string) {
