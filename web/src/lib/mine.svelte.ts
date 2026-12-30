@@ -15,6 +15,8 @@ class Mine {
   /** Counts up when the text on the screen has to be replaced. */
   turn = $state(0);
   missing = $state(false);
+  /** A note that was just made. When it opens, its name is ready to be written over. */
+  fresh = "";
   /** Where another editor's version went, when both had changed. */
   kept = $state("");
   /** The note as it is now, with what's been typed. An editor always starts from this, never from what was first read. */

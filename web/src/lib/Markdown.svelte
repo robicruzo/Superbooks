@@ -1,7 +1,10 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { citedIn } from "../../../server/papers";
+  import { folderOf, nameOf, address } from "../../../server/address";
   import { refresh } from "./cites";
+  import { tr } from "./lang";
+  import { mine } from "./mine.svelte";
   import References from "./References.svelte";
   import { app } from "./state.svelte";
 
@@ -17,12 +20,22 @@
     onchange!(now);
   }
 
+  let problem = $state("");
+  /** A new note goes beside this one, or among your own notes if this one is a book's or a paper's. */
+  async function make() {
+    problem = "";
+    const now = await mine.tend({ do: "make", what: "note", path: from.startsWith("notes/") ? folderOf(from.slice(6)) : "", name: tr`Untitled` });
+    if (typeof now === "string") { problem = now; return null; }
+    return { name: nameOf(now.path), to: address(now.path), open: () => { mine.fresh = now.path; location.hash = address(now.path); } };
+  }
+
   function mount(el: HTMLElement) {
     let view: { destroy(): void } | undefined, gone = false;
-    untrack(() => import("./markdown").then(({ edit }) => { if (!gone) view = edit(el, text, label, hint, onchange && changed, from); }));
+    untrack(() => import("./markdown").then(({ edit }) => { if (!gone) view = edit(el, text, label, hint, onchange && changed, from, make); }));
     return () => { gone = true; view?.destroy(); };
   }
 </script>
 
 <div class={["md", { write: onchange }]} {@attach mount}></div>
+{#if problem}<p class="told" role="alert">{problem}</p>{/if}
 {#if onchange && keys.length}<References {keys} {name} />{/if}

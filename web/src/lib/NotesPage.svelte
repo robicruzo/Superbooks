@@ -15,7 +15,6 @@
   let gone = $state<{ what: What; path: string; trash: string; open: boolean } | null>(null);
   let renaming = $state("");
   let nav: HTMLElement, title = $state<HTMLElement>();
-  let fresh = "";
 
   // What's open among the folders.
   const kept = (): string[] => { try { return JSON.parse(localStorage.getItem("folders") ?? "[]"); } catch { return []; } };
@@ -56,8 +55,8 @@
       menu = false;
       void tick().then(() => {
         nav.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
-        if (fresh === at && title) { title.focus(); getSelection()?.selectAllChildren(title); }
-        fresh = "";
+        if (mine.fresh === at && title) { title.focus(); getSelection()?.selectAllChildren(title); }
+        mine.fresh = "";
       });
     });
   });
@@ -99,7 +98,7 @@
     const now = await tend({ do: "make", what, path: folder, name: what === "note" ? tr`Untitled` : tr`New folder` });
     if (!now) return;
     if (folder) unfold([...above(folder), folder]);
-    if (what === "note") { fresh = now.path; location.hash = address(now.path); } else renaming = key("folder", now.path);
+    if (what === "note") { mine.fresh = now.path; location.hash = address(now.path); } else renaming = key("folder", now.path);
   }
   /** Gives it another name or folder. */
   async function move(what: What, from: string, to: string): Promise<boolean> {
@@ -226,7 +225,7 @@
             onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); document.querySelector<HTMLElement>(".own .cm-content")?.focus(); } else if (e.key === "Escape") { title!.textContent = nameOf(note.path); title!.blur(); } }}>{nameOf(note.path)}</h1>{/key}
           {#if mine.kept}<p class="told" role="alert">{tr`This note was changed in two places. The other version is now “${nameOf(mine.kept)}”.`} <a href={address(mine.kept)}>{tr`Open it`}</a></p>{/if}
         </header>
-        {#key mine.turn}<Markdown text={mine.text} label={nameOf(note.path)} hint={tr`Write here. Type @ to refer to a book or paper, [@ to cite a paper, [[ to link to another note, or / to add a table, a diagram or an equation.`} from="notes/{note.path}" onchange={(t) => mine.write(t)} />{/key}
+        {#key mine.turn}<Markdown text={mine.text} label={nameOf(note.path)} hint={tr`Write here. Type @ to refer to a book or paper, [@ to cite a paper, [[ to link to another note, or / to add a heading, a list, a table and more.`} from="notes/{note.path}" onchange={(t) => mine.write(t)} />{/key}
         {#if links.length}
           <section class="linked">
             <h2>{tr`Linked from`}</h2>

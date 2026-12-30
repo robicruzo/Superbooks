@@ -1,6 +1,7 @@
 /** The notes page: Markdown that is formatted as it's typed. A line shows its symbols only while the cursor is on it. */
-import { type Cells, inTable, newTable, tables } from "./grid";
-import { diagrams, drawn, newDiagram, newEquation } from "./figures";
+import { type Cells, inTable, tables } from "./grid";
+import { CALLOUT, Called, commands, isCommand, type NewNote, shortcut, todo, tone } from "./commands";
+import { diagrams, drawn } from "./figures";
 import { Formula, formula, inlineMath, math, opens } from "./math";
 import { Cite, citations, cited, citing, papersToCite } from "./citations";
 import { plain } from "./quote";
@@ -78,7 +79,13 @@ function dress(view: EditorView): DecorationSet {
     } else if (name === "Escape") {
       if (!lineOn(node.from)) cut(node.from, node.from + 1);
     } else if (name === "Blockquote") {
-      if (parent?.name !== "Blockquote") lines(node.from, node.to, (at) => out.push(Decoration.line({ class: "md-quote" }).range(at)));
+      if (parent?.name === "Blockquote") return;
+      const first = doc.lineAt(node.from), last = doc.lineAt(node.to), callout = parent?.name === "Document" ? CALLOUT.exec(first.text) : null;
+      if (!callout) { lines(node.from, node.to, (at) => out.push(Decoration.line({ class: "md-quote" }).range(at))); return; }
+      lines(node.from, node.to, (at) => out.push(Decoration.line({ class: `md-callout md-${tone(callout[1]!)}${at === first.from ? " md-first" : ""}${at === last.from ? " md-last" : ""}` }).range(at)));
+      // Words after the name are a title of their own.
+      const from = first.from + first.text.indexOf("[!"), to = first.from + callout[0].length;
+      if (!lineOn(node.from)) cut(from, to, to < first.to ? hide : Decoration.replace({ widget: new Called(callout[1]!) }));
     } else if (name === "QuoteMark") {
       if (!lineOn(node.from)) cut(node.from, spaced(node.to));
     } else if (name === "ListItem") {
@@ -273,16 +280,6 @@ const door = { position: 90, render(m: Mention, _: EditorState, view: EditorView
   return el;
 } };
 
-/** After "/", what can be put into a note. The words are looked for in English too. */
-function commands(c: CompletionContext): CompletionResult | null {
-  const typed = c.matchBefore(/(?<!\S)\/\p{L}*$/u);
-  if (!typed) return null;
-  if (unwritten(c.state, typed.from)) return null;
-  const all = [{ label: tr`Table`, names: ["table"], run: newTable }, { label: tr`Diagram`, names: ["diagram"], run: newDiagram }, { label: tr`Equation`, names: ["equation", "math"], run: newEquation }], q = typed.text.slice(1).toLowerCase();
-  const options = all.filter((o) => [o.label.toLowerCase(), ...o.names].some((n) => n.startsWith(q))).map((o): Completion => ({ label: o.label, apply: (view, _, from, to) => o.run(view, from, to) }));
-  return options.length ? { from: typed.from, filter: false, options } : null;
-}
-
 // In a cell only words are formatted: a dash or a number at its start isn't a list.
 const inline = { remove: ["LinkReference", "IndentedCode", "FencedCode", "Blockquote", "HorizontalRule", "BulletList", "OrderedList", "ATXHeading", "HTMLBlock", "SetextHeading", "Table", "TaskList"] };
 const words = (markdownLanguage.parser as MarkdownParser).configure([inline, inlineMath, citations]);
@@ -336,7 +333,7 @@ export const enter: StateCommand = ({ state, dispatch }) => {
   } });
 };
 
-const completion = { icons: false, addToOptions: [door], maxRenderedOptions: 40 };
+const completion = { icons: false, addToOptions: [door, shortcut], optionClass: isCommand, maxRenderedOptions: 40 };
 const attributes = (label: string) => EditorView.contentAttributes.of({ "aria-label": label, spellcheck: "true", autocorrect: "on", autocapitalize: "sentences" });
 const marking = [{ key: "Mod-b", run: wrap("**") }, { key: "Mod-i", run: wrap("*") }];
 const choosing = [{ key: "Tab", run: goInto }, { key: "Tab", run: acceptCompletion }];
@@ -346,13 +343,13 @@ const cells = (from: string): Cells => ({ show, follow, edit: (parent, text, lab
   keymap.of([...marking, ...choosing]), keys, keymap.of(defaultKeymap), EditorView.updateListener.of(changed),
 ] }) }) });
 
-export function edit(parent: HTMLElement, text: string, label: string, hint = "", changed?: (text: string) => void, from = ""): EditorView {
+export function edit(parent: HTMLElement, text: string, label: string, hint = "", changed?: (text: string) => void, from = "", make?: NewNote): EditorView {
   return new EditorView({ parent, state: EditorState.create({ doc: text, extensions: [
     // Without these, a line under a dash would turn into a heading, and an indented one into code.
     markdown({ base: markdownLanguage, completeHTMLTags: false, addKeymap: false, extensions: [{ remove: ["SetextHeading", "IndentedCode", "HTMLBlock"] }, math, citations] }),
     indentUnit.of("    "), EditorView.lineWrapping, formatted, attributes(label), tables(cells(from)), diagrams(),
     changed ? [
-      history(), placeholder(hint), autocompletion({ override: [links(from), cites, mentions(from), commands], ...completion }),
+      history(), todo, placeholder(hint), autocompletion({ override: [links(from), cites, mentions(from), commands(unwritten, make)], ...completion }),
       keymap.of([...marking, { key: "Enter", run: enter }, { key: "Backspace", run: deleteMarkupBackward }, ...choosing, indentWithTab, ...historyKeymap, ...defaultKeymap]),
       EditorView.updateListener.of((u) => { if (u.docChanged) changed(u.state.doc.toString()); }),
     ] : [EditorState.readOnly.of(true), EditorView.editable.of(false)],

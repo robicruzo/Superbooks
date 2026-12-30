@@ -11,9 +11,10 @@ const LINK = /(\]\()#\/notes\/([^)\s]+)(\))/g;
 const decode = (s: string) => { try { return decodeURIComponent(s).normalize("NFC"); } catch { return ""; } };
 /** The notes a text links to. */
 export const linksIn = (text: string) => [...text.matchAll(LINK)].map((m) => decode(m[2]!));
-/** The text with its links following a note or folder that moved. */
+/** The text with its links following a note or folder that moved. A link that has a note's name for its words gets the new name too. */
 export function relink(text: string, what: "note" | "folder", from: string, to: string): string {
-  return text.replace(LINK, (all, open: string, at: string, close: string) => {
+  const named = (path: string) => `[${nameOf(path).replace(/[[\]\\]/g, "\\$&")}](${address(path)})`;
+  return (what === "note" ? text.replaceAll(named(from), () => named(to)) : text).replace(LINK, (all, open: string, at: string, close: string) => {
     const path = decode(at);
     // A note can have the same name as a folder beside it.
     return (what === "note" ? path === from : path.startsWith(`${from}/`)) ? open + address(to + path.slice(from.length)) + close : all;

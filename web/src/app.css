@@ -564,8 +564,13 @@ textarea::placeholder { color: var(--soft); }
 .md .md-code { padding: 1px 4px; border-radius: 4px; background: var(--side); }
 .md .cm-line.md-pre { padding: 0 14px; background: var(--side); }
 .md .cm-line.md-quote { padding-left: 16px; border-left: 3px solid var(--line); color: var(--soft); }
+.md .cm-line.md-callout { --tone: var(--blue); --in: 16px; padding-left: 16px; padding-right: 16px; background: color-mix(in srgb, var(--tone) 8%, var(--paper)); }
+.md .md-callout.md-important { --tone: var(--plum); }
+.md .md-callout.md-question { --tone: var(--orange); }
+.md .cm-line.md-first { padding-top: 10px; border-radius: 8px 8px 0 0; color: var(--tone); font-weight: 600; }
+.md .cm-line.md-last { padding-bottom: 10px; border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; }
 /* Lines after a list item's first begin under its words, not under its mark. */
-.md .cm-line.md-item { padding-left: calc((var(--deep) + 1) * 1.6em); text-indent: -1.6em; }
+.md .cm-line.md-item { padding-left: calc((var(--deep) + 1) * 1.6em + var(--in, 0px)); text-indent: -1.6em; }
 .md .cm-line.md-more { text-indent: 0; }
 .md .md-mark { display: inline-block; min-width: 1.6em; text-indent: 0; color: var(--soft); }
 .md .md-mark input { width: 15px; height: 15px; margin: 0; vertical-align: -1px; accent-color: var(--plum); }
@@ -573,6 +578,9 @@ textarea::placeholder { color: var(--soft); }
 .md .cm-tooltip.cm-tooltip-autocomplete { z-index: 5; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); color: var(--ink); box-shadow: 0 10px 34px #0003; overflow: hidden; }
 .md .cm-tooltip.cm-tooltip-autocomplete > ul { width: min(520px, 86vw); max-width: none; max-height: 330px; padding: 6px; font: 15px/1.45 var(--sans); }
 .md .cm-tooltip.cm-tooltip-autocomplete > ul:not(:has(completion-section)) { width: 220px; }
+.md .cm-tooltip.cm-tooltip-autocomplete > ul:has(.md-command) { width: 260px; max-height: 420px; }
+.md .cm-tooltip li.md-command { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.md .md-command kbd { color: var(--soft); font: 13px/1 var(--mono); }
 .md .cm-tooltip.cm-tooltip-autocomplete > ul > li { padding: 6px 10px; border-radius: 5px; white-space: normal; }
 .md .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: light-dark(#0000000f, #ffffff1c); color: inherit; }
 .md .cm-tooltip.cm-tooltip-autocomplete > ul > completion-section { display: block; padding: 8px 10px 3px; border: 0; color: var(--soft); font-size: 13px; }
