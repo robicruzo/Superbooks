@@ -9,10 +9,11 @@ import { tr } from "./lang";
 import { acceptCompletion, autocompletion, selectedCompletion, startCompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab, insertNewline } from "@codemirror/commands";
 import { deleteMarkupBackward, insertNewlineContinueMarkupCommand, markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { indentUnit, syntaxTree } from "@codemirror/language";
+import { ensureSyntaxTree, indentUnit, syntaxTree } from "@codemirror/language";
 import { EditorSelection, EditorState, type Range, type StateCommand } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, keymap, placeholder, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
+import type { Heading } from "./outline";
 import type { MarkdownParser } from "@lezer/markdown";
 import { colors } from "./code";
 import type { Target } from "../../../server/types";
@@ -353,11 +354,36 @@ const cells = (from: string): Cells => ({ show, follow, edit: (parent, text, lab
   keymap.of([...marking, ...choosing]), keys, keymap.of(defaultKeymap), EditorView.updateListener.of(changed),
 ] }) }) });
 
+// Without these, a line under a dash would turn into a heading, and an indented one into code.
+export const writing = () => markdown({ base: markdownLanguage, completeHTMLTags: false, addKeymap: false, extensions: [{ remove: ["SetextHeading", "IndentedCode", "HTMLBlock"] }, math, citations] });
+
+/** The note's headings, apart from those in quotes and lists. None is said if the note couldn't be read in time. */
+export function headings(state: EditorState): Heading[] | null {
+  const tree = ensureSyntaxTree(state, state.doc.length, 50), found: Heading[] = [];
+  if (!tree) return null;
+  const words = (n: SyntaxNode): string => {
+    let text = "", pos = n.from;
+    for (let c = n.firstChild; c; c = c.nextSibling) {
+      text += state.sliceDoc(pos, c.from);
+      if (c.name === "Escape") text += state.sliceDoc(c.from + 1, c.to);
+      else if (!/Mark$|^LinkTitle$/.test(c.name) && !(c.name === "URL" && /^(Link|Image)$/.test(n.name))) text += words(c);
+      pos = c.to;
+    }
+    return text + state.sliceDoc(pos, n.to);
+  };
+  for (let n = tree.topNode.firstChild; n; n = n.nextSibling) {
+    const level = /^ATXHeading(\d)$/.exec(n.name)?.[1], name = level && words(n).replace(/\s+/g, " ").trim();
+    if (name) found.push({ level: +level!, name, from: n.from });
+  }
+  return found;
+}
+/** How far down the window a place in the note is, and the way to it. The cursor stays where it was. */
+export const topOf = (view: EditorView, pos: number) => view.documentTop + view.lineBlockAt(Math.min(pos, view.state.doc.length)).top;
+export const goTo = (view: EditorView, pos: number) => view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: "start", yMargin: 64 }) });
+
 export function edit(parent: HTMLElement, text: string, label: string, hint = "", changed?: (text: string) => void, from = "", make?: NewNote): EditorView {
   return new EditorView({ parent, state: EditorState.create({ doc: text, extensions: [
-    // Without these, a line under a dash would turn into a heading, and an indented one into code.
-    markdown({ base: markdownLanguage, completeHTMLTags: false, addKeymap: false, extensions: [{ remove: ["SetextHeading", "IndentedCode", "HTMLBlock"] }, math, citations] }),
-    indentUnit.of("    "), EditorView.lineWrapping, formatted, attributes(label), tables(cells(from)), diagrams(),
+    writing(), indentUnit.of("    "), EditorView.lineWrapping, formatted, attributes(label), tables(cells(from)), diagrams(),
     changed ? [
       history(), todo, making, placeholder(hint), autocompletion({ override: [links(from), cites, mentions(from), commands(unwritten, make)], ...completion }),
       keymap.of([...marking, { key: "Enter", run: enter }, { key: "Backspace", run: deleteMarkupBackward }, ...choosing, indentWithTab, ...historyKeymap, ...defaultKeymap]),

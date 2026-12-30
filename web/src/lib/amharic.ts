@@ -582,6 +582,8 @@ export const AMHARIC: Record<string, string> = {
   "A book can have up to {0} tags.": "አንድ መጽሐፍ እስከ {0} መለያዎች ሊኖሩት ይችላሉ።",
   "This note was changed in two places. The other version is now “{0}”.": "ይህ ማስታወሻ በሁለት ቦታ ተለውጧል። ሌላኛው ቅጂ አሁን “{0}” ይባላል።",
   "Open it": "ይክፈቱት",
+  "Outline": "የርዕሶች ዝርዝር",
+  "Headings under “{0}”": "በ“{0}” ስር ያሉ ርዕሶች",
   "Superbooks was closed before it saved something you wrote. It’s been kept as a note:": "የጻፉት ነገር ከመቀመጡ በፊት Superbooks ተዘግቷል። እንደ ማስታወሻ ተቀምጧል፦",
   "Write here. Type @ to refer to a book or paper, [@ to cite a paper, [[ to link to another note, or / to add a heading, a list, a table and more.": "እዚህ ይጻፉ። መጽሐፍ ወይም ጥናት ለመጥቀስ @፣ ጥናትን በማጣቀሻ ለማስገባት [@፣ ከሌላ ማስታወሻ ጋር ለማገናኘት [[፣ ርዕስ፣ ዝርዝር፣ ሠንጠረዥ እና ሌሎችንም ለመጨመር / ይጻፉ።",
   "This note isn’t here. It may have been renamed, moved or deleted in another app.": "ይህ ማስታወሻ እዚህ የለም። በሌላ መተግበሪያ ስሙ ተቀይሮ፣ ተዛውሮ ወይም ተሰርዞ ሊሆን ይችላል።",

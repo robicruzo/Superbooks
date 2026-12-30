@@ -5,11 +5,13 @@
   import { refresh } from "./cites";
   import { tr } from "./lang";
   import { mine } from "./mine.svelte";
+  import Outline from "./Outline.svelte";
+  import type { Heading } from "./outline";
   import References from "./References.svelte";
   import { app } from "./state.svelte";
 
-  /** With onchange it can be written in, and what it cites is listed under it. Without, it's only shown. "from" says which notes they are. */
-  let { text, label, hint, from = "", onchange }: { text: string; label: string; hint?: string; from?: string; onchange?: (text: string) => void } = $props();
+  /** With onchange it can be written in, and what it cites is listed under it. Without, it's only shown. With outline, its headings are listed at the right. "from" says which notes they are. */
+  let { text, label, hint, from = "", outline = false, onchange }: { text: string; label: string; hint?: string; from?: string; outline?: boolean; onchange?: (text: string) => void } = $props();
   let keys = $state.raw(untrack(() => citedIn(text)));
   // A paper may have been added or corrected since the last note.
   if (untrack(() => keys.length)) void app.settle().then(refresh);
@@ -18,7 +20,11 @@
     const all = citedIn(now);
     if (all.join() !== keys.join()) keys = all;
     onchange!(now);
+    if (outline) list();
   }
+
+  let found = $state.raw<Heading[]>([]), list = () => {};
+  let top = $state.raw<(from: number) => number>(() => 0), go = $state.raw<(from: number) => void>(() => {});
 
   let problem = $state("");
   /** A new note goes beside this one, or among your own notes if this one is a book's or a paper's. */
@@ -33,11 +39,21 @@
 
   function mount(el: HTMLElement) {
     let view: { destroy(): void } | undefined, gone = false;
-    untrack(() => import("./markdown").then(({ edit }) => { if (!gone) view = edit(el, text, label, hint, onchange && changed, from, make); }));
+    untrack(() => import("./markdown").then(({ edit, goTo, headings, topOf }) => {
+      if (gone) return;
+      const v = (view = edit(el, text, label, hint, onchange && changed, from, make));
+      if (!outline) return;
+      top = (at) => topOf(v, at);
+      go = (at) => goTo(v, at);
+      // A long note may take more than one go to read.
+      list = () => { const now = headings(v.state); if (now) found = now; else setTimeout(() => { if (!gone) list(); }, 200); };
+      list();
+    }));
     return () => { gone = true; view?.destroy(); };
   }
 </script>
 
 <div class={["md", { write: onchange }]} {@attach mount}></div>
+{#if outline}<Outline headings={found} {top} {go} />{/if}
 {#if problem}<p class="told" role="alert">{problem}</p>{/if}
 {#if onchange && keys.length}<References {keys} {name} />{/if}

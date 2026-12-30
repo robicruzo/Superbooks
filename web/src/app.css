@@ -547,6 +547,21 @@ textarea::placeholder { color: var(--soft); }
 .notes .top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .notes .top h1 { margin-right: auto; }
 .md { margin: 0 0 32px; }
+/* The headings of a note: ticks at the edge of the window, and the list they open into */
+.outline { position: fixed; z-index: 12; right: 0; top: calc(50% + var(--strip, 0px) / 2); transform: translateY(-50%); display: flex; align-items: center; font: 14.5px/1.4 var(--sans); }
+.outline button { border: 0; background: none; color: var(--soft); font: inherit; }
+.ticks { display: flex; flex-direction: column; align-items: end; max-height: 64vh; min-width: 24px; padding: 12px 8px 12px 0; overflow: hidden; }
+.ticks i { flex: 0 1 10px; display: flex; align-items: center; min-height: 0; }
+.ticks i::before { content: ""; width: calc(15px - var(--in) * 3px); height: 2px; border-radius: 1px; background: currentColor; opacity: .55; }
+.ticks .on::before { background: var(--plum); opacity: 1; }
+.outline ul { position: relative; width: min(280px, calc(100vw - 48px)); max-height: 64vh; margin: 0; padding: 8px; overflow-y: auto; overscroll-behavior: contain; list-style: none; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); box-shadow: 0 6px 24px #0002; }
+.outline li { position: relative; margin: 0; padding-left: calc(20px + var(--in) * 12px); }
+.outline .unfold { position: absolute; left: calc(var(--in) * 12px); top: 0; width: 20px; height: 32px; padding: 0; }
+.unfold svg { width: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.unfold[aria-expanded="true"] svg { transform: rotate(90deg); }
+.outline .to { display: block; width: 100%; height: 32px; padding: 0 8px 0 4px; border-radius: 6px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.outline .to:hover { background: light-dark(#0000000a, #ffffff0d); color: var(--ink); }
+.outline .to[aria-current] { color: var(--plum); }
 .md .cm-editor.cm-focused { outline: 0; }
 .md .cm-scroller { font: 18px/1.6 var(--serif); overflow: visible; }
 .md .cm-content { min-width: 0; padding: 0; caret-color: var(--ink); }

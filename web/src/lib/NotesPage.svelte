@@ -227,7 +227,7 @@
             onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); document.querySelector<HTMLElement>(".own .cm-content")?.focus(); } else if (e.key === "Escape") { title!.textContent = nameOf(note.path); title!.blur(); } }}>{nameOf(note.path)}</h1>{/key}
           {#if mine.kept}<p class="told" role="alert">{tr`This note was changed in two places. The other version is now “${nameOf(mine.kept)}”.`} <a href={address(mine.kept)}>{tr`Open it`}</a></p>{/if}
         </header>
-        {#key mine.turn}<Markdown text={mine.text} label={nameOf(note.path)} hint={tr`Write here. Type @ to refer to a book or paper, [@ to cite a paper, [[ to link to another note, or / to add a heading, a list, a table and more.`} from="notes/{note.path}" onchange={(t) => mine.write(t)} />{/key}
+        {#key mine.turn}<Markdown text={mine.text} label={nameOf(note.path)} hint={tr`Write here. Type @ to refer to a book or paper, [@ to cite a paper, [[ to link to another note, or / to add a heading, a list, a table and more.`} from="notes/{note.path}" outline onchange={(t) => mine.write(t)} />{/key}
         {#if links.length}
           <section class="linked">
             <h2>{tr`Linked from`}</h2>
