@@ -3,6 +3,7 @@ import { Database } from "bun:sqlite";
 import { join } from "node:path";
 import { address } from "./address";
 import { linksIn, type Notes } from "./notes";
+import type { Outline } from "./outline";
 import { byline, everyone, type Paper } from "./papers";
 import type { Store } from "./store";
 import { alike, plain, texts } from "./texts";
@@ -71,8 +72,8 @@ export function excerpt(text: string, q: Query, before = 80, after = 170): [stri
   return out;
 }
 
-const short = (b: Book) => (b.article || b.paper ? b.title : b.title.split(":")[0]!);
-const named = (c: Chapter) => (c.label ? `${c.label}: ${c.title}` : c.title);
+const short = (b: Book | Outline) => (b.article || b.paper ? b.title : b.title.split(":")[0]!);
+const named = (c: Pick<Chapter, "label" | "title">) => (c.label ? `${c.label}: ${c.title}` : c.title);
 const within = (c: Chapter, s: Section) => (c.id === "p" ? s.title : `${c.label || c.title}${s.title !== c.title ? `, ${s.title}` : ""}`);
 const credit = (p: Paper) => [byline(p.authors), p.year].filter(Boolean).join(", ");
 const about = (p: Paper) => `${p.title} ${everyone(p.authors)} ${p.year}`;
@@ -84,7 +85,9 @@ export class Finder {
   private busy: Promise<void> | null = null;
   private closed = false;
 
-  constructor(home: string, private store: Store, private own: Notes, private load: (id: string) => Promise<Book | null>, private files: () => [id: string, file: string][],
+  constructor(home: string, private store: Store, private own: Notes, private load: (id: string, keep?: boolean) => Promise<Book | null>,
+    /** A book without its text, which is always at hand. */
+    private about: (id: string) => Promise<Outline | null>, private files: () => [id: string, file: string][],
     /** The papers with text, by addresses like "papers/schotter-2014". */
     private sheets: () => [id: string, file: string][] = () => []) {
     this.db = new Database(join(home, "search.db"), { create: true });
@@ -109,7 +112,7 @@ export class Finder {
       const was = known.get(id), at = Math.floor(Bun.file(file).lastModified);
       known.delete(id);
       if (was?.at === at) continue;
-      const book = await this.load(id);
+      const book = await this.load(id, false);
       if (this.closed) return;
       if (!book) { if (was) drop(was.n); continue; }
       this.db.transaction(() => {
@@ -172,7 +175,7 @@ export class Finder {
     const add = async (id: string, section: string, text: string, to: string, what: string) => {
       const low = fold(text);
       if (!q.each.every((w) => low.search(w) >= 0)) return;
-      const book = await this.load(id), c = book?.chapters.find((c) => section === c.id || section.startsWith(`${c.id}.`));
+      const book = await this.about(id), c = book?.chapters.find((c) => section === c.id || section.startsWith(`${c.id}.`));
       if (book && c) out.notes.push({ to, where: `${what} on ${book.paper ? "" : `${c.label || c.title}, `}${short(book)}`, text: excerpt(text, q) });
     };
     out.notes.push(...this.ownWith(q));
@@ -208,11 +211,11 @@ export class Finder {
     add = kind("note", 5);
     for (const n of this.store.notes()) {
       if (`${n.book}/${n.chapter}` === from) continue;
-      const book = await this.load(n.book), c = book?.chapters.find((c) => c.id === n.chapter);
+      const book = await this.about(n.book), c = book?.chapters.find((c) => c.id === n.chapter);
       if (book && c && has(`${named(c)} ${book.title} ${book.author}`) && !add({ to: `#/${n.book}/${n.chapter}.notes`, label: book.article ? `Notes on ${book.title}` : `Notes on ${c.title}, ${short(book)}`, where: book.article ? "Article" : named(c) })) break;
     }
-    const books = (await Promise.all((words.length ? this.files().map(([id]) => id) : this.lately()).map((id) => this.load(id)))).filter((b) => !!b);
-    const ahead = (b: Book) => (words.length && fold(b.title).replace(/^(the|a|an) /, "").startsWith(words[0]!) ? 0 : 1);
+    const books = (await Promise.all((words.length ? this.files().map(([id]) => id) : this.lately()).map((id) => this.about(id)))).filter((b) => !!b);
+    const ahead = (b: Outline) => (words.length && fold(b.title).replace(/^(the|a|an) /, "").startsWith(words[0]!) ? 0 : 1);
     add = kind("book", 5);
     for (const b of books.filter((b) => has(`${b.title} ${b.author}`)).sort((x, y) => ahead(x) - ahead(y))) if (!add({ to: `#/${b.id}`, label: short(b), where: b.article?.site || b.author })) break;
     add = kind("paper", 5);
@@ -242,9 +245,9 @@ export class Finder {
   async books(query: string, from: string): Promise<Target[]> {
     const words = fold(query.normalize("NFC")).match(/[\p{L}\p{N}]+/gu) ?? [], own = from.split("/")[0]!;
     const ids = words.length ? this.files().map(([id]) => id) : [...new Set([own, ...this.lately()])];
-    const all = (await Promise.all(ids.map((id) => this.load(id)))).filter((b) => !!b);
+    const all = (await Promise.all(ids.map((id) => this.about(id)))).filter((b) => !!b);
     // Titles that begin with the words, then titles and authors with words that do. Only without any of those, words that have them inside.
-    const rank = (b: Book) => {
+    const rank = (b: Outline) => {
       if (!words.length) return 0;
       const title = fold(b.title).replace(/^(the|a|an) /, "");
       return title.startsWith(words.join(" ")) ? 0 : words.every((w) => (fold(`${b.title} ${b.author}`).match(/[\p{L}\p{N}]+/gu) ?? []).some((t) => t.startsWith(w))) ? 1 : 2;
@@ -305,7 +308,7 @@ export class Finder {
     for (const n of this.store.notes()) {
       if (`${n.book}/${n.chapter}` === but || but === `${n.book}/`) continue;
       const line = first(n.body);
-      const book = line !== undefined && await this.load(n.book), c = book && book.chapters.find((c) => c.id === n.chapter);
+      const book = line !== undefined && await this.about(n.book), c = book && book.chapters.find((c) => c.id === n.chapter);
       if (book && c) out.push({ to: `#/${n.book}/${n.chapter}.notes`, name: book.article ? book.title : named(c), book: book.article ? book.article.site || "Article" : short(book), line: line! });
     }
     for (const p of this.store.papers()) {

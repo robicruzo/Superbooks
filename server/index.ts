@@ -6,7 +6,8 @@ import { define } from "./dictionary";
 import { lineText, validDraft } from "./draft";
 import { bookMarkdown, exportMarkdown, paperMarkdown, fileName, hasNotes } from "./export";
 import { Notes, relink } from "./notes";
-import { left, nothing, size } from "./pace";
+import { outline, type Outline } from "./outline";
+import { left, nothing } from "./pace";
 import { bibtex, doiIn, titled, FIELDS, keyFor, KINDS, lookUp, plainCite, type Found, type Paper } from "./papers";
 import { Pdfs, validPages } from "./pdfs";
 import { Finder } from "./search";
@@ -16,6 +17,10 @@ import type { ArticleSummary, Book, BookSummary, Graph, Highlight, Reading } fro
 import type { Word } from "./words";
 
 export const defaultHome = () => process.env.SUPERBOOKS_HOME ?? join(homedir(), ".superbooks");
+/** How many whole books stay in memory: the last ones opened. */
+const OPEN = 6;
+/** How much is read from books before the memory of the ones let go is cleared. Left to itself, that can take hundreds of megabytes. */
+const CLEAR = 2 ** 24;
 const DIST = join(import.meta.dir, "..", "dist");
 const json = (data: unknown, status = 200) => Response.json(data, { status });
 const isText = (v: unknown): v is string => typeof v === "string" && v.length < 1_000_000;
@@ -52,27 +57,52 @@ export function serve(port: number, home = defaultHome()) {
   const articles = new Articles(join(home, "articles"));
   const notes = new Notes(join(home, "notes"));
   const pdfs = new Pdfs(join(home, "papers"));
-  const cache = new Map<string, { at: number; book: Book }>();
+  const open = new Map<string, { at: number; book: Book }>(), outlines = new Map<string, { at: number; book: Outline }>();
+  const bookFile = (id: string) => (/^[\w-]+$/.test(id) ? Bun.file(id.startsWith("article-") ? articles.file(id) : join(shelf, id, "book.json")) : null);
 
-  async function load(id: string): Promise<Book | null> {
+  let since = 0, later: Timer | undefined;
+  /** Clears up after every few books read, and once more when no more are being read. */
+  function tidy(bytes: number) {
+    const clear = () => { since = 0; Bun.gc(true); };
+    clearTimeout(later);
+    if ((since += bytes) > CLEAR) clear(); else later = setTimeout(clear, 1000);
+  }
+
+  /** A whole book. Going through many of them, "keep" is false, so the ones being read stay open. */
+  async function load(id: string, keep = true): Promise<Book | null> {
     if (id.startsWith("papers/")) { const p = store.papers().find((p) => `papers/${p.id}` === id); return p ? pdfs.book(p) : null; }
-    if (!/^[\w-]+$/.test(id)) return null;
-    const file = Bun.file(id.startsWith("article-") ? articles.file(id) : join(shelf, id, "book.json"));
-    if (!(await file.exists())) return null;
-    const hit = cache.get(id);
-    if (hit?.at === file.lastModified) return hit.book;
-    const book = (await file.json()) as Book;
-    cache.set(id, { at: file.lastModified, book });
+    const file = bookFile(id);
+    if (!file || !(await file.exists())) return null;
+    const at = file.lastModified, hit = open.get(id), book = hit?.at === at ? hit.book : (await file.json()) as Book;
+    if (book !== hit?.book) tidy(file.size);
+    if (keep) {
+      open.delete(id);      // so the last one opened is last in the map
+      open.set(id, { at, book });
+      if (open.size > OPEN) open.delete(open.keys().next().value!);
+    }
     return book;
   }
 
-  const finder = new Finder(home, store, notes, load, () => [
+  /** What there is to know of a book without its text. */
+  async function about(id: string): Promise<Outline | null> {
+    const file = bookFile(id);
+    if (file && !(await file.exists())) return null;
+    const at = file?.lastModified ?? 0, hit = outlines.get(id);
+    if (file && hit?.at === at) return hit.book;
+    const book = await load(id, false);
+    if (!book) return null;
+    const short = outline(book);
+    if (file) outlines.set(id, { at, book: short });
+    return short;
+  }
+
+  const finder = new Finder(home, store, notes, load, about, () => [
     ...(existsSync(shelf) ? readdirSync(shelf) : []).map((id) => [id, join(shelf, id, "book.json")] as [string, string]),
     ...articles.ids().map((id) => [id, articles.file(id)] as [string, string])],
     () => store.papers().filter((p) => existsSync(pdfs.text(p.id))).map((p) => [`papers/${p.id}`, pdfs.text(p.id)]));
   const warm = setTimeout(() => void finder.refresh().then(summaries).catch((e) => console.error("Search:", e)), 3000);
 
-  const folderOf = (b: Book, moved = store.shelved()) => (moved.get(b.id) ?? b.folder) || undefined;
+  const folderOf = (b: Book | Outline, moved = store.shelved()) => (moved.get(b.id) ?? b.folder) || undefined;
 
   /** Every folder, with the ones that hold it. */
   const allFolders = (books: BookSummary[]) => [...new Set([...store.folders(), ...books.map((b) => b.folder ?? "")].filter(Boolean)
@@ -122,12 +152,12 @@ export function serve(port: number, home = defaultHome()) {
   }
 
   /** The title of a section, or of the first one. A chapter's opening goes by the chapter's name. */
-  const named = (b: Book, section: string | null) => (b.chapters.flatMap((c) => c.sections).find((s) => s.id === section) ?? b.chapters[0]?.sections[0])?.title;
+  const named = (b: Outline, section: string | null) => (b.chapters.flatMap((c) => c.sections).find((s) => s.id === section) ?? b.chapters[0]?.sections[0])?.title;
 
   async function summaries(): Promise<BookSummary[]> {
     const out: BookSummary[] = [], moved = store.shelved(), read = store.lastRead(), spent = store.spent(), stars = store.stars(), tagged = store.tagged();
     for (const id of existsSync(shelf) ? readdirSync(shelf).sort() : []) {
-      const b = await load(id);
+      const b = await about(id);
       if (!b) continue;
       const ids = new Set(b.chapters.flatMap((c) => c.sections.filter((s) => !s.extra).map((s) => s.id)));
       const saved = store.saved(id);
@@ -136,7 +166,7 @@ export function serve(port: number, home = defaultHome()) {
         course: b.course && { ...b.course, next: named(b, saved.last) ?? "" },
         programming: b.programming && { ...b.programming, next: named(b, saved.last) ?? "" },
         added: statSync(join(shelf, id)).birthtimeMs, read: read.get(id) ?? null,
-        words: size(b).words, left: left(b, new Set(saved.done), saved.last, saved.at), paragraph: size(b).paragraph, time: spent.get(id) ?? nothing() });
+        words: b.size.words, left: left(b.size, new Set(saved.done), saved.last, saved.at), paragraph: b.size.paragraph, time: spent.get(id) ?? nothing() });
     }
     return out;
   }
@@ -153,7 +183,7 @@ export function serve(port: number, home = defaultHome()) {
     };
     const top = folder.split("/").at(-1)!, moved = store.shelved();
     for (const id of [...existsSync(shelf) ? readdirSync(shelf).sort() : [], ...folder ? [] : articles.ids()]) {
-      const b = await load(id);
+      const b = await load(id, false);
       if (!b) continue;
       const kept = b.article ? "Articles" : b.course ? `Courses/${b.course.term}` : b.programming ? "Programming" : folderOf(b, moved) ?? "";
       if (folder && kept !== folder && !kept.startsWith(`${folder}/`)) continue;
@@ -171,7 +201,7 @@ export function serve(port: number, home = defaultHome()) {
   async function reading(most = 4): Promise<Reading[]> {
     const out: Reading[] = [];
     for (const { book: id, section, block } of store.recent()) {
-      const b = await load(id), c = b?.chapters.find((c) => c.sections.some((s) => s.id === section)), s = c?.sections.find((s) => s.id === section);
+      const b = await about(id), c = b?.chapters.find((c) => c.sections.some((s) => s.id === section)), s = c?.sections.find((s) => s.id === section);
       if (!b || !c || !s) continue;
       const done = new Set(store.saved(id).done);
       if (!b.reference && b.chapters.every((c) => c.sections.every((s) => s.extra || done.has(s.id)))) continue;
@@ -187,7 +217,7 @@ export function serve(port: number, home = defaultHome()) {
     const fold = (s: string) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"'), q = fold(query.trim());
     const out: ArticleSummary[] = [];
     for (const id of articles.ids()) {
-      const b = await load(id);
+      const b = await load(id, false);
       if (!b?.article) continue;
       const text = () => fold([b.title, b.author, b.article!.site, ...b.chapters[0]!.sections[0]!.blocks.map((x) => lineText(x as any))].join("\n"));
       if (q && !text().includes(q)) continue;
@@ -199,7 +229,7 @@ export function serve(port: number, home = defaultHome()) {
   /** The notes outside the books, and the books that have notes of their own. */
   async function vault() {
     const books: { id: string; title: string }[] = [];
-    for (const id of new Set(store.notes().map((n) => n.book))) { const b = await load(id); if (b) books.push({ id, title: b.article ? b.title : b.title.split(":")[0]! }); }
+    for (const id of new Set(store.notes().map((n) => n.book))) { const b = await about(id); if (b) books.push({ id, title: b.article ? b.title : b.title.split(":")[0]! }); }
     return { ...notes.all(), books: books.sort((a, b) => a.title.localeCompare(b.title)) };
   }
   /** Makes, moves, pins or deletes a note or folder. */
@@ -378,16 +408,16 @@ export function serve(port: number, home = defaultHome()) {
     }
     if (kind === "articles") {
       if (req.method === "GET" && !id) return json(await kept(params.get("q") ?? ""));
-      if (req.method === "DELETE" && articles.ids().includes(id)) { articles.remove(id); cache.delete(id); store.forget(id); return json({ ok: true }); }
+      if (req.method === "DELETE" && articles.ids().includes(id)) { articles.remove(id); open.delete(id); outlines.delete(id); store.forget(id); return json({ ok: true }); }
       if (req.method !== "PUT" || id) return json({ error: "Not found" }, 404);
       const body = await req.json().catch(() => null) as any;
       return validDraft(body) ? json({ id: await articles.add(body) }) : json({ error: "Bad request" }, 400);
     }
-    const book = await load(id);
+    const book = await about(id);
     if (!book) return json({ error: "No such book" }, 404);
 
     if (req.method === "GET") {
-      if (kind === "books") return json({ ...book, folder: folderOf(book) });
+      if (kind === "books") return json({ ...await load(id), folder: folderOf(book) });
       if (kind === "linked") return json(await finder.linked(id, item));
       if (kind === "saved") return json(store.saved(id));
       if (kind === "fig" && /^[\w-]+\.(png|gif)$/.test(item)) {
@@ -399,7 +429,7 @@ export function serve(port: number, home = defaultHome()) {
         if (await f.exists()) return new Response(f, { headers: { "content-disposition": `attachment; filename="${item}"` } });
       }
       if (kind === "export" && (!item || book.chapters.some((c) => c.id === item))) {
-        return new Response(exportMarkdown(book, store.saved(id), item, origin), { headers: {
+        return new Response(exportMarkdown((await load(id))!, store.saved(id), item, origin), { headers: {
           "content-type": "text/markdown; charset=utf-8", "content-disposition": `attachment; filename="${id}${item && `-${item}`}-notes.md"` } });
       }
       return json({ error: "Not found" }, 404);
@@ -449,5 +479,5 @@ export function serve(port: number, home = defaultHome()) {
       return new Response((await file.exists()) ? file : Bun.file(join(DIST, "index.html")));
     },
   });
-  return { server, stop: async () => { clearTimeout(warm); await server.stop(true); await finder.close(); store.close(); } };
+  return { server, stop: async () => { clearTimeout(warm); clearTimeout(later); await server.stop(true); await finder.close(); store.close(); } };
 }

@@ -45,16 +45,18 @@ export function size(book: Book): Size {
   return s;
 }
 
+const sized = (of: Book | Size) => ("sections" in of ? of : size(of));
+
 /** Words before a paragraph of its section. */
-export function before(book: Book, section: string, block: string | null | undefined): number {
-  const ps = size(book).sections.get(section) ?? [], i = block ? ps.findIndex(([id]) => id === block) : 0;
+export function before(book: Book | Size, section: string, block: string | null | undefined): number {
+  const ps = sized(book).sections.get(section) ?? [], i = block ? ps.findIndex(([id]) => id === block) : 0;
   return ps.slice(0, Math.max(i, 0)).reduce((n, [, w]) => n + w, 0);
 }
 
 /** Words still to read: every section that isn't complete, less what comes before the paragraph you're on. */
-export function left(book: Book, done: Set<string>, section?: string | null, block?: string | null): number {
+export function left(book: Book | Size, done: Set<string>, section?: string | null, block?: string | null): number {
   let n = 0;
-  for (const [id, ps] of size(book).sections) if (!done.has(id)) n += ps.reduce((k, [, w]) => k + w, 0) - (id === section ? before(book, id, block) : 0);
+  for (const [id, ps] of sized(book).sections) if (!done.has(id)) n += ps.reduce((k, [, w]) => k + w, 0) - (id === section ? before(book, id, block) : 0);
   return n;
 }
 

@@ -140,3 +140,22 @@ test("a chapter can be bookmarked, if it's in the book", async () => {
   expect((await put("/api/bookmarks/demo/one", { on: false })).status).toBe(200);
   expect(await kept()).toEqual([]);
 });
+
+test("a book that changes is read again, and more books than stay open still open", async () => {
+  const own = mkdtempSync(join(tmpdir(), "superbooks-")), ids = Array.from({ length: 9 }, (_, i) => `b${i}`);
+  const write = (id: string, title: string, text: string) => {
+    mkdirSync(join(own, "books", id), { recursive: true });
+    writeFileSync(join(own, "books", id, "book.json"), JSON.stringify({ id, title, author: "A", edition: "1", pageOffset: 0, answers: {}, answersIntro: [],
+      chapters: [{ id: "a", label: "", title: "One", part: null, epigraph: null, sections: [{ id: "a.1", title: "One", page: 1, blocks: [p("a.1.1", text)] }] }] }));
+  };
+  for (const id of ids) write(id, `Book ${id}`, "two words");
+  const s = serve(0, own), get = async (path: string) => (await fetch(`http://127.0.0.1:${s.server.port}/api/${path}`)).json() as Promise<any>;
+  try {
+    for (const id of [...ids, ids[0]!]) expect((await get(`books/${id}`)).chapters[0].sections[0].blocks[0].r[0][0]).toBe("two words");
+    expect((await get("books")).map((b: any) => b.words)).toEqual(ids.map(() => 2));
+    await Bun.sleep(5);
+    write("b0", "Renamed", "now three words");
+    expect((await get("books")).find((b: any) => b.id === "b0")).toMatchObject({ title: "Renamed", words: 3 });
+    expect((await get("books/b0")).chapters[0].sections[0].blocks[0].r[0][0]).toBe("now three words");
+  } finally { await s.stop(); rmSync(own, { recursive: true }); }
+});
