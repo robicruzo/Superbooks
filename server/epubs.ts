@@ -9,21 +9,29 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
+import { COLORS, DESIGNS } from "./covers";
 import type { Book, Imported, Kind } from "./types";
 
 export const KINDS: Kind[] = ["body", "heading", "subheading", "quote", "verse", "attribution", "list", "caption", "note", "reference"];
-const CONVERTER = join(import.meta.dir, "..", "importer", "epub.py");
+const CONVERTER = join(import.meta.dir, "..", "importer", "epub.py"), COVERS = join(import.meta.dir, "..", "importer", "covers.py");
 const LARGEST = 500 * 2 ** 20;
 /** One whole import may take this long, and one that's left alone is kept this long. */
 const LIMIT = 4 * 60_000, KEPT = 7 * 24 * 3600_000;
 
 type Place = [spine: number, path: string];
 interface Fix { at: Place[]; kind: Kind }
+/** A section that was removed: where it begins and ends among the pieces of the EPUB, and how many of those there were. */
+interface Cut { cut: [from: number, to: number]; of: number }
+const isCut = (s: Fix | Cut): s is Cut => "cut" in s;
 interface Source {
   blocks: Record<string, { at: Place[]; kind: Kind; was: Kind; said: string | null; sig: string }>;
   text: { same: boolean; missing: number; added: number }; pictures: { name: string; alt: string }[]; look: [string, string][]; language: string;
+  /** Where each section begins and ends. */
+  parts: Record<string, [number, number]>; items: number;
+  /** "own", or the design and color it was given. */
+  cover: string;
 }
-interface Kept { name: string; sha: string; model: string | null; plain: boolean; steps: Fix[][]; /** When each step was taken. */ times: number[] }
+interface Kept { name: string; sha: string; model: string | null; plain: boolean; steps: (Fix | Cut)[][]; /** When each step was taken. */ times: number[] }
 interface Import extends Kept { id: string; state: "working" | "ready" | "failed"; problem?: string; job: Promise<void>; stop: AbortController }
 /** A classifier that was copied here: predict.py and what it needs. */
 interface Model { name: string; dir: string; weights: string; sha: string }
@@ -152,7 +160,7 @@ export class Epubs {
         rmSync(rows, { force: true });
       }
     }
-    writeFileSync(join(dir, "fixes.json"), JSON.stringify(it.steps.flat().flatMap((f) => f.at.map(([spine, path]) => ({ spine, path, kind: f.kind })))));
+    writeFileSync(join(dir, "fixes.json"), JSON.stringify(it.steps.flat().flatMap((f): object[] => (isCut(f) ? [f] : f.at.map(([spine, path]) => ({ spine, path, kind: f.kind }))))));
     rmSync(next, { recursive: true, force: true });
     await python("make", epub, next, existsSync(rows) ? rows : "/dev/null", join(dir, "fixes.json"));
     rmSync(join(dir, "book"), { recursive: true, force: true });
@@ -179,7 +187,7 @@ export class Epubs {
       return { id, name: it.name, state: it.state, problem: it.problem };
     }
     const b = await Bun.file(this.file(id)).json() as Book, s = this.source(id);
-    return { id, name: it.name, state: "ready", title: b.title === "Untitled" ? it.name.replace(/\.epub$/i, "") : b.title, author: b.author, start: b.start, look: s.look, text: s.text, lost: s.pictures.length, plain: it.plain, titles: Object.keys(s.blocks).filter((k) => holder(k) === k), steps: it.steps.length, twin: await twin(b, it.sha) };
+    return { id, name: it.name, state: "ready", title: b.title === "Untitled" ? it.name.replace(/\.epub$/i, "") : b.title, author: b.author, start: b.start, look: s.look, text: s.text, lost: s.pictures.length, plain: it.plain, titles: Object.keys(s.blocks).filter((k) => holder(k) === k), steps: it.steps.length, cover: s.cover, twin: await twin(b, it.sha) };
   }
 
   /** What a block is taken for, and the others that look like it in the EPUB. */
@@ -196,14 +204,25 @@ export class Epubs {
     return { kind: b.kind, others: others.map((k) => ({ at: holder(k), text: text.get(k) ?? "" })) };
   }
 
-  /** Changes what a block is, with the ones like it, or takes back the last change. Says where that block is now. */
-  async correct(id: string, change: { block: string; kind: Kind; all: boolean } | "undo"): Promise<{ at: string | null } | null> {
+  /** Changes what a block is, with the ones like it, or removes sections, or takes back the last change. Says where that block is now,
+   *  or for a removal the section to go on from. */
+  async correct(id: string, change: { block: string; kind: Kind; all: boolean } | { cut: string[] } | "undo"): Promise<{ at: string | null; sections?: boolean } | null> {
     const it = this.all.get(id);
     if (!it || it.state !== "ready") return null;
-    let moved: Place | undefined;
+    let moved: Place | undefined, from: number | undefined;
     const before = [...it.steps], times = [...it.times];
-    if (change === "undo") { moved = it.steps.at(-1)?.[0]?.at[0]; if (!moved) return null; it.steps = it.steps.slice(0, -1); it.times = it.times.slice(0, -1); }
-    else {
+    if (change === "undo") {
+      const last = it.steps.at(-1)?.[0];
+      if (!last) return null;
+      if (isCut(last)) from = last.cut[0]; else moved = last.at[0];
+      it.steps = it.steps.slice(0, -1); it.times = it.times.slice(0, -1);
+    } else if ("cut" in change) {
+      const { parts, items } = this.source(id), cut = [...new Set(change.cut)];
+      // Something has to be left.
+      if (!cut.length || !cut.every((s) => Object.hasOwn(parts, s)) || cut.length >= Object.keys(parts).length) return null;
+      from = parts[cut[0]!]![0];
+      it.steps = [...it.steps, cut.map((s) => ({ cut: parts[s]!, of: items }))]; it.times = [...it.times, Date.now()];
+    } else {
       const { blocks } = this.source(id), b = blocks[change.block];
       if (!b) return null;
       const all = change.all ? (await this.block(id, change.block))!.others.map((o) => blocks[o.at.split("/").at(-1)!]!) : [];
@@ -215,12 +234,28 @@ export class Epubs {
     this.line = now.catch(() => { /* told below */ });
     try { await now; } catch (e) { it.steps = before; it.times = times; throw e; }
     if (!this.has(id)) return null;
+    if (from !== undefined) {
+      const parts = Object.entries(this.source(id).parts).sort(([, a], [, b]) => a[0] - b[0]);
+      return { at: (parts.find(([, [, end]]) => end > from!) ?? parts.at(-1))?.[0] ?? null, sections: true };
+    }
     const found = Object.entries(this.source(id).blocks).find(([, b]) => b.at.some(([s, p]) => s === moved![0] && p === moved![1]))?.[0];
     return { at: found ? holder(found) : null };
   }
 
+  /** Whether a cover can be drawn in this way. */
+  static look = (s: unknown): s is string => typeof s === "string" && DESIGNS.some((d) => COLORS.some((c) => s === `${d}-${c}`));
+  /** Draws a cover. The same words and look give the same one. */
+  async draw(look: string, title: string, author: string, width = 800): Promise<ArrayBuffer> {
+    const reads = await this.python("reads"), plain = (s: string) => s.replaceAll("\0", "");
+    if (!reads) throw new Problem("python");
+    const p = Bun.spawn([reads, "-I", COVERS, look, `${width}`, plain(title), plain(author)], { stdin: "ignore", stderr: "pipe", timeout: 20_000, env: { PATH: process.env.PATH ?? "", HOME: homedir(), PYTHONDONTWRITEBYTECODE: "1", PYTHONUTF8: "1" } });
+    const [png, errors, code] = await Promise.all([new Response(p.stdout).arrayBuffer(), new Response(p.stderr).text(), p.exited]);
+    if (code !== 0) throw new Error(`covers.py: ${errors.slice(-600)}`);
+    return png;
+  }
+
   /** Puts it on the shelf under a name of its own. It's there whole or not at all. */
-  async add(id: string, as: { title: string; author: string; folder: string }): Promise<string | null> {
+  async add(id: string, as: { title: string; author: string; folder: string; cover: string }): Promise<string | null> {
     const it = this.all.get(id);
     if (!it || it.state !== "ready") return null;
     await this.line;
@@ -234,12 +269,18 @@ export class Epubs {
     for (let n = 2; existsSync(join(shelf, to)); n++) to = `${free}-${n}`;
     const book = read<Book>(this.file(id))!;
     // Everything that can fail comes before the one step that puts it there.
+    const cover = this.fig(id, "cover.png"), was = readFileSync(cover);
+    if (as.cover !== "own") {
+      const png = await this.draw(as.cover, as.title, as.author);
+      if (!this.has(id)) return null;
+      writeFileSync(cover, new Uint8Array(png));
+    }
     if (log) write(join(dir, "log.json"), { ...log, book: to, title: as.title });
     write(this.file(id), { ...book, id: to, title: as.title, author: as.author, folder: as.folder || null, epub: it.sha } satisfies Book);
     mkdirSync(shelf, { recursive: true });
     renameSync(join(dir, "book", "source.json"), join(dir, "source.json"));
     try { renameSync(join(dir, "book"), join(shelf, to)); }
-    catch (e) { renameSync(join(dir, "source.json"), join(dir, "book", "source.json")); rmSync(join(dir, "log.json"), { force: true }); write(this.file(id), book); throw e; }
+    catch (e) { renameSync(join(dir, "source.json"), join(dir, "book", "source.json")); rmSync(join(dir, "log.json"), { force: true }); write(this.file(id), book); writeFileSync(cover, was); throw e; }
     this.all.delete(id); this.sources.delete(id);
     this.clean(id);
     return to;
@@ -248,7 +289,7 @@ export class Epubs {
   /** What was corrected, with what the classifier had to go by. Kept apart from it, for whoever wants to learn from it later. */
   private async log(it: Import) {
     const last = new Map<string, { place: Place; kind: Kind; when: number }>();
-    it.steps.forEach((step, n) => { for (const f of step) for (const place of f.at) last.set(place.join(" "), { place, kind: f.kind, when: it.times[n]! }); });
+    it.steps.forEach((step, n) => { for (const f of step) if (!isCut(f)) for (const place of f.at) last.set(place.join(" "), { place, kind: f.kind, when: it.times[n]! }); });
     if (!last.size) return null;
     const { blocks } = this.source(it.id), was = new Map(Object.values(blocks).flatMap((b) => b.at.map((p) => [p.join(" "), b] as const)));
     const changed = [...last].filter(([k, f]) => was.get(k)?.was !== f.kind);

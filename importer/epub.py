@@ -10,7 +10,10 @@ from collections import Counter
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 from lxml import etree as ET
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
+
+sys.path.append(str(Path(__file__).resolve().parent))      # last, so nothing here is taken for what Python has
+import covers
 
 MB = 1 << 20
 ENTRIES, UNPACKED, TEXT, PICTURE = 20_000, 1500 * MB, 30 * MB, 60_000_000
@@ -427,9 +430,12 @@ class Maker:
         self.items, self.terms, self.lost, self.figs = self.pages.items, {}, [], {}
         (self.out / "fig").mkdir(parents=True, exist_ok=True)
         if not any(i.what == "text" for i in self.items): raise Problem("empty")
-        self.fixed = {}
+        self.fixed, self.cut = {}, set()
         for f in fixes:
-            if f["kind"] in KINDS: self.fixed[f["spine"], f["path"]] = f["kind"]
+            # Sections that aren't wanted, by the places of what's in them. Those hold as long as the EPUB is read the same.
+            if "cut" in f:
+                if f["of"] == len(self.items): self.cut.update(range(*f["cut"]))
+            elif f["kind"] in KINDS: self.fixed[f["spine"], f["path"]] = f["kind"]
         for i in self.items:
             if i.what != "text": continue
             # Only guessed to be a note: it has to begin like one, or go on from one.
@@ -650,29 +656,36 @@ class Maker:
     # -- blocks
 
     def write(self):
-        chapters, self.where, self.source, self.dest, front = [], {}, {}, [], None
+        chapters, self.where, self.source, self.dest, self.parts, counts = [], {}, {}, [], {}, Counter()
         self.styles = Counter(i.sig for i in self.items if i.what == "text")
         for k, (at, what, title, part, deep) in enumerate(self.plan):
             end = self.plan[k + 1][0] if k + 1 < len(self.plan) else len(self.items)
             got = self.items[at:end]; title, skip = self.title(title, got, part)
             if what == "chapter": chapters.append({"id": f"c{len(chapters) + 1}", "label": "", "title": title, "part": part, "epigraph": None, "sections": []})
             c = chapters[-1]
+            # What's left keeps its address when a section before it goes.
+            if at < end and self.cut.issuperset(range(at, end)):
+                counts[c["id"]] += 1
+                for i in got: self.leave(i)
+                continue
             # A chapter that opens with its first section, or an entry for a place with nothing in it.
             if len(got) == skip and k + 1 < len(self.plan) and self.plan[k + 1][1] == "section":
                 if what == "section": self.plan[k + 1][2] = f"{title}: {self.plan[k + 1][2]}"
                 self.dest += [i.text for i in got]
-                nxt = f"{c['id']}.{len(c['sections']) + 1}"
+                nxt = f"{c['id']}.{counts[c['id']] + 1}"
                 for n in range(at, end): self.where[n] = nxt
-                self.titled(nxt, got)
+                self.titled(nxt, got); self.parts.setdefault(nxt, [at, end])
                 continue
-            s = {"id": f"{c['id']}.{len(c['sections']) + 1}", "title": title, "page": 1, "blocks": [], **({"sub": 1} if deep else {}), **({"extra": 1} if MATTER.match(title) or MATTER.match(c["title"]) else {})}
-            c["sections"].append(s)
+            counts[c["id"]] += 1
+            s = {"id": f"{c['id']}.{counts[c['id']]}", "title": title, "page": 1, "blocks": [], **({"sub": 1} if deep else {}), **({"extra": 1} if MATTER.match(title) or MATTER.match(c["title"]) else {})}
+            c["sections"].append(s); self.parts[s["id"]] = [self.parts.get(s["id"], [at])[0], end]
             for n in range(at, at + skip): self.where[n] = s["id"]
             self.titled(s["id"], got[:skip])
             self.dest += [i.text for i in got[:skip]]
             self.fill(s, at + skip, end)
             if s.get("extra") and len(s["blocks"]) > 300 and re.match("list of|illustrations|front", title, re.I): del s["extra"]
         chapters = [c for c in chapters if c["sections"]]
+        if not chapters: raise Problem("empty")
         for c in chapters:
             if not any(s["blocks"] for s in c["sections"]): c["sections"][0]["blocks"].append({"t": "p", "id": f"{c['sections'][0]['id']}.1", "page": 1, "mid": 1, "r": [["—", ""]]})
         for c in chapters:
@@ -689,9 +702,14 @@ class Maker:
         start = next((c for c in chapters if not all(s.get("extra") for s in c["sections"]) and not (c["title"] == "Front matter")), chapters[0])["sections"][0]["id"]
         book = {"id": "book", "title": self.meta("title") or "Untitled", "author": self.authors(), "edition": self.edition(), "pageOffset": 0, "linked": True,
                 "answers": {}, "answersIntro": [], **({"terms": self.terms} if self.terms else {}), "chapters": chapters, "start": start}
-        self.cover(book)
+        cover = self.cover(book)
         (self.out / "book.json").write_text(json.dumps(book, ensure_ascii=False, separators=(",", ":")))
-        (self.out / "source.json").write_text(json.dumps({"blocks": self.source, "text": self.compare(), "pictures": self.lost, "look": self.look(book), "language": self.meta("language")}, ensure_ascii=False, separators=(",", ":")))
+        (self.out / "source.json").write_text(json.dumps({"blocks": self.source, "text": self.compare(), "pictures": self.lost, "look": self.look(book), "parts": self.parts, "items": len(self.items), "cover": cover, "language": self.meta("language")}, ensure_ascii=False, separators=(",", ":")))
+
+    def leave(self, i):
+        """What was removed on purpose isn't missing."""
+        if i.what == "text" and i.took != "math": self.dest.append(i.text)
+        elif i.what == "table": self.dest += ["".join(ch for ch, _ in c) for r in i.rows for c in r]
 
     def titled(self, section, heads):
         """Where a section's title came from. It isn't a block, but it can be taken for one by mistake."""
@@ -726,6 +744,7 @@ class Maker:
             return b
         while n < b:
             i, to = self.items[n], n + 1
+            if n in self.cut: self.leave(i); n = to; continue
             if i.what == "pic":
                 if fig := self.figure(i): put("fig", n, to, **fig)
                 else: self.where[n] = s["id"]
@@ -742,7 +761,7 @@ class Maker:
             elif kind == "attribution": t = "attrib"
             elif kind == "verse":
                 # A poem with a paragraph to a line is one block, and a stanza of its own begins where its box does.
-                while to < b and "\n" not in text and (j := self.items[to]).what == "text" and j.kind == "verse" and "\n" not in j.text and j.box == i.box and j.page == i.page and j.path.rpartition("/")[0] == i.path.rpartition("/")[0] and not j.gap and not j.key and bool(j.note) == bool(i.note) and to - n < 200:
+                while to < b and to not in self.cut and "\n" not in text and (j := self.items[to]).what == "text" and j.kind == "verse" and "\n" not in j.text and j.box == i.box and j.page == i.page and j.path.rpartition("/")[0] == i.path.rpartition("/")[0] and not j.gap and not j.key and bool(j.note) == bool(i.note) and to - n < 200:
                     chars = [*chars, ("\n", ((), ())), *j.chars]; self.dest.append(j.text); to += 1
                 more["verse"] = 1
             if kind == "quote" or i.quote and kind in ("verse", "body", "attribution"): more["in"] = 1
@@ -842,8 +861,8 @@ class Maker:
             if not name or name not in p.names: continue
             try: im = Image.open(io.BytesIO(self.z.read(name))); im.load()
             except Exception: continue
-            im = im.convert("RGB"); im.thumbnail((900, 1400)); im.save(self.out / "fig/cover.png"); break
-        else: plain_cover(book, self.out / "fig/cover.png")
+            im = im.convert("RGB"); im.thumbnail((900, 1400)); im.save(self.out / "fig/cover.png"); return "own"
+        look = covers.usual(book["title"]); covers.draw(look, book["title"], book["author"]).save(self.out / "fig/cover.png"); return look
 
     # -- what it says about itself
 
@@ -890,28 +909,6 @@ def p_ids(p):
     """Where an EPUB may say what its cover is."""
     named = [m.get("content") for m in p.opf.iter("{*}meta") if m.get("name") == "cover"]
     return [n for n, i in p.manifest.values() if "cover-image" in i.get("properties", "")] + [p.manifest[x][0] for x in named if x in p.manifest] + [n for n in p.types if p.types[n].startswith("image/") and "cover" in posixpath.basename(n).lower()]
-
-
-def plain_cover(book, to):
-    im = Image.new("RGB", (800, 1200), "#5b2a4a"); d = ImageDraw.Draw(im); ethiopic = re.search(r"[\u1200-\u137f]", book["title"] + book["author"])
-    def font(size):
-        for f in (["Kefa.ttc", "Kefa.ttf", "NotoSansEthiopic-Regular.ttf"] if ethiopic else []) + ["Georgia.ttf", "DejaVuSerif.ttf"]:
-            for at in ("", "/System/Library/Fonts/", "/System/Library/Fonts/Supplemental/"):
-                try: return ImageFont.truetype(at + f, size)
-                except OSError: pass
-        return ImageFont.load_default(size)
-    def lines(text, f, wide):
-        out = [""]
-        for w in text.split():
-            if d.textlength(f"{out[-1]} {w}", f) > wide and out[-1]: out.append("")
-            out[-1] = f"{out[-1]} {w}".strip()
-        return out[:7]
-    y = 200
-    for text, s, color in ((book["title"].split(":")[0], 76, "#f8ecef"), (book["author"], 40, "#e2bccb")):
-        f = font(s)
-        for l in lines(text, f, 620): d.text((90, y), l, font=f, fill=color); y += int(s * 1.3)
-        y += 50
-    im.save(to)
 
 
 def links(chars):

@@ -45,6 +45,8 @@ class App {
   saved = $state<Saved>({ highlights: [], notes: {}, answers: {}, graphs: {}, marks: {}, done: [], last: null, at: null, star: false, tags: [], bookmarks: [], time: nothing(), all: nothing() });
   /** The book on the screen isn't on the shelf yet. */
   preview = $derived(!!this.book?.id.startsWith("import-"));
+  /** Takes sections out of a preview. The bar over it does the work. */
+  cut = async (_sections: string[]): Promise<void> => {};
   into = "";      // the folder it was brought to
   error = $state("");
   unsaved = $state(false);

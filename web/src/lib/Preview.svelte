@@ -2,8 +2,9 @@
   import { untrack } from "svelte";
   import type { Imported, Kind } from "../../../server/types";
   import Correct from "./Correct.svelte";
+  import Covers from "./Covers.svelte";
   import { lang, tr } from "./lang";
-  import { app, folderPath } from "./state.svelte";
+  import { app, folderPath, go } from "./state.svelte";
 
   /** Over a book that isn't on the shelf yet: what it's called, where it goes, and what to look at first. */
   let { height = $bindable() }: { height: number } = $props();
@@ -12,9 +13,16 @@
   let title = $state(""), author = $state(""), folder = $state(untrack(() => app.into));
   let busy = $state(false), slow = $state(false), problem = $state(""), leaving = $state(false);
   let correct = $state<Correct>(), correcting = $state(false);
+  let cover = $state("own"), choosing = $state(false);
+  // Covers are drawn again once the typing stops.
+  let words = $state.raw({ title: "", author: "" });
+  $effect(() => {
+    const now = { title: title.trim(), author: author.trim() }, timer = setTimeout(() => (words = now), untrack(() => (words.title ? 400 : 0)));
+    return () => clearTimeout(timer);
+  });
 
   $effect(() => {
-    void fetch(`/api/imports/${id}`).then(async (r) => { if (r.ok) { info = await r.json(); title = info!.title ?? ""; author = info!.author ?? ""; } });
+    void fetch(`/api/imports/${id}`).then(async (r) => { if (r.ok) { info = await r.json(); title = info!.title ?? ""; author = info!.author ?? ""; cover = info!.cover ?? "own"; } });
     void fetch("/api/folders").then(async (r) => { if (r.ok) { app.folders = await r.json(); if (!app.folders.includes(folder)) folder = ""; } });
   });
   const LOOK: Record<string, string> = { note: tr`Note`, table: tr`Table`, picture: tr`Caption`, list: tr`List`, verse: tr`Verse`, quote: tr`Quote` };
@@ -24,7 +32,7 @@
     if (busy || !title.trim()) return;
     busy = true; problem = "";
     try {
-      const r = await fetch(`/api/imports/${id}/add`, { method: "PUT", body: JSON.stringify({ title, author, folder }) });
+      const r = await fetch(`/api/imports/${id}/add`, { method: "PUT", body: JSON.stringify({ title, author, folder, cover }) });
       if (!r.ok) throw new Error();
       app.into = "";
       location.replace(`#/${(await r.json()).id}`);
@@ -38,27 +46,46 @@
   /** Changes a paragraph, or takes back the last change. Returns where that paragraph is now. */
   async function change(body: { block: string; kind: Kind; all: boolean } | null): Promise<string | null> {
     if (busy) return null;
+    const done = await send(body ? "fix" : "undo", body);
+    if (!done?.sections) return done?.at ?? null;
+    if (done.at) go(`${id}/${done.at}`);      // sections that are back are shown
+    return null;
+  }
+  /** Removes sections, one request after another. */
+  let last: Promise<unknown> = Promise.resolve();
+  const cut = (sections: string[]) => {
+    const now = last.then(async () => {
+      const done = await send("cut", { sections });
+      if (done?.at && !app.section(app.route[1] ?? "")) go(`${id}/${done.at}`);
+    });
+    last = now;
+    return now;
+  };
+  app.cut = cut;
+  async function send(what: "fix" | "undo" | "cut", body: unknown): Promise<{ at: string | null; sections?: boolean } | null> {
     busy = true; problem = "";
     const timer = setTimeout(() => (slow = true), 500);
     try {
-      const r = await fetch(`/api/imports/${id}/${body ? "fix" : "undo"}`, { method: "PUT", body: JSON.stringify(body ?? {}) });
+      const r = await fetch(`/api/imports/${id}/${what}`, { method: "PUT", body: JSON.stringify(body ?? {}) });
       if (!r.ok) throw new Error();
-      const done = await r.json() as { at: string | null; now: Imported };
+      const done = await r.json() as { at: string | null; sections?: boolean; now: Imported };
       await app.reopen(id);
       info = done.now;
-      return done.at;
+      return done;
     } catch { problem = tr`This couldn’t be changed. Everything is as it was.`; return null; }
     finally { clearTimeout(timer); busy = slow = false; }
   }
   function keys(e: KeyboardEvent) {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void add(); }
     else if (e.key === "Escape" && leaving) { e.preventDefault(); leaving = false; }
+    else if (e.key === "Escape" && choosing) { e.preventDefault(); choosing = false; }
   }
 </script>
 
 <svelte:window onkeydown={keys} />
 <section class="adding" aria-label={tr`Add this book`} bind:offsetHeight={height}>
   <form onsubmit={(e) => { e.preventDefault(); void add(); }}>
+    <button type="button" class="quiet jacket" aria-expanded={choosing} disabled={!info} onclick={() => (choosing = !choosing)}>{#if info}<img src={cover === "own" ? `/api/fig/${id}/cover.png` : `/api/imports/${id}/cover/${cover}?${new URLSearchParams(words)}`} alt="" />{/if}{tr`Cover`}</button>
     <input class="name" aria-label={tr`Title`} placeholder={tr`Title`} maxlength="300" bind:value={title} />
     <input aria-label={tr`Author`} placeholder={tr`Author`} maxlength="300" bind:value={author} />
     <select aria-label={tr`Folder`} bind:value={folder}><option value="">{tr`No folder`}</option>{#each app.folders as f (f)}<option value={f}>{f.split("/").join(" / ")}</option>{/each}</select>
@@ -66,6 +93,7 @@
     {#if leaving}<span>{tr`Your corrections will be lost.`}</span><button type="button" class="quiet" onclick={cancel}>{tr`Discard`}</button><button type="button" class="quiet" onclick={() => (leaving = false)}>{tr`Keep`}</button>
     {:else}<button type="button" class="quiet" onclick={cancel}>{tr`Cancel`}</button>{/if}
   </form>
+  {#if choosing && info}<Covers {id} own={(info.cover ?? "own") === "own"} title={words.title} author={words.author} bind:look={cover} />{/if}
   {#if info?.twin}<p>{info.twin.same ? tr`This EPUB is already in your library:` : tr`You may already have this book:`} <a href="#/{info.twin.id}">{info.twin.title.split(":")[0]}</a>{lang === "am" ? "።" : "."} {tr`Adding it makes a second copy.`}</p>{/if}
   {#if info?.text && !info.text.same}<p>{info.text.missing ? tr`Some words didn’t come through: ${info.text.missing}.` : tr`The order of the text may differ from the EPUB’s.`}</p>{/if}
   {#if info?.lost}<p>{info.lost === 1 ? tr`1 picture couldn’t be read.` : tr`${info.lost} pictures couldn’t be read.`}</p>{/if}

@@ -92,6 +92,10 @@ Any other EPUB can be added [from the shelf](#adding-an-epub-from-the-shelf). An
 
 Press `A` on the shelf, click **Add book**, or drop an EPUB on the page. It opens as it will look in the reader, under a bar with its title, author and folder. `⌘↵` adds it. Nothing joins your library before that, and your EPUB file isn't changed. An EPUB you leave without adding waits on the shelf for a week.
 
+To leave out what you don't need, such as the title page or the contents, point at a chapter or section in the sidebar and click its ×. The × on a chapter removes all of it. Notes and the EPUB's cover still work when their pages are removed, and `⌘Z` brings a section back.
+
+**Cover** offers six designs in twelve colors, drawn from the title and author, beside the EPUB's own cover if it has one. The same title, author, design and color always give the same cover. `importer/covers.py` draws them, and also gives a book without a cover one of its own.
+
 If a paragraph came out as the wrong thing, press `C`, move to it with `↑` and `↓`, and press `↵` to say what it is. Where others in the book are set the same way, the menu offers to change those too and lists them first. `⌘Z` takes a change back. Right-clicking a paragraph opens the same menu.
 
 This needs a Python with lxml and Pillow. A classifier that tells quotes, verse, captions and notes apart is optional, and needs a Python with NumPy:

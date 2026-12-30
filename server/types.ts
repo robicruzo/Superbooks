@@ -114,6 +114,8 @@ export interface Imported {
   titles?: string[];
   /** Corrections that can be taken back. */
   steps?: number;
+  /** "own" if the EPUB has a cover, or else the look of the one that was drawn. */
+  cover?: string;
   /** One on the shelf that seems to be the same book, or was made from the same file. */
   twin?: { id: string; title: string; author: string; same: boolean } | null;
 }

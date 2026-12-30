@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { brief, lasting, tr, word } from "./lang";
   import type { Chapter, TextBlock } from "../../../server/types";
   import { pace, size } from "../../../server/pace";
@@ -37,7 +38,18 @@
   const usual = $derived(size(book).paragraph);
   const total = $derived(app.sections.filter((s) => !s.extra).length);
   const done = $derived(app.sections.filter((s) => app.done.has(s.id)).length);
+  /** Takes sections out of a preview, and goes on to the next one that could go. */
+  async function remove(e: MouseEvent, sections: string[]) {
+    const all = () => [...nav.querySelectorAll<HTMLElement>(".takeout")], at = all().indexOf(e.currentTarget as HTMLElement);
+    await app.cut(sections);
+    await tick();
+    (all()[at] ?? all().at(-1))?.focus({ preventScroll: true });
+  }
 </script>
+
+{#snippet takeout(title: string, sections: string[])}
+  {#if app.preview && sections.length < app.sections.length}<button class="takeout" aria-label={tr`Remove ${title}`} title={tr`Remove`} onclick={(e) => remove(e, sections)}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg></button>{/if}
+{/snippet}
 
 <aside>
   <header>
@@ -80,7 +92,7 @@
         <span class="num">{number(c)}</span>
         <span>{c.title}</span>
         {#if whole(c) && count(c) >= whole(c)}<Tick />{:else if count(c)}<span class="n">{count(c)}/{whole(c)}</span>{/if}
-      </a>{#if !book.article && !app.preview}<Bookmark {c} open={c === here} />{/if}</div>
+      </a>{#if !book.article && !app.preview}<Bookmark {c} open={c === here} />{/if}{@render takeout(c.title, c.sections.map((s) => s.id))}</div>
       {#if c === here}
         <ul>
           {#each !book.reference && c.sections.length === 1 && c.sections[0]!.title === c.title ? [] : c.sections as s, j (s.id)}
@@ -88,7 +100,7 @@
               <a href="#/{book.id}/{s.id}" aria-current={s.id === current ? "page" : undefined}>
                 <span>{s.with ? s.with : j === 0 && s.title === c.title && c.sections.length > 1 ? tr`Opening` : s.title}</span>
                 {#if app.done.has(s.id)}<Tick />{/if}
-              </a>
+              </a>{@render takeout(s.title, [s.id])}
               {#if book.reference && s.id === current && heads.length}
                 <ul class="heads">{#each heads as h (h.id)}<li><a href="#/{book.id}/{s.id}/{h.id}">{h.r.map(([t]) => t).join("")}</a></li>{/each}</ul>
               {/if}

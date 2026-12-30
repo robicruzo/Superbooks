@@ -291,3 +291,62 @@ test("changes nothing on the shelf when it can't be saved", async () => {
   expect(readdirSync(shelf)).toEqual(before);
   expect(await (await put(`/api/imports/${now.id}/add`, { title: "Kept Out", author: "", folder: "" })).json()).toEqual({ id: "kept-out" });
 });
+
+const cut = (id: string, sections: string[]) => put(`/api/imports/${id}/cut`, { sections });
+const sections = (b: Book) => b.chapters.flatMap((c) => c.sections.map((s) => s.id));
+
+test("leaves out sections, keeps the rest where it was, and brings them back", async () => {
+  const now = await bring(await epub(FULL, { more: { "OEBPS/a.png": PNG } })), was = await get(`/api/books/${now.id}`) as Book;
+  expect(sections(was)).toEqual(["c1.1", "c2.1"]);
+  await put(`/api/imports/${now.id}/fix`, { block: "c2.1.1", kind: "quote", all: false });
+  const done = await (await cut(now.id, ["c1.1"])).json() as any, b = await get(`/api/books/${now.id}`) as Book;
+  expect(done).toMatchObject({ at: "c2.1", sections: true, now: { steps: 2, text: { same: true, missing: 0 }, start: "c2.1" } });
+  expect(sections(b)).toEqual(["c2.1"]);
+  expect(find(b, "Before.").in).toBe(1);
+  // A later correction doesn't bring it back, and something has to stay.
+  await put(`/api/imports/${now.id}/fix`, { block: "c2.1.2", kind: "quote", all: false });
+  expect(sections(await get(`/api/books/${now.id}`))).toEqual(["c2.1"]);
+  for (const bad of [["c2.1"], [], ["c9.9"], ["toString"]]) expect((await cut(now.id, bad)).status).toBe(409);
+  expect((await put(`/api/imports/${now.id}/cut`, { sections: "c2.1" })).status).toBe(400);
+  // It holds after a restart.
+  await app.stop(); start();
+  await put(`/api/imports/${now.id}/undo`);
+  expect(sections(await get(`/api/books/${now.id}`))).toEqual(["c2.1"]);
+  expect(await (await put(`/api/imports/${now.id}/undo`)).json()).toMatchObject({ at: "c1.1", sections: true });
+  expect(sections(await get(`/api/books/${now.id}`))).toEqual(["c1.1", "c2.1"]);
+});
+
+test("leaves links alone that led to what was removed, and still opens its notes", async () => {
+  const now = await bring(await epub({
+    "a.xhtml": page(`<h1>Chapter 1</h1><p>See <a href="b.xhtml">the other</a>.<a href="b.xhtml#n" epub:type="noteref">1</a></p>`),
+    "b.xhtml": page(`<h1>Chapter 2</h1><p>Going.</p><aside epub:type="footnote" id="n"><p>1 The note.</p></aside>`),
+  }));
+  await cut(now.id, ["c2.1"]);
+  const b = await get(`/api/books/${now.id}`) as Book, p = find(b, "See");
+  expect(p.r.map(([, m]: string[]) => m).join(" ")).not.toContain("to:");
+  expect(p.r.some(([, m]: string[]) => m!.includes("term:"))).toBe(true);
+  expect(Object.values(b.terms!)[0]!.def).toEqual([["The note.", ""]]);
+});
+
+test("draws a cover from the title and author, the same each time", async () => {
+  const now = await bring(await epub(FULL, { more: { "OEBPS/a.png": PNG } }));
+  expect(now.cover).toMatch(/^(label|band|block|lamp|hills|arch)-[a-z]+$/);
+  const at = (look: string, title: string) => fetch(`${base}/api/imports/${now.id}/cover/${look}?${new URLSearchParams({ title, author: "Ann" })}`);
+  const png = async (r: Response) => Buffer.from(await r.arrayBuffer());
+  const one = await png(await at("hills-plum", "ሰላም: a title"));
+  expect([one.subarray(1, 4).toString(), one.readUInt32BE(16), one.readUInt32BE(20)]).toEqual(["PNG", 240, 360]);
+  expect(one.equals(await png(await at("hills-plum", "ሰላም: a title")))).toBe(true);
+  expect(one.equals(await png(await at("hills-plum", "Another")))).toBe(false);
+  for (const bad of ["own", "hills", "hills-pink", "..-plum"]) expect((await at(bad, "x")).status).toBe(400);
+  expect((await put(`/api/imports/${now.id}/add`, { title: "T", author: "", folder: "", cover: "hills-pink" })).status).toBe(400);
+  const { id } = await (await put(`/api/imports/${now.id}/add`, { title: "Drawn", author: "Ann", folder: "", cover: "lamp-teal" })).json() as any;
+  const kept = readFileSync(join(home, "books", id, "fig", "cover.png"));
+  expect([kept.readUInt32BE(16), kept.readUInt32BE(20)]).toEqual([800, 1200]);
+});
+
+test("offers the colors that the covers are drawn in", async () => {
+  const { COLORS, DESIGNS, SHADES } = await import("../server/covers"), py = readFileSync(join(import.meta.dir, "..", "importer", "covers.py"), "utf8");
+  const there = [...py.match(/^COLORS = \{[\s\S]*?\}/m)![0].matchAll(/"(\w+)": \((\d+), (\d+), (\d+)\)/g)].map(([, name, ...rgb]) => [name, `#${rgb.map((n) => Number(n).toString(16).padStart(2, "0")).join("")}`]);
+  expect(there).toEqual(COLORS.map((c) => [c, SHADES[c]]));
+  expect([...py.match(/^DESIGNS = \{.*\}/m)![0].matchAll(/"(\w+)":/g)].map((m) => m[1]!)).toEqual([...DESIGNS]);
+});

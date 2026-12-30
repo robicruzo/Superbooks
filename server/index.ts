@@ -215,15 +215,24 @@ export function serve(port: number, home = defaultHome()) {
     if (method === "DELETE" && !item) { epubs.drop(id); open.delete(id); outlines.delete(id); return json({ ok: true }); }
     if (!epubs.has(id)) return missing();
     if (method === "GET" && item === "block") { const b = await epubs.block(id, block); return b ? json(b) : missing(); }
+    if (method === "GET" && item === "cover") {
+      const title = params.get("title") ?? "", author = params.get("author") ?? "";
+      if (!Epubs.look(block) || title.length > 300 || author.length > 300) return json({ error: "Bad request" }, 400);
+      return epubs.draw(block, title, author, 240).then((png) => new Response(png, { headers: { "Content-Type": "image/png", "Cache-Control": "no-cache" } }), (e) => { console.error("Import:", e); return json({ error: "Not drawn" }, 500); });
+    }
     if (method !== "PUT") return missing();
     const body = await req.json().catch(() => null) as any;
+    if (item === "cut" && Array.isArray(body?.sections) && body.sections.every(isText)) {
+      const done = await epubs.correct(id, { cut: body.sections }).catch((e) => { console.error("Import:", e); return null; });
+      return done ? json({ ...done, now: await epubs.info(id, twin) }) : json({ error: "Not changed" }, 409);
+    }
     if (item === "undo" || item === "fix" && isText(body?.block) && BLOCKS.includes(body.kind)) {
       const done = await epubs.correct(id, item === "undo" ? "undo" : { block: body.block, kind: body.kind, all: body.all === true }).catch((e) => { console.error("Import:", e); return null; });
       return done ? json({ ...done, now: await epubs.info(id, twin) }) : json({ error: "Not changed" }, 409);
     }
-    if (item === "add" && ["title", "author", "folder"].every((k) => isText(body?.[k]) && body[k].length <= 300) && body.title.trim() && (!body.folder || allFolders(await summaries()).includes(body.folder))) {
+    if (item === "add" && ["title", "author", "folder"].every((k) => isText(body?.[k]) && body[k].length <= 300) && body.title.trim() && (body.cover === undefined || body.cover === "own" || Epubs.look(body.cover)) && (!body.folder || allFolders(await summaries()).includes(body.folder))) {
       let to: string | null;
-      try { to = await epubs.add(id, { title: body.title.trim(), author: body.author.trim(), folder: body.folder }); }
+      try { to = await epubs.add(id, { title: body.title.trim(), author: body.author.trim(), folder: body.folder, cover: body.cover ?? "own" }); }
       catch (e) { console.error("Import:", e); return json({ error: "Not saved" }, 500); }
       open.delete(id); outlines.delete(id);
       return to ? json({ id: to }) : missing();
