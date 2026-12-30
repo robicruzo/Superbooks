@@ -9,6 +9,9 @@ import type { Word } from "./words";
 type Row = Record<string, any>;
 export const sameTag = (a: string, b: string) => a.normalize().toLowerCase() === b.normalize().toLowerCase();
 
+/** Books have tags, and papers have groups, which work the same way. */
+type Kind = "tags" | "paper_groups";
+
 /** Everything the reader writes, in one SQLite file. */
 export class Store {
   private db: Database;
@@ -31,6 +34,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS stars (book TEXT PRIMARY KEY, at INTEGER);
       CREATE TABLE IF NOT EXISTS bookmarks (book TEXT, chapter TEXT, at INTEGER, PRIMARY KEY (book, chapter));
       CREATE TABLE IF NOT EXISTS tags (book TEXT, tag TEXT COLLATE NOCASE, PRIMARY KEY (book, tag));
+      CREATE TABLE IF NOT EXISTS paper_groups (book TEXT, tag TEXT COLLATE NOCASE, PRIMARY KEY (book, tag)); -- "book" is the paper
       CREATE TABLE IF NOT EXISTS sittings ( -- time spent reading. "paced" is the seconds that "words" took
         book TEXT, id TEXT, day INTEGER, seconds REAL, words INTEGER, paced REAL, PRIMARY KEY (book, id));
       CREATE TABLE IF NOT EXISTS words (id TEXT PRIMARY KEY, body TEXT, created INTEGER);
@@ -153,29 +157,29 @@ export class Store {
     if (on) this.db.query("INSERT OR IGNORE INTO bookmarks VALUES (?, ?, ?)").run(book, chapter, Date.now());
     else this.db.query("DELETE FROM bookmarks WHERE book = ? AND chapter = ?").run(book, chapter);
   }
-  /** Each book's tags, in alphabetical order. */
-  tagged(): Map<string, string[]> {
+  /** Each book's tags, or each paper's groups, in alphabetical order. */
+  tagged(of: Kind = "tags"): Map<string, string[]> {
     const out = new Map<string, string[]>();
-    for (const r of this.db.query("SELECT book, tag FROM tags").all() as Row[]) out.set(r.book, [...out.get(r.book) ?? [], r.tag]);
+    for (const r of this.db.query(`SELECT book, tag FROM ${of}`).all() as Row[]) out.set(r.book, [...out.get(r.book) ?? [], r.tag]);
     for (const t of out.values()) t.sort((a, b) => a.localeCompare(b));
     return out;
   }
-  tags(): string[] { return [...new Set([...this.tagged().values()].flat())].sort((a, b) => a.localeCompare(b)); }
+  tags(of: Kind = "tags"): string[] { return [...new Set([...this.tagged(of).values()].flat())].sort((a, b) => a.localeCompare(b)); }
   /** A tag that's in use keeps its spelling, so "philosophy" joins "Philosophy". */
-  private spelled(tag: string): string { return this.tags().find((t) => sameTag(t, tag)) ?? tag; }
+  private spelled(tag: string, of: Kind): string { return this.tags(of).find((t) => sameTag(t, tag)) ?? tag; }
   /** Replaces a book's tags. */
-  setTags(book: string, tags: string[]) {
+  setTags(book: string, tags: string[], of: Kind = "tags") {
     this.db.transaction(() => {
-      const put = tags.map((t) => this.spelled(t));
-      this.db.query("DELETE FROM tags WHERE book = ?").run(book);
-      for (const t of put) this.db.query("INSERT OR IGNORE INTO tags VALUES (?, ?)").run(book, t);
+      const put = tags.map((t) => this.spelled(t, of));
+      this.db.query(`DELETE FROM ${of} WHERE book = ?`).run(book);
+      for (const t of put) this.db.query(`INSERT OR IGNORE INTO ${of} VALUES (?, ?)`).run(book, t);
     })();
   }
   /** Gives a tag to these books and no others. With none, the tag is gone. */
-  setTagged(tag: string, books: string[], name = this.spelled(tag)) {
+  setTagged(tag: string, books: string[], of: Kind = "tags", name = this.spelled(tag, of)) {
     this.db.transaction(() => {
-      for (const t of this.tags()) if (sameTag(t, tag)) this.db.query("DELETE FROM tags WHERE tag = ?").run(t);
-      for (const b of books) this.db.query("INSERT OR IGNORE INTO tags VALUES (?, ?)").run(b, name);
+      for (const t of this.tags(of)) if (sameTag(t, tag)) this.db.query(`DELETE FROM ${of} WHERE tag = ?`).run(t);
+      for (const b of books) this.db.query(`INSERT OR IGNORE INTO ${of} VALUES (?, ?)`).run(b, name);
     })();
   }
   words(): Word[] {
@@ -191,12 +195,12 @@ export class Store {
     return (this.db.query("SELECT id, body, note, added FROM papers ORDER BY added DESC, rowid DESC").all() as Row[]).map((r) => ({ ...JSON.parse(r.body), id: r.id, note: r.note, added: r.added }));
   }
   /** Saves what's known about a paper. Its note is kept apart, so that neither undoes the other. */
-  putPaper({ id, note, added, pdf, ...body }: Paper) {
+  putPaper({ id, note, added, pdf, groups, ...body }: Paper) {
     this.db.query("INSERT INTO papers VALUES (?1, ?2, ?3, ?4) ON CONFLICT (id) DO UPDATE SET body = ?2").run(id, JSON.stringify(body), note, added);
   }
   notePaper(id: string, note: string) { this.db.query("UPDATE papers SET note = ? WHERE id = ?").run(note, id); }
-  /** A new paper can get the address of one that was deleted, but not what was written on that one. */
-  newPaper(p: Paper) { this.forget(`papers/${p.id}`); this.putPaper(p); }
+  /** A new paper can get the address of one that was deleted, but not what was written on that one, or its groups. */
+  newPaper(p: Paper) { this.forget(`papers/${p.id}`); this.setTags(p.id, [], "paper_groups"); this.putPaper(p); }
   dropPaper(id: string) { this.db.query("DELETE FROM papers WHERE id = ?").run(id); }
   /** Everything written in a book or article. Words saved from it stay, without the way back. */
   forget(book: string) {

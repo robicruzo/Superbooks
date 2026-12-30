@@ -165,13 +165,14 @@ class App {
   }
 
   /** Changes a tag on several books at once. Returns what went wrong, if anything did. */
-  async retag(change: { do: "set"; tag: string; books: string[] } | { do: "rename"; tag: string; name: string } | { do: "delete"; tag: string }): Promise<string> {
+  /** Puts a tag on several books, renames it or takes it away. The same for a group of papers. */
+  async retag(change: { do: "set"; tag: string; books: string[] } | { do: "rename"; tag: string; name: string } | { do: "delete"; tag: string }, papers = false): Promise<string> {
     try {
       await flush();
-      const r = await fetch("/api/tags", { method: "PUT", body: JSON.stringify(change) });
-      if (r.status === 409) return tr`There’s already a tag with this name.`;
+      const r = await fetch(papers ? "/api/groups" : "/api/tags", { method: "PUT", body: JSON.stringify(change) });
+      if (r.status === 409) return papers ? tr`There’s already a group with this name.` : tr`There’s already a tag with this name.`;
       if (!r.ok) throw new Error();
-      this.shelf = await r.json();
+      if (papers) this.papers = await r.json(); else this.shelf = await r.json();
       return "";
     } catch { return tr`This couldn’t be saved. Check that Superbooks is running, then try again.`; }
   }
@@ -272,6 +273,11 @@ class App {
   notePaper(id: string, note: string) {
     this.papers = this.papers!.map((p) => (p.id === id ? { ...p, note } : p));
     save(`/api/papers/${id}/note`, { body: note });
+  }
+  /** Replaces the groups a paper is in. */
+  groupPaper(id: string, groups: string[]) {
+    this.papers = this.papers!.map((p) => (p.id === id ? { ...p, groups } : p));
+    save(`/api/papers/${id}/groups`, { groups }, 0);
   }
   dropPaper(id: string) {
     this.papers = this.papers!.filter((p) => p.id !== id);

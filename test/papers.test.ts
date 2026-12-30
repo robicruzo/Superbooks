@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serve } from "../server/index";
-import { bibtex, blankPaper, doiIn, fromRecord, keyFor, plainCite, readAuthors, richCite, type Paper } from "../server/papers";
+import { bibtex, blankPaper, citedIn, doiIn, fromRecord, inText, keyFor, readCitation, plainCite, readAuthors, richCite, type Paper } from "../server/papers";
 
 const record = {
   type: "journal-article", title: "Don’t Believe What You Read (Only Once)", subtitle: ["Comprehension &amp; <i>Regressions</i>"], "container-title": "Psychological Science",
@@ -55,6 +55,17 @@ test("writes BibTeX, with keys of its own", () => {
   expect(keyFor({ authors: readAuthors("ታደሰ ታምራት"), year: "", title: "ታሪክ" }, () => false)).toBe("paper");
 });
 
+test("reads citations in notes", () => {
+  expect(readCitation("[@schotter-2014]")).toEqual([{ key: "schotter-2014", before: "", after: "", bare: false }]);
+  expect(readCitation("[see @a-1, p. 12; -@b_2.]")).toEqual([{ key: "a-1", before: "see", after: ", p. 12", bare: false }, { key: "b_2", before: "", after: ".", bare: true }]);
+  for (const no of ["[@]", "[me@site.com]", "[@a; and b]", "[@a@b]"]) expect(readCitation(no)).toBeNull();
+  expect(citedIn("One [@b; @a], [@b, p. 2].\n\n`[@c]` \\[@d] [@e](#/x)\n\n```\n[@f]\n```\n[@g]\n\n~~~\n[@h]")).toEqual(["b", "a", "g"]);
+  expect(inText(found)).toBe("Schotter et al., 2014");
+  expect(inText(found, { bare: true })).toBe("2014");
+  expect(inText({ authors: readAuthors("Bevir, M\nRhodes, R"), year: "", title: "" })).toBe("Bevir & Rhodes, n.d.");
+  expect(inText({ authors: [], year: "1990", title: "Untold: A story" })).toBe("“Untold”, 1990");
+});
+
 const home = mkdtempSync(join(tmpdir(), "superbooks-")), real = globalThis.fetch;
 let app: ReturnType<typeof serve>, base: string, asked = 0;
 beforeAll(() => {
@@ -100,4 +111,33 @@ test("keeps a catalogue", async () => {
   expect(await get("/api/papers")).toHaveLength(1);
   await put("/api/papers/schotter-2014", all.find((p: any) => p.id === "schotter-2014"));
   expect((await get("/api/papers")).find((p: any) => p.id === "schotter-2014")).toEqual(all.find((p: any) => p.id === "schotter-2014"));
+});
+
+test("keeps papers in groups, and exports one", async () => {
+  const groups = async () => Object.fromEntries((await get("/api/papers")).map((p: any) => [p.id, p.groups]));
+  expect((await put("/api/papers/schotter-2014/groups", { groups: ["Thesis ch. 2", "Eyes"] })).status).toBe(200);
+  expect((await put("/api/groups", { do: "set", tag: "eyes", books: ["schotter-2014", "second-1990"] })).status).toBe(200);
+  expect(await groups()).toEqual({ "schotter-2014": ["Eyes", "Thesis ch. 2"], "second-1990": ["Eyes"] });
+  expect(await get("/api/tags")).toEqual([]);
+  const file = await fetch(`${base}/api/papers/export?group=Thesis+ch.+2`), text = await file.text();
+  expect(file.headers.get("content-disposition")).toContain("thesis-ch-2.bib");
+  expect([text.includes("{schotter-2014,"), text.includes("{second-1990,")]).toEqual([true, false]);
+  expect(await fetch(`${base}/api/papers/export?key=second-1990&name=My+note`).then((r) => r.text())).toMatch(/^@article\{second-1990,[^@]*$/);
+
+  // Correcting a paper, or deleting one and putting it back, leaves it where it was.
+  const paper = (await get("/api/papers")).find((p: any) => p.id === "schotter-2014");
+  await fetch(`${base}/api/papers/schotter-2014`, { method: "DELETE" });
+  await put("/api/papers/schotter-2014", paper);
+  expect((await groups())["schotter-2014"]).toEqual(["Eyes", "Thesis ch. 2"]);
+  expect((await put("/api/groups", { do: "rename", tag: "Eyes", name: "thesis ch. 2" })).status).toBe(409);
+  await put("/api/groups", { do: "rename", tag: "Eyes", name: "Reading" });
+  await put("/api/groups", { do: "delete", tag: "Thesis ch. 2" });
+  expect(await groups()).toEqual({ "schotter-2014": ["Reading"], "second-1990": ["Reading"] });
+  for (const bad of [{ do: "set", tag: "x", books: ["nobody"] }, { do: "delete", tag: "None" }]) expect((await put("/api/groups", bad)).status).toBe(400);
+  expect((await put("/api/papers/nobody/groups", { groups: ["x"] })).status).toBe(400);
+});
+
+test("a note that cites a paper is linked from it", async () => {
+  await put("/api/papers/second-1990/note", { body: "As they say [see @schotter-2014, p. 3]." });
+  expect(await get("/api/linked/papers/schotter-2014")).toMatchObject([{ to: "#/papers/second-1990", line: "As they say (see Schotter et al., 2014, p. 3)." }]);
 });

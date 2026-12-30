@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { cite, doiLink, everyone, plainCite, richCite, STYLES, type Found, type Paper, type Style } from "../../../server/papers";
+  import { cite, doiLink, everyone, STYLES, type Found, type Paper, type Style } from "../../../server/papers";
   import { tr } from "./lang";
+  import { copyCitations } from "./cites";
+  import BookTags from "./BookTags.svelte";
   import PaperForm from "./PaperForm.svelte";
   import PaperNotes from "./PaperNotes.svelte";
   import { app } from "./state.svelte";
@@ -21,9 +23,7 @@
     editing = false;
   }
   async function copy() {
-    const text = plainCite(paper, style);
-    try { await navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([text], { type: "text/plain" }), "text/html": new Blob([richCite(paper, style)], { type: "text/html" }) })]); }
-    catch { await navigator.clipboard.writeText(text); }
+    await copyCitations([paper], style);
     copied = true;
     setTimeout(() => (copied = false), 1500);
   }
@@ -48,6 +48,7 @@
   {:else}
     {#if paper.authors.length}<p class="by">{everyone(paper.authors)}</p>{/if}
     <p class="none">{#if paper.within}<i>{paper.within}</i>{:else}{paper.publisher}{/if}{#if paper.year}{paper.within || paper.publisher ? ", " : ""}{paper.year}{/if}{#if place}{paper.within || paper.publisher || paper.year ? ", " : ""}{place}{/if}</p>
+    <BookTags {paper} />
     <div class="bar">
       {#if paper.pdf}<a class="button" href="#/papers/{paper.id}">{tr`Read`}</a>{/if}
       <label class={paper.pdf ? "quiet pdf" : "button pdf"}>{paper.pdf ? tr`Replace PDF` : tr`Attach PDF`}<input type="file" accept="application/pdf,.pdf" onchange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ""; if (f) onfile(f); }} /></label>

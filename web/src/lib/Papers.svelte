@@ -2,6 +2,7 @@
   import { tr } from "./lang";
   import PaperForm from "./PaperForm.svelte";
   import PaperPage from "./PaperPage.svelte";
+  import Tags from "./Tags.svelte";
   import { untrack } from "svelte";
   import { app, go } from "./state.svelte";
   import { tabs } from "./tabs.svelte";
@@ -28,7 +29,7 @@
     e.preventDefault();
     if (!link.trim()) return;
     gone = null;
-    if (await add({ doi: link })) { link = ""; query = ""; }
+    if (await add({ doi: link })) { link = ""; query = ""; picked = []; }
     field?.focus();
   }
   async function byHand(p: Found) { const now = await add(p); if (now) go(`papers/${now.id}`); }
@@ -66,7 +67,7 @@
       if (!known) trouble.push({ name: paper.title, why: tr`Its details weren’t found, so they need filling in`, id: paper.id });
       last = known ? paper.id : `${paper.id}/details`;
     }
-    reading = ""; query = ""; odd = trouble;
+    reading = ""; query = ""; picked = []; odd = trouble;
     if (files.length === 1 && last) { if (last.endsWith("/details")) odd = []; go(`papers/${last}`); }
   }
   const files = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
@@ -89,9 +90,21 @@
     within: (a, b) => Number(!a.within) - Number(!b.within) || plain(a.within).localeCompare(plain(b.within)) || b.year.localeCompare(a.year),
   };
   const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/[’‘]/g, "'").toLowerCase();
+  // Picking some groups shows the papers that are in them all.
+  let picked = $state<string[]>([]), grouping = $state(false);
+  const inAll = $derived(papers.filter((p) => picked.every((g) => p.groups?.includes(g))));
+  const picks = $derived([...new Set([...papers.flatMap((p) => p.groups ?? []), ...picked])].sort((a, b) => a.localeCompare(b))
+    .map((group) => ({ group, n: inAll.filter((p) => p.groups?.includes(group)).length })).filter((g) => g.n || picked.includes(g.group)));
+  const pick = (g: string) => { picked = picked.includes(g) ? picked.filter((x) => x !== g) : [...picked, g]; room = 50; };
+  /** The file is made from what's saved, so the last change is saved first. */
+  async function download(e: MouseEvent) {
+    e.preventDefault();
+    const to = (e.currentTarget as HTMLAnchorElement).href;
+    if (await app.settle()) location.href = to;
+  }
   const shown = $derived.by(() => {
     const words = fold(query).split(/\s+/).filter(Boolean);
-    return papers.filter((p) => { const t = fold([p.title, everyone(p.authors), p.within, p.year, p.doi, p.abstract, p.note].join("\n")); return words.every((w) => t.includes(w)); }).sort(order[by] ?? order.added);
+    return inAll.filter((p) => { const t = fold([p.title, everyone(p.authors), p.within, p.year, p.doi, p.abstract, p.note, ...p.groups ?? []].join("\n")); return words.every((w) => t.includes(w)); }).sort(order[by] ?? order.added);
   });
 </script>
 
@@ -134,6 +147,15 @@
         {@render news()}
         {@render trouble()}
         {#if gone}<p class="none" role="status">{tr`Deleted “${gone.title}”.`} <button class="quiet" onclick={() => { app.putPaper(gone!); gone = null; }}>{tr`Undo`}</button></p>{/if}
+        {#if grouping}
+          <Tags papers onrename={(was, now) => { picked = picked.flatMap((g) => (g === was ? now ?? [] : g)); }} onclose={() => (grouping = false)} />
+        {:else}
+        {#if picks.length}
+          <div class="picks" role="group" aria-label={tr`Show only`}>
+            {#each picks as { group, n } (group)}<button aria-pressed={picked.includes(group)} onclick={() => pick(group)}>{group} <span>{n}</span></button>{/each}
+            {#if picked.length}<button class="quiet" onclick={() => (picked = [])}>{tr`Clear`}</button>{/if}
+          </div>
+        {/if}
         <div class="tools">
           {#if papers.length > 1}
             <input type="search" aria-label={tr`Search your papers`} placeholder={tr`Search your papers`} bind:value={query} />
@@ -142,7 +164,8 @@
             </select>
           {/if}
           <a class="quiet" href="#/papers/add">{tr`Add by hand`}</a>
-          {#if papers.length}<a class="quiet" href="/api/papers/export" download="papers.bib">{tr`Export BibTeX`}</a>{/if}
+          {#if papers.length}<button class="quiet" onclick={() => (grouping = true)}>{tr`Groups`}</button>{/if}
+          {#if inAll.length}<a class="quiet" href="/api/papers/export?{new URLSearchParams(picked.map((g) => ["group", g]))}" download onclick={download}>{picked.length ? tr`Export BibTeX (${inAll.length})` : tr`Export BibTeX`}</a>{/if}
         </div>
         <ul class="articles">
           {#each shown.slice(0, room) as p (p.id)}
@@ -152,8 +175,9 @@
             </li>
           {/each}
         </ul>
-        {#if !papers.length}<p class="none">{tr`No papers yet. Drop a PDF here or paste a DOI above, and the title, authors and journal are filled in for you.`}</p>{:else if !shown.length}<p class="none">{tr`No papers match.`}</p>{/if}
+        {#if !papers.length}<p class="none">{tr`No papers yet. Drop a PDF here or paste a DOI above, and the title, authors and journal are filled in for you.`}</p>{:else if !shown.length}<p class="none">{query.trim() || inAll.length ? tr`No papers match.` : tr`No paper is in all of these.`}</p>{/if}
         {#if shown.length > room}<button class="quiet" onclick={() => (room += 200)}>{tr`Show more (${shown.length - room})`}</button>{/if}
+        {/if}
       {/if}
     {/if}
   </main>

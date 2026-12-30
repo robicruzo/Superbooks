@@ -1,16 +1,17 @@
 <script lang="ts">
   import { tr, word } from "./lang";
   import { untrack } from "svelte";
-  import type { BookSummary } from "../../../server/types";
+  import { byline } from "../../../server/papers";
   import { apart, app } from "./state.svelte";
 
-  // Fills a folder, or puts a tag on several books.
-  let { folder, above = "", tag, onclose }: { folder?: string; above?: string; tag?: string; onclose: () => void } = $props();
-  const inIt = (b: BookSummary) => (tag !== undefined ? !!b.tags?.includes(tag) : b.folder === folder);
+  // Fills a folder, puts a tag on several books, or papers in a group.
+  interface Item { id: string; title: string; author: string; folder?: string; tags?: string[] }
+  let { papers = false, folder, above = "", tag, onclose }: { papers?: boolean; folder?: string; above?: string; tag?: string; onclose: () => void } = $props();
+  const inIt = (b: Item) => (tag !== undefined ? !!b.tags?.includes(tag) : b.folder === folder);
   const plain = (s: string) => s.replace(/^(The|A|An) /, "");
   const last = (f: string) => f.split("/").at(-1);
   // The books already here come first, and stay put while boxes are ticked.
-  const all = untrack(() => app.shelf!.filter((b) => !apart(b)).toSorted((a, b) => Number(inIt(b)) - Number(inIt(a)) || plain(a.title).localeCompare(plain(b.title))));
+  const all = untrack(() => (papers ? app.papers!.map((p): Item => ({ id: p.id, title: p.title, author: [byline(p.authors), p.year].filter(Boolean).join(", "), tags: p.groups })) : app.shelf!.filter((b) => !apart(b)) as Item[]).toSorted((a, b) => Number(inIt(b)) - Number(inIt(a)) || plain(a.title).localeCompare(plain(b.title))));
   const here = new Set(untrack(() => all.filter(inIt).map((b) => b.id)));
   let picked = $state([...here]);
   // Not bind:group, which forgets the boxes a search hides.
@@ -23,7 +24,7 @@
 
   async function save() {
     busy = true;
-    problem = !count ? "" : tag !== undefined ? await app.retag({ do: "set", tag, books: picked }) : await app.arrange({ do: "move", books: moves });
+    problem = !count ? "" : tag !== undefined ? await app.retag({ do: "set", tag, books: picked }, papers) : await app.arrange({ do: "move", books: moves });
     busy = false;
     if (!problem) onclose();
   }
@@ -31,16 +32,16 @@
 </script>
 
 <div class="choose">
-  <p>{#if tag !== undefined}{tr`Tick the books to tag “${tag}”.`}{:else}{tr`Tick the books to keep in this folder. A book is in one folder at a time, so ticking it moves it here. Unticking moves it to ${above ? last(above) : word("your library")}.`}{/if}</p>
-  <input type="search" aria-label={tr`Find a book`} placeholder={tr`Find a book`} bind:value={query} {@attach focus} />
+  <p>{#if papers}{tr`Tick the papers that go in “${tag}”.`}{:else if tag !== undefined}{tr`Tick the books to tag “${tag}”.`}{:else}{tr`Tick the books to keep in this folder. A book is in one folder at a time, so ticking it moves it here. Unticking moves it to ${above ? last(above) : word("your library")}.`}{/if}</p>
+  <input type="search" aria-label={papers ? tr`Find a paper` : tr`Find a book`} placeholder={papers ? tr`Find a paper` : tr`Find a book`} bind:value={query} {@attach focus} />
   <div class="list">
     {#each shown as b (b.id)}
       <label>
         <input type="checkbox" checked={picked.includes(b.id)} onchange={(e) => toggle(b.id, e.currentTarget.checked)} />
-        <strong>{b.title.split(":")[0]}</strong>
-        <span>{b.author}{#if tag !== undefined}{#if b.tags?.length}. {b.tags.join(", ")}{/if}{:else if b.folder && b.folder !== folder}{tr`. Now in ${last(b.folder)}`}{/if}</span>
+        <strong>{papers ? b.title : b.title.split(":")[0]}</strong>
+        <span>{b.author}{#if tag !== undefined}{#if b.tags?.length}{b.author && ". "}{b.tags.join(", ")}{/if}{:else if b.folder && b.folder !== folder}{tr`. Now in ${last(b.folder)}`}{/if}</span>
       </label>
-    {:else}<p>{tr`No books match.`}</p>{/each}
+    {:else}<p>{papers ? tr`No papers match.` : tr`No books match.`}</p>{/each}
   </div>
   {#if problem}<p role="alert">{problem}</p>{/if}
   <div class="arrange">

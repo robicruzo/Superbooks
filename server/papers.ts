@@ -11,8 +11,10 @@ export interface Paper {
   added: number; note: string;
   /** When its PDF was put here. 0 or absent without one. */
   pdf?: number;
+  /** Kept apart from the rest, as a book's tags are. */
+  groups?: string[];
 }
-export type Found = Omit<Paper, "id" | "added" | "note" | "pdf">;
+export type Found = Omit<Paper, "id" | "added" | "note" | "pdf" | "groups">;
 /** The fields with one line of text each. */
 export const FIELDS = ["doi", "title", "year", "within", "volume", "issue", "pages", "publisher", "url", "abstract"] as const;
 export const blankPaper = (): Found => ({ kind: "article", authors: [], doi: "", title: "", year: "", within: "", volume: "", issue: "", pages: "", publisher: "", url: "", abstract: "" });
@@ -210,4 +212,29 @@ export function bibtex(p: Paper): string {
     ["volume", tex(p.volume)], ["number", tex(p.issue)], ["pages", tex(p.pages).replace(/\s*[-–—]+\s*/g, "--")], ["publisher", tex(p.publisher)],
     ["doi", p.doi.replace(/[{}]/g, "")], ["url", p.doi ? "" : p.url.replace(/[{}]/g, "")]];
   return `@${type}{${p.id},\n${fields.filter(([, v]) => v).map(([k, v]) => `  ${k} = {${v}}`).join(",\n")}\n}\n`;
+}
+
+/** One paper in a citation: "see @schotter-2014, p. 12" has "see" before it and ", p. 12" after. "bare" leaves out the names, as "-@" does. */
+export interface Cited { key: string; before: string; after: string; bare: boolean }
+/** What may be a citation, at the start of the text. */
+export const CITATION = /^\[[^[\]\n]*@[^[\]\n]*\](?![([])/;
+/** Reads "[@one; @two, p. 3]". Null if it isn't a citation: each part has to name a paper. */
+export function readCitation(text: string): Cited[] | null {
+  const all = text.slice(1, -1).split(";").map((part) => {
+    const m = part.trim().match(/^(?:(.*?)\s+)?(-?)@([\p{L}\p{N}_](?:[\p{L}\p{N}_:.#$%&+?<>~/-]*[\p{L}\p{N}_])?)(?![\p{L}\p{N}@])(.*)$/u);
+    return m && { key: m[3]!, before: m[1] ?? "", bare: !!m[2], after: m[4]!.replace(/^\s+(?=\S)/, " ").trimEnd() };
+  });
+  return all.every((c) => c) ? all as Cited[] : null;
+}
+/** The keys of the papers a note cites, each once. */
+export function citedIn(note: string): string[] {
+  if (!note.includes("@")) return [];
+  const words = note.replace(/^ *(`{3,}|~{3,}|\$\$ *$)[^]*?(?:^ *\1`*~* *$|$(?![^]))/gm, "").replace(/(`+)[^`\n]+\1/g, "");
+  return [...new Set([...words.matchAll(/(?<!\\)\[[^[\]\n]*@[^[\]\n]*\](?![([])/g)].flatMap((m) => readCitation(m[0]) ?? []).map((c) => c.key))];
+}
+/** A paper as it's named in a sentence: "Schotter et al., 2014". */
+export function inText(p: Pick<Paper, "authors" | "year" | "title">, how: Partial<Cited> = {}): string {
+  const names = p.authors.map((a) => a.family || a.given), short = p.title.split(/[:.?!]\s/)[0]!;
+  const who = names.length > 2 ? `${names[0]} et al.` : names.length ? names.join(" & ") : `“${short.length > 40 ? `${short.slice(0, 40).replace(/\s+\S*$/, "")}…` : short}”`;
+  return [how.bare ? "" : who, p.year || "n.d."].filter(Boolean).join(", ");
 }

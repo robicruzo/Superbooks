@@ -138,18 +138,20 @@ export function serve(port: number, home = defaultHome()) {
   }
 
   const validTag = (t: unknown): t is string => typeof t === "string" && t === t.trim() && t.length > 0 && t.length <= 40 && !t.includes(",");
-  /** Puts a tag on several books, renames it or takes it away. */
-  async function retag(body: any): Promise<Response> {
-    const books = await summaries(), has = (t: string) => books.filter((b) => b.tags!.some((x) => sameTag(x, t))).map((b) => b.id);
+  const catalogue = (): Paper[] => { const groups = store.tagged("paper_groups"); return store.papers().map((p) => ({ ...p, pdf: pdfs.at(p.id), groups: groups.get(p.id) ?? [] })); };
+  /** Puts a tag on several books, renames it or takes it away. The same for a group of papers. */
+  async function retag(body: any, papers = false): Promise<Response> {
+    const all = async () => (papers ? catalogue() : summaries()), of = papers ? "paper_groups" : "tags";
+    const books = (await all()).map((b) => ({ id: b.id, tags: ("groups" in b ? b.groups : (b as BookSummary).tags) ?? [] })), has = (t: string) => books.filter((b) => b.tags.some((x) => sameTag(x, t))).map((b) => b.id);
     const tag = body?.tag;
     if (!validTag(tag)) return json({ error: "Bad request" }, 400);
-    if (body.do === "set" && Array.isArray(body.books) && body.books.every((id: unknown) => books.some((b) => b.id === id))) store.setTagged(tag, body.books);
-    else if (body.do === "delete" && has(tag).length) store.setTagged(tag, []);
+    if (body.do === "set" && Array.isArray(body.books) && body.books.every((id: unknown) => books.some((b) => b.id === id))) store.setTagged(tag, body.books, of);
+    else if (body.do === "delete" && has(tag).length) store.setTagged(tag, [], of);
     else if (body.do === "rename" && validTag(body.name) && has(tag).length) {
       if (!sameTag(tag, body.name) && has(body.name).length) return json({ error: "Taken" }, 409);
-      store.setTagged(tag, has(tag), body.name);
+      store.setTagged(tag, has(tag), of, body.name);
     } else return json({ error: "Bad request" }, 400);
-    return json(await summaries());
+    return json(await all());
   }
 
   /** The title of a section, or of the first one. A chapter's opening goes by the chapter's name. */
@@ -326,6 +328,7 @@ export function serve(port: number, home = defaultHome()) {
       if (req.method === "GET") return json(store.tags());
       if (req.method === "PUT") return retag(await req.json().catch(() => null));
     }
+    if (kind === "groups" && !id && req.method === "PUT") return retag(await req.json().catch(() => null), true);
     if (kind === "time" && !id && req.method === "GET") return json(store.spentInAll());
     if (kind === "export" && !id && req.method === "GET") {
       const what = params.get("what") ?? "", folder = params.get("folder") ?? "";
@@ -390,16 +393,19 @@ export function serve(port: number, home = defaultHome()) {
     }
     if (kind === "papers") {
       if (req.method === "GET" && id === "export") {
-        const all = store.papers().sort((a, b) => a.id.localeCompare(b.id));
-        return new Response(all.map(bibtex).join("\n"), { headers: { "content-type": "application/x-bibtex; charset=utf-8", "content-disposition": 'attachment; filename="papers.bib"' } });
+        // All of them, the ones that are in these groups, or the ones a note cites.
+        const groups = params.getAll("group"), keys = params.getAll("key"), name = (params.get("name") || groups.join(" ")).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 80) || "papers";
+        const all = catalogue().filter((p) => groups.every((g) => p.groups!.some((x) => sameTag(x, g))) && (!keys.length || keys.includes(p.id))).sort((a, b) => a.id.localeCompare(b.id));
+        return new Response(all.map(bibtex).join("\n"), { headers: { "content-type": "application/x-bibtex; charset=utf-8", "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}.bib` } });
       }
-      if (req.method === "GET" && !id) return json(store.papers().map((p) => ({ ...p, pdf: pdfs.at(p.id) })));
-      if (item && item !== "note") return paperPdf(req, id, item, path[3] ?? "");
+      if (req.method === "GET" && !id) return json(catalogue());
+      if (item && item !== "note" && item !== "groups") return paperPdf(req, id, item, path[3] ?? "");
       if (req.method === "DELETE" && /^[a-z0-9-]{1,200}$/.test(id) && !item) { store.dropPaper(id); pdfs.drop(id); return json({ ok: true }); }
       if (req.method !== "PUT") return json({ error: "Not found" }, 404);
       const body = await req.json().catch(() => null) as any;
       if (!id) return addPaper(body);
       if (item === "note" && isText(body?.body)) { store.notePaper(id, body.body); return json({ ok: true }); }
+      if (item === "groups" && Array.isArray(body?.groups) && body.groups.length <= 30 && body.groups.every(validTag) && store.papers().some((p) => p.id === id)) { store.setTags(id, body.groups, "paper_groups"); return json({ ok: true }); }
       // Also how one that was deleted comes back.
       if (item || !/^[a-z0-9-]{1,200}$/.test(id) || !validPaper(body) || !isText((body as Paper).note) || !Number.isInteger((body as Paper).added)) return json({ error: "Bad request" }, 400);
       if (!store.papers().some((p) => p.id === id)) pdfs.restore(id);

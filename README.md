@@ -267,13 +267,22 @@ The PDF opens as its real pages, in a tab, at the place you left it:
 - A link to a reference or figure leaves a **Back to page** button.
 - Focus mode, slides and redaction don't work on PDFs. A scan can be read, but its text can't be selected or searched. A PDF locked with a password can't be added.
 
+Groups work the way tags do for books, and a paper can be in several. Choose **Groups** to make one and tick its papers, or **Add to a group** on a paper's page. Pick a group above the list to see its papers.
+
+To cite a paper in any of your notes, type `[@` and choose it. The note keeps its key, as in `[@schotter-2014]`, and shows *(Schotter et al., 2014)*, which opens the paper.
+
+- Move the cursor into a citation to change it. `[@schotter-2014, p. 12]` adds a page, `[@schotter-2014; @rayner-1998]` cites two papers, `[see @schotter-2014]` puts a word before it, and `[-@schotter-2014]` leaves out the names.
+- The papers a note cites are listed under it in APA, Chicago or MLA, ready to copy or to export as BibTeX. In the text, a citation is always the names and the year.
+- A key that none of your papers has shows in red.
+- This is Pandoc's own way of writing citations, with the same keys as the BibTeX file, so Pandoc can turn a note and its `.bib` into a document.
+
 About the catalogue:
 
 - The details come from doi.org, which is sent only the DOI. arXiv and JSTOR addresses work too, as long as the paper has a DOI.
 - Records have gaps: an abstract is often missing, and JSTOR's may give only the first page. **Edit details** corrects them, and **Add by hand** is for papers without a DOI.
 - Each paper has its own notes. `@` and `[[` find papers from any note, and **Linked from** lists the notes that mention one.
 - **Copy** puts the citation on the clipboard in APA, Chicago or MLA, with its italics. Titles keep the capitals they came with, so APA's may need lowering.
-- **Export BibTeX** downloads the whole catalogue. Your notes on papers are in the library's **Export**, under **Notes and highlights**.
+- **Export BibTeX** downloads the whole catalogue, or only the group you picked. Your notes on papers are in the library's **Export**, under **Notes and highlights**.
 - Papers are kept in `superbooks.db`, and their PDFs in `~/.superbooks/papers`. Superbooks doesn't download PDFs for you. The PDF of a paper you delete goes to `papers/.trash`.
 
 ## Writing notes

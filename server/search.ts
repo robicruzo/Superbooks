@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { address } from "./address";
 import { linksIn, type Notes } from "./notes";
 import type { Outline } from "./outline";
-import { byline, everyone, type Paper } from "./papers";
+import { byline, citedIn, everyone, inText, readCitation, type Paper } from "./papers";
 import type { Store } from "./store";
 import { cellsOf, isRules } from "./table";
 import { alike, plain, texts } from "./texts";
@@ -289,12 +289,15 @@ export class Finder {
   async linked(id: string, chapter: string): Promise<Backlink[]> {
     return this.linking((l) => [...l.matchAll(LINK)].some(([, b, at = ""]) => b === id && (!chapter || at.startsWith(`${chapter}.`))), `${id}/${chapter}`);
   }
-  linkedPaper(id: string): Promise<Backlink[]> { return this.linking((l) => [...l.matchAll(LINK)].some(([, b, at]) => b === "papers" && at === id), `papers/${id}`); }
+  linkedPaper(id: string): Promise<Backlink[]> { return this.linking((l) => citedIn(l).includes(id) || [...l.matchAll(LINK)].some(([, b, at]) => b === "papers" && at === id), `papers/${id}`); }
   /** The notes that link to one outside the books. */
   linkedNote(path: string): Promise<Backlink[]> { return this.linking((l) => linksIn(l).includes(path), `notes/${path}`); }
 
   private async linking(here: (line: string) => boolean, but: string): Promise<Backlink[]> {
-    const out: Backlink[] = [], clean = (line: string) => bare(line.replace(/^[\s>#*+-]*(\d+\. )?(\[[ xX]\] )?/, "")).slice(0, 300);
+    const out: Backlink[] = [], papers = new Map(this.store.papers().map((p) => [p.id, p]));
+    /** Citations as they read. */
+    const spelt = (line: string) => line.replace(/\[[^[\]\n]*@[^[\]\n]*\](?![([])/g, (all) => { const c = readCitation(all); return c?.every((x) => papers.has(x.key)) ? `(${c.map((x) => `${x.before && `${x.before} `}${inText(papers.get(x.key)!, x)}${x.after}`).join("; ")})` : all; });
+    const clean = (line: string) => bare(spelt(line).replace(/^[\s>#*+-]*(\d+\. )?(\[[ xX]\] )?/, "")).slice(0, 300);
     /** The line with the link. Under a quote, where the link is only its source, the quote. */
     const first = (body: string) => {
       const lines = body.split("\n"), i = lines.findIndex(here);

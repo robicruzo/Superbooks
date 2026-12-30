@@ -2,6 +2,7 @@
 import { type Cells, inTable, newTable, tables } from "./grid";
 import { diagrams, drawn, newDiagram, newEquation } from "./figures";
 import { Formula, formula, inlineMath, math, opens } from "./math";
+import { Cite, citations, cited, citing, papersToCite } from "./citations";
 import { plain } from "./quote";
 import { tr } from "./lang";
 import { acceptCompletion, autocompletion, selectedCompletion, startCompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
@@ -98,6 +99,10 @@ function dress(view: EditorView): DecorationSet {
       if (live && state.selection.ranges.some((r) => opens(r, node.from, node.to))) out.push(Decoration.mark({ class: "md-code", attributes: { spellcheck: "false" } }).range(node.from, node.to));
       else cut(node.from, node.to, Decoration.replace({ widget: new Formula(doc.sliceString(node.from + 1, node.to - 1)) }));
       return false;
+    } else if (name === "Citation") {
+      if (live && state.selection.ranges.some((r) => opens(r, node.from, node.to))) out.push(Decoration.mark({ class: "md-cited", attributes: { spellcheck: "false" } }).range(node.from, node.to));
+      else cut(node.from, node.to, Decoration.replace({ widget: new Cite(doc.sliceString(node.from, node.to)) }));
+      return false;
     } else if (name === "MathBlock") {
       if (!drawn(state, node.from)) lines(node.from, node.to, (at) => out.push(Decoration.line({ class: "md-pre", attributes: { spellcheck: "false" } }).range(at)));
       return false;
@@ -161,7 +166,7 @@ const formatted = ViewPlugin.fromClass(class {
       if (href) {
         // On the line being written, a plain click only moves the cursor.
         const line = view.state.doc.lineAt(view.posAtDOM(link!)), on = view.hasFocus && !view.state.readOnly && view.state.selection.ranges.some((r) => r.from <= line.to && r.to >= line.from);
-        if (!on || e.metaKey || e.ctrlKey) {
+        if (!on || link!.closest(".md-cite") || e.metaKey || e.ctrlKey) {
           e.preventDefault();
           follow(href);
           return true;
@@ -189,8 +194,8 @@ const wrap = (mark: string) => (view: EditorView) => {
 };
 
 /** Whether this is code, math, a diagram or a link, where the lists don't open. */
-function unwritten(state: EditorState, pos: number) {
-  for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1); n; n = n.parent) if (/Code|^Math|^URL$|^Link$/.test(n.name)) return true;
+function unwritten(state: EditorState, pos: number, not = /Code|^Math|^URL$|^Link$/) {
+  for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1); n; n = n.parent) if (not.test(n.name)) return true;
   return false;
 }
 
@@ -212,6 +217,8 @@ const links = (from: string) => async (c: CompletionContext): Promise<Completion
   })) };
 };
 
+const cites = papersToCite((c, at) => unwritten(c.state, at, /Code|^Math|^URL$/));
+
 /** After "@", a book. Enter links to it, and Tab goes into it, for its chapters, its passages and your highlights. */
 interface Mention extends Completion { into?: (view: EditorView) => void }
 function mentions(from: string, cell = false) {
@@ -219,7 +226,7 @@ function mentions(from: string, cell = false) {
   return async (c: CompletionContext): Promise<CompletionResult | null> => {
     const line = c.state.doc.lineAt(c.pos), before = c.state.sliceDoc(line.from, c.pos);
     const within = inside ? before.lastIndexOf(inside.at) : -1, at = within >= 0 ? within : before.search(/(?<![\p{L}\p{N}_.@/`])@(?!\s)[^@[\]]{0,60}$/u);
-    if (at < 0) return null;
+    if (at < 0 || (within < 0 && citing(before) !== undefined)) return null;
     if (unwritten(c.state, line.from + at)) return null;
     const q = before.slice(at + (within >= 0 ? inside!.at.length : 1)), start = line.from + at;
     const abort = new AbortController();
@@ -278,7 +285,7 @@ function commands(c: CompletionContext): CompletionResult | null {
 
 // In a cell only words are formatted: a dash or a number at its start isn't a list.
 const inline = { remove: ["LinkReference", "IndentedCode", "FencedCode", "Blockquote", "HorizontalRule", "BulletList", "OrderedList", "ATXHeading", "HTMLBlock", "SetextHeading", "Table", "TaskList"] };
-const words = (markdownLanguage.parser as MarkdownParser).configure([inline, inlineMath]);
+const words = (markdownLanguage.parser as MarkdownParser).configure([inline, inlineMath, citations]);
 /** A cell that isn't being written in, as it reads. */
 function show(text: string): Node {
   const out = document.createDocumentFragment();
@@ -299,6 +306,7 @@ function show(text: string): Node {
       if (/^(EmphasisMark|StrikethroughMark|CodeMark)$/.test(n.name)) continue;
       if (n.name === "Escape") say(to, text.slice(n.from + 1, n.to));
       else if (url && marks.length > 1) { const href = text.slice(url.from, url.to); draw(SAFE.test(href) ? within(to, "md-link", href) : to, n, marks[0]!.to, marks[1]!.from); }
+      else if (n.name === "Citation") to.appendChild(cited(text.slice(n.from, n.to)));
       else if (n.name === "Math") to.appendChild(formula(text.slice(n.from + 1, n.to - 1)));
       else if (n.name === "URL") { const href = webAddress(text.slice(n.from, n.to)); say(SAFE.test(href) ? within(to, "md-link", href) : to, text.slice(n.from, n.to)); }
       else draw(n.name in STYLED ? within(to, STYLED[n.name]!) : to, n, n.from, n.to);
@@ -315,18 +323,18 @@ const attributes = (label: string) => EditorView.contentAttributes.of({ "aria-la
 const marking = [{ key: "Mod-b", run: wrap("**") }, { key: "Mod-i", run: wrap("*") }];
 const choosing = [{ key: "Tab", run: goInto }, { key: "Tab", run: acceptCompletion }];
 const cells = (from: string): Cells => ({ show, follow, edit: (parent, text, label, keys, changed) => new EditorView({ parent, state: EditorState.create({ doc: text, extensions: [
-  markdown({ base: markdownLanguage, completeHTMLTags: false, addKeymap: false, extensions: [inline, inlineMath] }), EditorView.lineWrapping, formatted, attributes(label),
-  autocompletion({ override: [links(from), mentions(from, true)], ...completion }),
+  markdown({ base: markdownLanguage, completeHTMLTags: false, addKeymap: false, extensions: [inline, inlineMath, citations] }), EditorView.lineWrapping, formatted, attributes(label),
+  autocompletion({ override: [links(from), cites, mentions(from, true)], ...completion }),
   keymap.of([...marking, ...choosing]), keys, keymap.of(defaultKeymap), EditorView.updateListener.of(changed),
 ] }) }) });
 
 export function edit(parent: HTMLElement, text: string, label: string, hint = "", changed?: (text: string) => void, from = ""): EditorView {
   return new EditorView({ parent, state: EditorState.create({ doc: text, extensions: [
     // Without these, a line under a dash would turn into a heading, and an indented one into code.
-    markdown({ base: markdownLanguage, completeHTMLTags: false, addKeymap: false, extensions: [{ remove: ["SetextHeading", "IndentedCode", "HTMLBlock"] }, math] }),
+    markdown({ base: markdownLanguage, completeHTMLTags: false, addKeymap: false, extensions: [{ remove: ["SetextHeading", "IndentedCode", "HTMLBlock"] }, math, citations] }),
     indentUnit.of("    "), EditorView.lineWrapping, formatted, attributes(label), tables(cells(from)), diagrams(),
     changed ? [
-      history(), placeholder(hint), autocompletion({ override: [links(from), mentions(from), commands], ...completion }),
+      history(), placeholder(hint), autocompletion({ override: [links(from), cites, mentions(from), commands], ...completion }),
       keymap.of([...marking, { key: "Enter", run: insertNewlineContinueMarkupCommand({ nonTightLists: false }) }, { key: "Backspace", run: deleteMarkupBackward }, ...choosing, indentWithTab, ...historyKeymap, ...defaultKeymap]),
       EditorView.updateListener.of((u) => { if (u.docChanged) changed(u.state.doc.toString()); }),
     ] : [EditorState.readOnly.of(true), EditorView.editable.of(false)],
