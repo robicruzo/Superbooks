@@ -89,3 +89,9 @@ test("colors code by its language", () => {
   expect(seen("let c = 'a' # one\nproc f(x: Table) = 1", "nim")).toEqual(["kw let", "st 'a'", "co # one", "kw proc", "fu f", "dt Table", "dv 1"]);
   for (const lang of ["", "constructor", "klingon"]) expect(colors("let x = 1", lang)).toEqual([]);
 });
+
+test("a search shows a table's words without its bars", async () => {
+  await write("Tabled", "| Ruler | Years |\n| --- | --- |\n| **Tewodros** II | 1855<br>to 1868 |\n|  | a \\| b |\n");
+  const [hit] = await get<{ to: string; text: [string, boolean][] }[]>("vault?q=tewodros");
+  expect(hit!.text.map(([t]) => t).join("")).toBe("Ruler, Years\n\nTewodros II, 1855 to 1868\na | b\n");
+});

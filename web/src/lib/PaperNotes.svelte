@@ -18,7 +18,7 @@
 
 <section class="notes own">
   <div class="top"><h2>{tr`My notes`}</h2><Status url="/api/papers/{paper.id}/note" /></div>
-  {#key written}<Markdown text={paper.note} label={tr`Notes on ${paper.title}`} hint={tr`Write here. Type @ to refer to a book or paper, or [[ to link to another note.`} from="papers/{paper.id}" onchange={(t) => app.notePaper(paper.id, t)} />{/key}
+  {#key written}<Markdown text={paper.note} label={tr`Notes on ${paper.title}`} hint={tr`Write here. Type @ to refer to a book or paper, [[ to link to another note, or / to add a table.`} from="papers/{paper.id}" onchange={(t) => app.notePaper(paper.id, t)} />{/key}
 </section>
 {#if links.length}
   <section class="linked">

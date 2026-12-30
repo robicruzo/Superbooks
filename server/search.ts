@@ -6,6 +6,7 @@ import { linksIn, type Notes } from "./notes";
 import type { Outline } from "./outline";
 import { byline, everyone, type Paper } from "./papers";
 import type { Store } from "./store";
+import { cellsOf, isRules } from "./table";
 import { alike, plain, texts } from "./texts";
 import type { Backlink, Book, Chapter, Found, Passage, Run, Section, Target } from "./types";
 
@@ -324,8 +325,11 @@ export class Finder {
 /** A note as it reads, with each link's words in place of the link. */
 const unlinked = (body: string) => body.replace(/\[((?:\\.|[^\]\\])*)\]\([^)\s]*\)/g, (_, label: string) => label.replace(/\\([[\]\\])/g, "$1"));
 
+/** A note with the cells of each row of a table set apart by commas. */
+const untabled = (body: string) => body.replace(/^ {0,3}\|.*$/gm, (line) => (isRules(line) ? "" : cellsOf(line).filter(Boolean).join(", ").replace(/\n/g, " ")));
+
 /** A note without its Markdown. */
-const bare = (body: string) => unlinked(body).replace(/^#+ /gm, "").replace(/\\([^\w\s])|\*\*|__|`/g, (_, kept: string = "") => kept);
+const bare = (body: string) => unlinked(untabled(body)).replace(/^#+ /gm, "").replace(/\\([^\w\s])|\*\*|__|`/g, (_, kept: string = "") => kept);
 
 /** A few words of a passage, from the ones looked for. */
 function opening(text: string, q: Query): string {
