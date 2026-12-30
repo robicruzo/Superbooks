@@ -91,6 +91,8 @@ export interface Book {
   start?: string;
   /** The EPUB it was made from, by its SHA-256. */
   epub?: string;
+  /** The book in Calibre it came from. */
+  calibre?: string;
   /** A paper read as a PDF, with a section for each page. Only the search and the notes see it this way. */
   paper?: true;
   /** An article from the web, kept as a book of one section. */
@@ -116,8 +118,19 @@ export interface Imported {
   steps?: number;
   /** "own" if the EPUB has a cover, or else the look of the one that was drawn. */
   cover?: string;
+  /** It came from Calibre. */
+  calibre?: boolean;
   /** One on the shelf that seems to be the same book, or was made from the same file. */
   twin?: { id: string; title: string; author: string; same: boolean } | null;
+}
+
+/** A book in Calibre's catalogue. Only one with an EPUB can be brought in. */
+export interface CalibreBook {
+  id: number; title: string; author: string; series: string; tags: string[]; formats: string[]; epub: boolean; added: number;
+  /** When its cover last changed, if it has one. */
+  cover: number | null;
+  /** The book on the shelf that seems to be this one. */
+  here?: string;
 }
 
 export interface ArticleSummary { id: string; title: string; author: string; url: string; site: string; date: string; words: number; added: number; done: boolean }

@@ -6,6 +6,7 @@ import { Articles, fetchPage } from "./articles";
 import { define } from "./dictionary";
 import { lineText, validDraft } from "./draft";
 import { bookMarkdown, exportMarkdown, paperMarkdown, fileName, hasNotes } from "./export";
+import { Calibre } from "./calibre";
 import { Epubs, KINDS as BLOCKS, problemOf } from "./epubs";
 import { equation } from "./math";
 import { Notes, relink, settle, type Settled } from "./notes";
@@ -17,7 +18,7 @@ import { Finder } from "./search";
 import { sameTag, Store } from "./store";
 import { Trash } from "./trash";
 import { zip } from "./zip";
-import type { ArticleSummary, Book, BookSummary, Graph, Highlight, Imported, Reading } from "./types";
+import type { ArticleSummary, Book, BookSummary, CalibreBook, Graph, Highlight, Imported, Reading } from "./types";
 import type { Word } from "./words";
 
 export const defaultHome = () => process.env.SUPERBOOKS_HOME ?? join(homedir(), ".superbooks");
@@ -61,7 +62,7 @@ export function serve(port: number, home = defaultHome()) {
   const articles = new Articles(join(home, "articles"));
   const notes = new Notes(join(home, "notes"));
   const pdfs = new Pdfs(join(home, "papers"));
-  const epubs = new Epubs(home);
+  const epubs = new Epubs(home), calibre = new Calibre(home);
   const trash = new Trash(home, store);
   const open = new Map<string, { at: number; book: Book }>(), outlines = new Map<string, { at: number; book: Promise<Outline | null> }>();
   const bookFile = (id: string) => (/^[\w-]+$/.test(id) ? Bun.file(id.startsWith("article-") ? articles.file(id) : id.startsWith("import-") ? epubs.file(id) : join(shelf, id, "book.json")) : null);
@@ -188,20 +189,51 @@ export function serve(port: number, home = defaultHome()) {
     return out;
   }
 
-  /** A book on the shelf that seems to be the one being imported. */
-  async function twin(b: Book, sha: string): Promise<Imported["twin"]> {
+  /** Whether two books seem to be the same, by their titles and the names of their authors. */
+  const alike = (() => {
     const plain = (s: string) => s.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").replace(/^(the|a|an) /, "").trim();
     const title = (t: string) => plain(t.split(":")[0]!), names = (a: string) => plain(a).split(" ").filter((w) => w.length > 2);
+    const key = (b: { title: string; author: string }) => ({ title: title(b.title), names: names(b.author) });
+    return { key, same: (a: ReturnType<typeof key>, b: ReturnType<typeof key>) => !!a.title && a.title === b.title && (!a.names.length || !b.names.length || a.names.some((w) => b.names.includes(w))) };
+  })();
+  /** A book on the shelf that seems to be the one being imported. */
+  async function twin(b: Book, sha: string): Promise<Imported["twin"]> {
+    const mine = alike.key(b);
     let near: Imported["twin"] = null;
     for (const id of existsSync(shelf) ? readdirSync(shelf) : []) {
       const o = await about(id);
       if (!o) continue;
       const is = { id, title: o.title, author: o.author, same: o.epub === sha };
       if (is.same) return is;
-      const mine = names(b.author), theirs = names(o.author);
-      if (title(o.title) && title(o.title) === title(b.title) && (!mine.length || !theirs.length || mine.some((w) => theirs.includes(w)))) near ??= is;
+      if (alike.same(mine, alike.key(o))) near ??= is;
     }
     return near;
+  }
+  /** Calibre's catalogue, its covers, and an EPUB of its on the way in. */
+  async function fromCalibre(req: Request, id: string, item: string): Promise<Response> {
+    try {
+      if (!id && req.method === "GET") {
+        const all = calibre.list();
+        if (!all) return json({ problem: "none" });
+        const shelved = (await Promise.all((existsSync(shelf) ? readdirSync(shelf) : []).map(about))).flatMap((o) => (o ? [{ id: o.id, calibre: o.calibre, key: alike.key(o) }] : []));
+        return json({ books: all.map(({ uuid, path: _, name: __, ...b }): CalibreBook => { const key = alike.key(b); return { ...b, here: (shelved.find((o) => o.calibre === uuid) ?? shelved.find((o) => alike.same(key, o.key)))?.id }; }) });
+      }
+      const book = /^\d{1,15}$/.test(id) ? calibre.find(Number(id)) : undefined;
+      if (book && item === "cover" && req.method === "GET") {
+        const file = calibre.picture(book);
+        if (file) return new Response(Bun.file(file), { headers: { "Content-Type": "image/jpeg", "X-Content-Type-Options": "nosniff", "Cache-Control": "max-age=86400" } });
+      }
+      if (book && !item && req.method === "PUT") {
+        const file = calibre.epub(book);
+        if (!file) return json({ problem: "gone" }, 404);
+        return json({ id: await epubs.begin({ file, title: book.title, author: book.author, cover: calibre.picture(book), calibre: book.uuid }, book.title) });
+      }
+      return json({ error: "Not found" }, 404);
+    } catch (e) {
+      const problem = problemOf(e);
+      if (problem === "broken") console.error("Calibre:", e);
+      return req.method === "PUT" ? json({ problem }, 422) : json({ problem: "busy" });
+    }
   }
   /** An EPUB from when it's chosen until it's on the shelf. */
   async function importing(req: Request, id: string, item: string, block: string, params: URLSearchParams): Promise<Response> {
@@ -507,6 +539,7 @@ export function serve(port: number, home = defaultHome()) {
     }
     if (kind === "linked" && id === "papers" && req.method === "GET") return json(await finder.linkedPaper(item));
     if (kind === "linked" && id === "notes" && req.method === "GET") return json(await finder.linkedNote(item));
+    if (kind === "calibre") return fromCalibre(req, id, item);
     if (kind === "imports") return importing(req, id, item, path[3] ?? "", params);
     if (kind === "page" && req.method === "PUT") {
       const body = await req.json().catch(() => null) as any;

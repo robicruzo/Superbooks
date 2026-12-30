@@ -10,7 +10,7 @@ interface Stop { page: string; at?: Tab["at"] }
 interface Trail { page: string; back: Stop[]; on: Stop[] }
 const trod = (): Record<string, Trail> => { try { return JSON.parse(sessionStorage.getItem("trails") ?? "{}"); } catch { return {}; } };
 
-const PAGES = new Set(["folder", "vocab", "time", "articles", "papers", "courses", "programming", "settings", "notes"]);
+const PAGES = new Set(["folder", "vocab", "time", "articles", "papers", "courses", "programming", "settings", "notes", "calibre"]);
 const read = (): Tab[] => { try { return JSON.parse(localStorage.getItem("tabs") ?? "[]"); } catch { return []; } };
 /** How much of the screen the strip covers. */
 const strip = () => document.querySelector<HTMLElement>(".strip")?.offsetHeight ?? 0;

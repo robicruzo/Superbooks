@@ -2,6 +2,7 @@
  *
  *  imports/<id>/book.epub    a copy of what was chosen, gone once the book is added
  *               state.json   what's needed to go on after a restart
+ *               given.json   what Calibre calls it, with its cover in cover.jpg
  *               rows.jsonl   what each paragraph is likely to be. Asked for once
  *               book/        the book, as it would be on the shelf, with source.json: where each block came from
  *
@@ -32,7 +33,9 @@ interface Source {
   /** "own", or the design and color it was given. */
   cover: string;
 }
-interface Kept { name: string; sha: string; model: string | null; plain: boolean; steps: (Fix | Cut)[][]; /** When each step was taken. */ times: number[] }
+interface Kept { name: string; sha: string; model: string | null; plain: boolean; steps: (Fix | Cut)[][]; /** When each step was taken. */ times: number[]; /** The book in Calibre it came from. */ calibre?: string }
+/** An EPUB on this computer, and what's known of it already. */
+export interface Given { file: string; title: string; author: string; cover: string | null; calibre: string }
 interface Import extends Kept { id: string; state: "working" | "ready" | "failed"; problem?: string; job: Promise<void>; stop: AbortController }
 /** A classifier that was copied here: predict.py and what it needs. */
 interface Model { name: string; dir: string; weights: string; sha: string }
@@ -71,13 +74,21 @@ export class Epubs {
   /** The ones that can be opened. */
   has = (id: string) => this.all.get(id)?.state === "ready";
 
-  /** Takes in a file and starts on it. */
-  async begin(req: Request, name: string): Promise<string> {
+  /** Takes in a file, sent here or already on this computer, and starts on it. */
+  async begin(from: Request | Given, name: string): Promise<string> {
     const id = `import-${crypto.randomUUID().slice(0, 13)}`, epub = join(this.dir(id), "book.epub");
-    if (Number(req.headers.get("content-length")) > LARGEST) throw new Problem("size");
+    const given = from instanceof Request ? null : from;
+    if ((from instanceof Request ? Number(from.headers.get("content-length")) : statSync(from.file).size) > LARGEST) throw new Problem("size");
     mkdirSync(this.dir(id), { recursive: true });
-    try { await Bun.write(epub, new Response(req.body)); } catch (e) { this.clean(id); throw e; }
-    const it: Import = { id, name, sha: "", model: null, plain: false, steps: [], times: [], state: "working", job: Promise.resolve(), stop: new AbortController() };
+    try {
+      await (from instanceof Request ? Bun.write(epub, new Response(from.body)) : Bun.write(epub, Bun.file(from.file)));
+      if (given) {
+        const cover = !!given.cover && statSync(given.cover).size < 50 * 2 ** 20;
+        if (cover) await Bun.write(join(this.dir(id), "cover.jpg"), Bun.file(given.cover!));
+        write(join(this.dir(id), "given.json"), { title: given.title.slice(0, 300), author: given.author.slice(0, 300), cover: cover ? join(this.dir(id), "cover.jpg") : null });
+      }
+    } catch (e) { this.clean(id); throw e; }
+    const it: Import = { id, name, sha: "", model: null, plain: false, steps: [], times: [], calibre: given?.calibre, state: "working", job: Promise.resolve(), stop: new AbortController() };
     this.all.set(id, it);
     it.job = this.next(it, async () => {
       it.sha = sha(await Bun.file(epub).arrayBuffer());
@@ -144,7 +155,7 @@ export class Epubs {
   }
 
   private async convert(it: Import, first = false) {
-    const dir = this.dir(it.id), epub = join(dir, "book.epub"), rows = join(dir, "rows.jsonl"), next = join(dir, "next");
+    const dir = this.dir(it.id), epub = join(dir, "book.epub"), rows = join(dir, "rows.jsonl"), given = join(dir, "given.json"), next = join(dir, "next");
     const reads = await this.python("reads");
     if (!reads) throw new Problem("python");
     const python = async (...args: string[]) => { const { problem } = JSON.parse(await this.run(it, [reads, "-I", CONVERTER, ...args])) as { problem?: string }; if (problem) throw new Problem(problem); };
@@ -163,12 +174,12 @@ export class Epubs {
     }
     writeFileSync(join(dir, "fixes.json"), JSON.stringify(it.steps.flat().flatMap((f): object[] => (isCut(f) ? [f] : f.at.map(([spine, path]) => ({ spine, path, kind: f.kind }))))));
     rmSync(next, { recursive: true, force: true });
-    await python("make", epub, next, existsSync(rows) ? rows : "/dev/null", join(dir, "fixes.json"));
+    await python("make", epub, next, existsSync(rows) ? rows : "/dev/null", join(dir, "fixes.json"), ...existsSync(given) ? [given] : []);
     rmSync(join(dir, "book"), { recursive: true, force: true });
     renameSync(next, join(dir, "book"));
     this.keep(it);
   }
-  private keep(it: Import) { const { name, sha, model, plain, steps, times } = it; write(join(this.dir(it.id), "state.json"), { name, sha, model, plain, steps, times } satisfies Kept); }
+  private keep(it: Import) { const { name, sha, model, plain, steps, times, calibre } = it; write(join(this.dir(it.id), "state.json"), { name, sha, model, plain, steps, times, calibre } satisfies Kept); }
 
   private source(id: string): Source {
     const file = join(this.dir(id), "book", "source.json"), at = statSync(file).mtimeMs, hit = this.sources.get(id);
@@ -188,7 +199,7 @@ export class Epubs {
       return { id, name: it.name, state: it.state, problem: it.problem };
     }
     const b = await Bun.file(this.file(id)).json() as Book, s = this.source(id);
-    return { id, name: it.name, state: "ready", title: b.title === "Untitled" ? it.name.replace(/\.epub$/i, "") : b.title, author: b.author, start: b.start, look: s.look, text: s.text, lost: s.pictures.length, plain: it.plain, titles: Object.keys(s.blocks).filter((k) => holder(k) === k), steps: it.steps.length, cover: s.cover, twin: await twin(b, it.sha) };
+    return { id, name: it.name, state: "ready", title: b.title === "Untitled" ? it.name.replace(/\.epub$/i, "") : b.title, author: b.author, start: b.start, look: s.look, text: s.text, lost: s.pictures.length, plain: it.plain, titles: Object.keys(s.blocks).filter((k) => holder(k) === k), steps: it.steps.length, cover: s.cover, calibre: !!it.calibre, twin: await twin(b, it.sha) };
   }
 
   /** What a block is taken for, and the others that look like it in the EPUB. */
@@ -286,7 +297,7 @@ export class Epubs {
       writeFileSync(cover, new Uint8Array(png));
     }
     if (log) write(join(dir, "log.json"), { ...log, book: to, title: as.title });
-    write(this.file(id), { ...book, id: to, title: as.title, author: as.author, folder: as.folder || null, epub: it.sha } satisfies Book);
+    write(this.file(id), { ...book, id: to, title: as.title, author: as.author, folder: as.folder || null, epub: it.sha, calibre: it.calibre } satisfies Book);
     mkdirSync(shelf, { recursive: true });
     renameSync(join(dir, "book", "source.json"), join(dir, "source.json"));
     try { renameSync(join(dir, "book"), join(shelf, to)); }

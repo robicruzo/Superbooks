@@ -1,0 +1,112 @@
+/** Calibre's library is read and never changed, and an EPUB in it can be brought in. */
+import { Database } from "bun:sqlite";
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { serve } from "../server/index";
+import type { Book, CalibreBook, Imported } from "../server/types";
+import { zip } from "../server/zip";
+
+const home = mkdtempSync(join(tmpdir(), "superbooks-")), library = join(home, "Calibre Library");
+let app: ReturnType<typeof serve>, base: string;
+const get = async (path: string) => (await fetch(base + path)).json() as any;
+const bring = (id: number | string) => fetch(`${base}/api/calibre/${id}`, { method: "PUT" });
+const list = async () => (await get("/api/calibre")).books as CalibreBook[];
+const named = async (title: string) => (await list()).find((b) => b.title === title)!;
+const point = (calibre: string) => writeFileSync(join(home, "import.json"), JSON.stringify({ calibre }));
+
+async function epub(title: string): Promise<Uint8Array> {
+  const files: [string, string][] = [
+    ["META-INF/container.xml", `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>`],
+    ["book.opf", `<package xmlns="http://www.idpf.org/2007/opf" xmlns:dc="http://purl.org/dc/elements/1.1/"><metadata><dc:title>${title}</dc:title><dc:creator>nobody</dc:creator></metadata><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>`],
+    ["a.xhtml", `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>x</title></head><body><h1>Chapter 1</h1><p>The words of it.</p></body></html>`],
+  ];
+  return new Uint8Array(await new Response(zip((async function* () { for (const f of files) yield f; })())).arrayBuffer());
+}
+// A picture of one color, 2 across and 3 down, that Calibre would have as its cover.
+const COVER = Buffer.from("424d4e000000000000003600000028000000020000000300000001001800000000001800000000000000000000000000000000000000" + "3232c83232c80000".repeat(3), "hex");
+
+beforeAll(async () => {
+  mkdirSync(library, { recursive: true });
+  const db = new Database(join(library, "metadata.db"));
+  db.run(`CREATE TABLE books (id INTEGER PRIMARY KEY, uuid TEXT, title TEXT, path TEXT, has_cover BOOL, timestamp TEXT, last_modified TEXT, series_index REAL DEFAULT 1.0)`);
+  for (const t of ["authors", "series", "tags"]) db.run(`CREATE TABLE ${t} (id INTEGER PRIMARY KEY, name TEXT)`);
+  for (const [t, c] of [["authors", "author"], ["series", "series"], ["tags", "tag"]]) db.run(`CREATE TABLE books_${t}_link (id INTEGER PRIMARY KEY, book INTEGER, ${c} INTEGER)`);
+  db.run(`CREATE TABLE data (id INTEGER PRIMARY KEY, book INTEGER, format TEXT, name TEXT)`);
+  const add = (id: number, title: string, path: string, formats: string[], cover = 0) => {
+    db.run("INSERT INTO books VALUES (?, ?, ?, ?, ?, '2025-12-07 20:32:37.235793+00:00', '2026-02-06 16:05:08+00:00', 2.0)", [id, `uuid-${id}`, title, path, cover]);
+    for (const f of formats) db.run("INSERT INTO data (book, format, name) VALUES (?, ?, 'file')", [id, f]);
+  };
+  add(1, "A Good Title: And More", "Ann/Good (1)", ["PDF", "EPUB"], 1);
+  add(2, "Only Paper", "Ann/Paper (2)", ["PDF"]);
+  add(3, "Gone", "Ann/Gone (3)", ["EPUB"]);
+  add(4, "Outside", "../outside", ["EPUB"], 1);
+  add(5, "Linked", "Ann/Linked (5)", ["EPUB"]);
+  for (const [i, n] of [[1, "Reader| Ann"], [2, "Bo Writer"], [3, "Unknown"], [4, "King| Jr."]] as const) db.run("INSERT INTO authors VALUES (?, ?)", [i, n]);
+  for (const [b, a] of [[1, 1], [1, 2], [2, 3], [3, 4]] as const) db.run("INSERT INTO books_authors_link (book, author) VALUES (?, ?)", [b, a]);
+  db.run("INSERT INTO series VALUES (1, 'Good Books')"); db.run("INSERT INTO books_series_link (book, series) VALUES (1, 1)");
+  db.run("INSERT INTO tags VALUES (1, 'History'), (2, 'Art')"); db.run("INSERT INTO books_tags_link (book, tag) VALUES (1, 1), (1, 2)");
+  db.close();
+  const bytes = await epub("a_bad_title_v2");
+  for (const d of ["Ann/Good (1)", "Ann/Linked (5)", "../outside"]) mkdirSync(join(library, d), { recursive: true });
+  writeFileSync(join(library, "Ann/Good (1)/file.epub"), bytes); writeFileSync(join(library, "Ann/Good (1)/cover.jpg"), COVER);
+  writeFileSync(join(home, "outside/file.epub"), bytes); writeFileSync(join(home, "outside/cover.jpg"), COVER);
+  symlinkSync(join(home, "outside/file.epub"), join(library, "Ann/Linked (5)/file.epub"));
+  point(library);
+  app = serve(0, home); base = `http://127.0.0.1:${app.server.port}`;
+});
+afterAll(async () => { await app.stop(); rmSync(home, { recursive: true }); });
+
+/** Everything in the library: each file, what's in it, and when it changed. */
+const state = () => (readdirSync(library, { recursive: true }) as string[]).sort().map((f) => { const s = statSync(join(library, f)); return [f, s.mtimeMs, s.isFile() ? Bun.hash(readFileSync(join(library, f))).toString() : ""]; });
+
+test("lists what's in Calibre, and only offers the EPUBs that are really there", async () => {
+  expect(await named("A Good Title: And More")).toMatchObject({ author: "Ann Reader and Bo Writer", series: "Good Books 2", tags: ["Art", "History"], formats: ["EPUB", "PDF"], epub: true, added: Date.UTC(2025, 11, 7, 20, 32, 37) });
+  expect(await named("Only Paper")).toMatchObject({ author: "", epub: false, cover: null });
+  expect(await named("Gone")).toMatchObject({ author: "King, Jr.", epub: false });
+  expect(JSON.stringify(await get("/api/calibre"))).not.toContain("Ann/Good");
+});
+
+test("never leaves the library's folder", async () => {
+  for (const title of ["Outside", "Linked"]) { const b = await named(title); expect(b.epub).toBe(false); expect((await bring(b.id)).status).toBe(404); }
+  expect((await fetch(`${base}/api/calibre/4/cover`)).status).toBe(404);
+  for (const id of ["99", "-1", "1e0", "x"]) expect((await bring(id)).status).toBe(404);
+});
+
+test("brings a book in with Calibre's title, authors and cover, and changes nothing there", async () => {
+  const before = state();
+  expect((await fetch(`${base}/api/calibre/1/cover`)).headers.get("content-type")).toBe("image/jpeg");
+  const { id } = await (await bring(1)).json() as { id: string };
+  const now = await get(`/api/imports/${id}`) as Imported;
+  expect(now).toMatchObject({ state: "ready", title: "A Good Title: And More", author: "Ann Reader and Bo Writer", cover: "own", calibre: true, twin: null });
+  expect((await named("A Good Title: And More")).here).toBeUndefined();
+  const { id: to } = await (await fetch(`${base}/api/imports/${id}/add`, { method: "PUT", body: JSON.stringify({ title: "Another Name", author: "", folder: "", cover: "own" }) })).json() as { id: string };
+  const png = readFileSync(join(home, "books", to, "fig/cover.png"));
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([2, 3]);
+  expect(await get(`/api/books/${to}`) as Book).toMatchObject({ title: "Another Name", calibre: "uuid-1" });
+  expect((await named("A Good Title: And More")).here).toBe(to);      // though it's called something else here
+  expect(state()).toEqual(before);
+});
+
+test("keeps Calibre's names when the preview is corrected", async () => {
+  const { id } = await (await bring(1)).json() as { id: string };
+  await get(`/api/imports/${id}`);
+  const fixed = await (await fetch(`${base}/api/imports/${id}/fix`, { method: "PUT", body: JSON.stringify({ block: "c1.1.1", kind: "quote", all: false }) })).json() as any;
+  expect(fixed.now).toMatchObject({ title: "A Good Title: And More", author: "Ann Reader and Bo Writer", cover: "own", twin: { same: true } });
+  await fetch(`${base}/api/imports/${id}`, { method: "DELETE" });
+});
+
+test("sees what's new in Calibre, waits its turn, and says when there's no library", async () => {
+  const db = new Database(join(library, "metadata.db"));
+  db.run("UPDATE books SET title = 'Only on Paper' WHERE id = 2");
+  expect(await named("Only on Paper")).toBeDefined();
+  db.run("UPDATE books SET title = 'Paper Only' WHERE id = 2");
+  db.run("BEGIN EXCLUSIVE");
+  expect(await get("/api/calibre")).toEqual({ problem: "busy" });
+  db.run("COMMIT"); db.close();
+  expect(await named("Paper Only")).toBeDefined();
+  point(join(home, "nowhere"));
+  expect(await get("/api/calibre")).toEqual({ problem: "none" });
+  point(library);
+});

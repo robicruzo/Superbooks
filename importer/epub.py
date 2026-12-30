@@ -425,7 +425,8 @@ KINDS = ("body", "heading", "subheading", "caption", "quote", "verse", "attribut
 
 
 class Maker:
-    def __init__(self, z, out, rows, fixes):
+    def __init__(self, z, out, rows, fixes, given=None):
+        self.given = given or {}      # what it's called in a catalogue, and its cover there
         self.z, self.out, self.pages = z, Path(out), Pages(z, rows)
         self.items, self.terms, self.lost, self.figs = self.pages.items, {}, [], {}
         (self.out / "fig").mkdir(parents=True, exist_ok=True)
@@ -733,7 +734,7 @@ class Maker:
                     if s["title"] == c["title"]: s["title"] = m[2]
                 c["label"], c["title"] = " ".join(w if w.isdigit() or re.fullmatch("[IVXLC]+", w) else w.capitalize() for w in m[1].split()), m[2]
         start = next((c for c in chapters if not all(s.get("extra") for s in c["sections"]) and not (c["title"] == "Front matter")), chapters[0])["sections"][0]["id"]
-        book = {"id": "book", "title": self.meta("title") or "Untitled", "author": self.authors(), "edition": self.edition(), "pageOffset": 0, "linked": True,
+        book = {"id": "book", "title": self.given.get("title") or self.meta("title") or "Untitled", "author": self.given.get("author") or self.authors(), "edition": self.edition(), "pageOffset": 0, "linked": True,
                 "answers": {}, "answersIntro": [], **({"terms": self.terms} if self.terms else {}), "chapters": chapters, "start": start}
         cover = self.cover(book)
         (self.out / "book.json").write_text(json.dumps(book, ensure_ascii=False, separators=(",", ":")))
@@ -890,9 +891,9 @@ class Maker:
     def cover(self, book):
         p, ids = self.pages, p_ids(self.pages)
         first = next((i.src for i in self.items[:3] if i.what == "pic" and i.src), None)
-        for name in [*ids, first]:
-            if not name or name not in p.names: continue
-            try: im = Image.open(io.BytesIO(self.z.read(name))); im.load()
+        for name in [self.given.get("cover") and Path(self.given["cover"]), *ids, first]:
+            if not name or isinstance(name, str) and name not in p.names: continue
+            try: im = Image.open(name if isinstance(name, Path) else io.BytesIO(self.z.read(name))); im.load()
             except Exception: continue
             im = im.convert("RGB"); im.thumbnail((900, 1400)); im.save(self.out / "fig/cover.png"); return "own"
         look = covers.usual(book["title"]); covers.draw(look, book["title"], book["author"]).save(self.out / "fig/cover.png"); return look
@@ -970,10 +971,10 @@ def main(what, path, *rest):
     try:
         z = check(path)
         if what == "make":
-            out, rows, fixes = (*rest, None, None)[:3]; known = {}
+            out, rows, fixes, given = (*rest, None, None, None)[:4]; known = {}
             if rows:
                 for line in open(rows): r = json.loads(line); known[r["spine"], r["path"]] = {k: sys.intern(v) if isinstance(v, str) else v for k in ("label", "semantic_note", "hanging_indent") if (v := r.get(k))}
-            Maker(z, out, known, json.loads(Path(fixes).read_text()) if fixes else [])
+            Maker(z, out, known, json.loads(Path(fixes).read_text()) if fixes else [], json.loads(Path(given).read_text()) if given else None)
         print(json.dumps({"ok": True}))
     except Problem as e: print(json.dumps({"problem": str(e)}))
 

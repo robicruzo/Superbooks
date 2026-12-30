@@ -26,7 +26,7 @@
     void fetch("/api/folders").then(async (r) => { if (r.ok) { app.folders = await r.json(); if (!app.folders.includes(folder)) folder = ""; } });
   });
   const LOOK: Record<string, string> = { note: tr`Note`, table: tr`Table`, picture: tr`Caption`, list: tr`List`, verse: tr`Verse`, quote: tr`Quote` };
-  const home = () => location.replace(app.into ? folderPath(app.into) : "#/");
+  const home = () => location.replace(info?.calibre ? "#/calibre" : app.into ? folderPath(app.into) : "#/");
 
   async function add() {
     if (busy || !title.trim()) return;

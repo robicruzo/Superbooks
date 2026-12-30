@@ -134,6 +134,15 @@ button { cursor: pointer; }
 .library li { position: relative; }
 .library li::before { content: ""; position: absolute; top: 232px; left: -100vw; width: 200vw; height: 4px; background: var(--line); }
 .library li a { position: relative; display: flex; flex-direction: column; color: var(--soft); font: 14px/1.45 var(--sans); text-decoration: none; }
+.library .card { display: flex; flex-direction: column; width: 100%; padding: 0; border: 0; background: none; color: var(--soft); font: 14px/1.45 var(--sans); text-align: left; }
+.library button.card:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.library .card { position: relative; }
+.library li.shut img { opacity: .45; }
+.library li > a.here { display: inline-block; margin-top: 2px; color: var(--blue); }
+.library li > a.here:hover { text-decoration: underline; text-underline-offset: 3px; }
+.catalogue .importing { position: sticky; top: 52px; z-index: 5; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); }
+.catalogue .every { display: flex; align-items: center; gap: 6px; }
+.catalogue .every input { flex: none; accent-color: var(--plum); }
 .library .cover { display: flex; align-items: end; height: 232px; margin-bottom: 16px; }
 .library img { max-width: 100%; max-height: 216px; box-shadow: 0 1px 2px #0003, 0 4px 14px #0002; }
 .library strong { font: 500 18px/1.3 var(--serif); color: var(--ink); margin-bottom: 4px; }
@@ -673,8 +682,8 @@ textarea::placeholder { color: var(--soft); }
 .refs { margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--line); }
 .refs .bar { flex-wrap: wrap; margin-bottom: 8px; font: 15px/1.4 var(--sans); }
 .refs h2 { margin: 0 auto 0 0; font: 600 17px/1.4 var(--sans); }
-.refs a.quiet { text-decoration: none; }
-.refs a.quiet:hover { text-decoration: underline; }
+:is(.refs, .arrange) a.quiet { text-decoration: none; }
+:is(.refs, .arrange) a.quiet:hover { text-decoration: underline; }
 .refs select { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); font: 15px/1.4 var(--sans); }
 .refs p { margin: 0 0 8px; padding-left: 24px; text-indent: -24px; font-size: 16.5px; line-height: 1.5; overflow-wrap: anywhere; }
 .refs p a { color: inherit; text-decoration: none; }

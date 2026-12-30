@@ -1,0 +1,99 @@
+<script lang="ts">
+  import { onMount, tick } from "svelte";
+  import type { CalibreBook } from "../../../server/types";
+  import { alike } from "../../../server/texts";
+  import ImportBook from "./ImportBook.svelte";
+  import { books as many, tr } from "./lang";
+  import { onPage } from "./sort";
+  import { app, folderPath } from "./state.svelte";
+
+  /** Calibre's catalogue. A click on a book with an EPUB opens it as a preview. */
+  let books = $state.raw<CalibreBook[] | null>(null), problem = $state("");
+  let adder = $state<ImportBook>(), field = $state<HTMLInputElement>(), numbers = $state<HTMLElement>();
+  const at = app.catalogue;      // kept while a book is looked at, and on the way back
+  const into = app.into;
+
+  async function load() {
+    problem = "";
+    try {
+      const now = await fetch("/api/calibre").then((r) => r.json()) as { books?: CalibreBook[]; problem?: string };
+      books = now.books ?? null;
+      if (!books) problem = now.problem === "none" ? tr`There’s no Calibre library on this computer.` : tr`Calibre’s library couldn’t be read. It may be busy, so try again in a moment.`;
+    } catch { problem = tr`Superbooks isn’t running. Start it from your terminal, then reload.`; }
+  }
+  onMount(() => { void load(); });
+
+  const fold = (s: string) => alike(s).normalize("NFD").replace(/\p{M}/gu, "").replace(/[’‘]/g, "'").toLowerCase();
+  const plain = (s: string) => s.replace(/^(The|A|An) /, "");
+  const surname = (b: CalibreBook) => { const first = b.author.split(/,| and /)[0]!.trim(); return /[ሀ-፿]/.test(first) ? first : first.split(" ").at(-1)!; };
+  const name = (a: CalibreBook, b: CalibreBook) => plain(a.title).localeCompare(plain(b.title), undefined, { numeric: true });
+  const order: Record<string, (a: CalibreBook, b: CalibreBook) => number> = { added: (a, b) => b.added - a.added || name(a, b), title: name, author: (a, b) => Number(!a.author) - Number(!b.author) || surname(a).localeCompare(surname(b)) || name(a, b) };
+  const ready = $derived((books ?? []).filter((b) => b.epub).length);
+  const texts = $derived(new Map((books ?? []).map((b) => [b.id, fold([b.title, b.author, b.series, ...b.tags].join("\n"))])));
+  // The ones that can be brought in come first.
+  const found = $derived.by(() => {
+    const words = fold(at.query).split(/\s+/).filter(Boolean);
+    return (books ?? []).filter((b) => (at.all || b.epub) && words.every((w) => texts.get(b.id)!.includes(w))).sort((a, b) => Number(b.epub) - Number(a.epub) || order[at.by]!(a, b));
+  });
+  const shelf = $derived(onPage([], found, at.page));
+  async function turn(to: number, below: boolean) {
+    at.page = to;
+    if (!below) return;
+    await tick();
+    numbers?.scrollIntoView();
+    numbers?.querySelector<HTMLElement>("[aria-current]")?.focus({ preventScroll: true });
+  }
+  function keys(e: KeyboardEvent) {
+    if (!field || !(e.key === "k" && (e.metaKey || e.ctrlKey) || (e.key === "/" && !(e.target as HTMLElement).closest("input, select")))) return;
+    e.preventDefault();
+    field.focus(); field.select();
+  }
+</script>
+
+<svelte:window onkeydown={keys} />
+
+{#snippet pages(below: boolean)}
+  {#if shelf.pages > 1}
+    {#snippet buttons()}{#each { length: shelf.pages }, i}<button aria-label={tr`Page ${i + 1}`} aria-current={shelf.page === i + 1 ? "page" : undefined} onclick={() => turn(i + 1, below)}>{i + 1}</button>{/each}{/snippet}
+    {#if below}<nav class="pages" aria-label={tr`Pages, below the shelf`}>{@render buttons()}</nav>
+    {:else}<nav class="pages" aria-label={tr`Pages`} bind:this={numbers}>{@render buttons()}</nav>{/if}
+  {/if}
+{/snippet}
+
+{#snippet face(b: CalibreBook)}
+  <span class="cover">{#if b.cover !== null}<img src="/api/calibre/{b.id}/cover?{b.cover}" alt="" loading="lazy" />{:else}<span class="empty"></span>{/if}</span>
+  <strong>{b.title.split(":")[0]}</strong>
+  {#if b.author}<span>{b.author}</span>{/if}
+  {#if b.series}<span>{b.series}</span>{/if}
+{/snippet}
+
+<main class="library catalogue">
+  <a class="back" href="#/">{tr`Library`}</a>{#if into}<a class="back" href={folderPath(into)}>{into.split("/").at(-1)}</a>{/if}
+  <header>
+    <h1>{tr`From Calibre`}</h1>
+    {#if books}<div class="seek"><input type="search" placeholder={tr`Search Calibre`} aria-label={tr`Search Calibre by title, author, series or tag`} bind:value={at.query} bind:this={field} oninput={() => (at.page = 1)} onkeydown={(e) => { if (e.key === "Escape") { at.query = ""; at.page = 1; } }} /></div>{/if}
+  </header>
+  <ImportBook bind:this={adder} folder={into} />
+  {#if problem}
+    <p role="alert">{problem} <button class="quiet" onclick={load}>{tr`Try again`}</button></p>
+  {:else if books}
+    <div class="arrange">
+      <span role="status">{at.query.trim() ? many(found.length) : tr`${ready} of ${books.length} have an EPUB`}</span>
+      <label class="every"><input type="checkbox" bind:checked={at.all} onchange={() => (at.page = 1)} /> {tr`Show all`}</label>
+      <span class="sort"><label>{tr`Sort by`} <select bind:value={at.by} onchange={() => (at.page = 1)}><option value="added">{tr`Date added`}</option><option value="title">{tr`Title`}</option><option value="author">{tr`Author`}</option></select></label></span>
+    </div>
+    {#if found.length}
+      {@render pages(false)}
+      <ul>
+        {#each shelf.books as b (b.id)}
+          <li class={{ shut: !b.epub }} title={[b.title, b.tags.join(", ")].filter(Boolean).join("\n")}>
+            {#if b.epub}<button class="card" onclick={() => adder?.bring(b)}>{@render face(b)}</button>
+            {:else}<div class="card">{@render face(b)}<span>{b.formats.length ? tr`No EPUB, only ${b.formats.join(", ")}` : tr`No EPUB`}</span></div>{/if}
+            {#if b.here}<a class="here" href="#/{b.here}">{tr`In your library`}</a>{/if}
+          </li>
+        {/each}
+      </ul>
+      {@render pages(true)}
+    {:else}<p>{at.query.trim() && !at.all ? tr`No book with an EPUB matches.` : at.query.trim() ? tr`No books match.` : tr`No book in Calibre has an EPUB.`}</p>{/if}
+  {/if}
+</main>

@@ -4,7 +4,7 @@
   import { tr } from "./lang";
   import { app, go } from "./state.svelte";
 
-  /** An EPUB, chosen or dropped on the shelf, until it can be looked at. Leaving the shelf doesn't stop it. */
+  /** An EPUB, chosen, dropped on the shelf or from Calibre, until it can be looked at. Leaving the shelf doesn't stop it. */
   let { folder = "" }: { folder?: string } = $props();
   type Waiting = { id: string; name: string; state: Imported["state"]; title?: string };
   let input: HTMLInputElement;
@@ -14,12 +14,15 @@
   let sending: AbortController | undefined, here = true;
 
   export const choose = () => input.click();
+  /** Brings in a book from Calibre. */
+  export const bring = (b: { id: number; title: string }) => take([{ name: b.title, send: (signal) => fetch(`/api/calibre/${b.id}`, { method: "PUT", signal }) }]);
 
   const why = (name: string, problem?: string) => ({
     kind: tr`“${name}” isn’t an EPUB, or it’s damaged.`,
     locked: tr`“${name}” is copy-protected, so it can’t be added.`,
     size: tr`“${name}” is too large to add.`,
     empty: tr`There’s no text in “${name}”. Its pages may be pictures.`,
+    gone: tr`Calibre lists an EPUB of “${name}”, but the file isn’t there.`,
     python: tr`Adding an EPUB needs Python, with lxml and Pillow. Install those, then try again.`,
   })[problem ?? ""] ?? tr`“${name}” couldn’t be read, so nothing was added.`;
 
@@ -34,16 +37,18 @@
       if (now.state !== "working") return now;
     }
   }
-  async function take(files: File[]) {
+  type Coming = { name: string; send: (signal: AbortSignal) => Promise<Response> };
+  const chosen = (files: File[]) => take(files.map((f): Coming => ({ name: f.name, send: (signal) => fetch(`/api/imports?${new URLSearchParams({ name: f.name })}`, { method: "PUT", body: f, signal }) })), true);
+  async function take(files: Coming[], named = false) {
     if (working || !files.length) return;
     problem = "";
     for (const f of files) {
-      if (!/\.epub$/i.test(f.name)) { problem = why(f.name, "kind"); continue; }
+      if (named && !/\.epub$/i.test(f.name)) { problem = why(f.name, "kind"); continue; }
       working = { name: f.name, id: "" };
       const timer = setTimeout(() => (slow = true), 700);
       try {
         sending = new AbortController();
-        const sent = await fetch(`/api/imports?${new URLSearchParams({ name: f.name })}`, { method: "PUT", body: f, signal: sending.signal }).then((r) => r.json());
+        const sent = await f.send(sending.signal).then((r) => r.json());
         if (!sent.id) { problem = why(f.name, sent.problem); continue; }
         working = { name: f.name, id: sent.id };
         const now = await done(sent.id, sending.signal);
@@ -86,9 +91,9 @@
 <svelte:window onkeydown={keys}
   ondragover={(e) => { if (files(e)) { e.preventDefault(); over = true; } }}
   ondragleave={(e) => { if (!e.relatedTarget) over = false; }}
-  ondrop={(e) => { if (files(e)) { e.preventDefault(); over = false; void take([...e.dataTransfer!.files]); } }} />
+  ondrop={(e) => { if (files(e)) { e.preventDefault(); over = false; void chosen([...e.dataTransfer!.files]); } }} />
 
-<input type="file" accept=".epub,application/epub+zip" multiple hidden bind:this={input} onchange={() => { const all = [...input.files!]; input.value = ""; void take(all); }} />
+<input type="file" accept=".epub,application/epub+zip" multiple hidden bind:this={input} onchange={() => { const all = [...input.files!]; input.value = ""; void chosen(all); }} />
 {#if over}<div class="drop" aria-hidden="true"><span>{tr`Drop an EPUB to add it`}</span></div>{/if}
 {#if working && slow}
   <p class="importing" role="status">{tr`Reading ${working.name}`} <button class="quiet" onclick={cancel}>{tr`Cancel`}</button></p>

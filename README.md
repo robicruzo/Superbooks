@@ -100,6 +100,14 @@ To make one page of several sections, click **Select sections** in the sidebar, 
 
 If a paragraph came out as the wrong thing, press `C`, move to it with `↑` and `↓`, and press `↵` to say what it is. Where others in the book are set the same way, the menu offers to change those too and lists them first. `⌘Z` takes a change back. Right-clicking a paragraph opens the same menu.
 
+### From Calibre
+
+**From Calibre** on the shelf shows the catalogue of the [Calibre](https://calibre-ebook.com) library on this computer. A click on a book opens its EPUB as a preview, with the title, author and cover it has in Calibre. **Show all** also lists the books without an EPUB, which can't be added this way. A book that's already here says **In your library**.
+
+Superbooks reads Calibre's `metadata.db` and the files beside it, whether Calibre is open or not, and never changes them. It finds the library that Calibre last opened. To name another, put `{ "calibre": "path/to/library" }` in `~/.superbooks/import.json`.
+
+### What it needs
+
 This needs a Python with lxml and Pillow. A classifier that tells quotes, verse, captions and notes apart is optional, and needs a Python with NumPy:
 
 ```bash
