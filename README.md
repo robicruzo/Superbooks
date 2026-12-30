@@ -75,6 +75,8 @@ Superbooks can import these books, and works out which one you gave it:
 - Tolstoy's *The Death of Ivan Ilyich and Other Stories* (Penguin Classics), from its EPUB. The file has no cover, so the importer draws one
 - *The Portable Edgar Allan Poe* (ed. J. Gerald Kennedy), from Penguin's EPUB, with the turned-over lines of verse made whole
 - Natsume Sōseki's *Botchan* (tr. J. Cohn) and Daniel Keyes's *Flowers for Algernon*, from their EPUBs
+- J. R. R. Tolkien's *The Hobbit*, from an EPUB that is an uncorrected scan. The importer mends its dashes, quotation marks and the misread words that were found
+- Thomas Sowell's *Basic Economics*, fourth edition, in the Economics folder, and *The Thomas Sowell Reader*, from Basic Books' EPUBs
 - Lane Greene's *You Are What You Speak* and *Talk on the Wild Side*, James Turner's *Philology*, and *Roget's Thesaurus of Words for Writers*, from their EPUBs
 - Charles Wheelan's *Naked Economics* and *Naked Money*, in the Economics folder, and David Spiegelhalter's *The Art of Statistics*, from their EPUBs
 - Five of Oxford's Very Short Introductions: Ritchie Robertson's *Kafka* and Jonathan Culler's *Literary Theory*, from their PDFs, and Roger Scruton's *Kant*, David Miller's *Political Philosophy* and Steve Bruce's *Sociology*, from EPUBs. *Kafka* goes in the Franz Kafka folder, and the rest in one called Very Short Introductions

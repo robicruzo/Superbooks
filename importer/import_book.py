@@ -58,11 +58,11 @@ def main():
     if import_sosis.find(pdf): return report(import_sosis.Sosis(pdf, shelf).run())
     if import_tetlock.find(pdf): return report(import_tetlock.Tetlock(pdf, shelf).run())
     if import_tooze.find(pdf): return report(import_tooze.Tooze(pdf, shelf).run())
-    import import_abir, import_ancients, import_austen, import_bewketu, import_chekroun, import_elements, import_ethics, import_hanson, import_ideas, import_james, import_king, import_lolita, import_novels, import_numbers, import_scans, import_short, import_stories, import_words, import_worlds
+    import import_abir, import_ancients, import_austen, import_bewketu, import_chekroun, import_elements, import_ethics, import_hanson, import_hobbit, import_ideas, import_james, import_king, import_lolita, import_novels, import_numbers, import_scans, import_short, import_sowell, import_stories, import_words, import_worlds
     if import_king.find(pdf): return report(import_king.King(pdf, shelf).run())
     if import_lolita.find(pdf): return report(import_lolita.Lolita(pdf, shelf).run())
     if import_bewketu.find(pdf): return report(import_bewketu.Beyond(pdf, shelf).run())
-    if book := import_novels.find(pdf) or import_ideas.find(pdf) or import_worlds.find(pdf) or import_ancients.find(pdf) or import_ethics.find(pdf) or import_elements.find(pdf) or import_scans.find(pdf) or import_hanson.find(pdf) or import_abir.find(pdf) or import_words.find(pdf) or import_numbers.find(pdf) or import_short.find(pdf) or import_chekroun.find(pdf) or import_stories.find(pdf): return report(book(pdf, shelf).run())
+    if book := import_novels.find(pdf) or import_ideas.find(pdf) or import_worlds.find(pdf) or import_ancients.find(pdf) or import_ethics.find(pdf) or import_elements.find(pdf) or import_scans.find(pdf) or import_hanson.find(pdf) or import_abir.find(pdf) or import_words.find(pdf) or import_numbers.find(pdf) or import_short.find(pdf) or import_chekroun.find(pdf) or import_stories.find(pdf) or import_sowell.find(pdf) or import_hobbit.find(pdf): return report(book(pdf, shelf).run())
     if import_austen.find(pdf):
         for book in import_austen.run(pdf, shelf): report(book)
         return
