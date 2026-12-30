@@ -4,6 +4,7 @@
   import type { BookSummary, Reading } from "../../../server/types";
   import { tick, untrack } from "svelte";
   import ChooseBooks from "./ChooseBooks.svelte";
+  import ImportBook from "./ImportBook.svelte";
   import Star from "./Star.svelte";
   import Tags from "./Tags.svelte";
   import { findBooks } from "./find";
@@ -14,6 +15,7 @@
   import Vine from "./Vine.svelte";
 
   let { folder }: { folder?: string } = $props();
+  let adder = $state<ImportBook>();
   const inside = (f: string) => (app.shelf ?? []).filter((b) => b.folder === f || b.folder?.startsWith(`${f}/`)).sort((a, b) => plainTitle(a).localeCompare(plainTitle(b)));
   // A search looks through the whole library, wherever it's made.
   // It's still there on the way back from what it found.
@@ -191,6 +193,7 @@
       </div>
     {:else if doing !== "choose" && doing !== "tags"}
       <div class="arrange">
+        <button class="quiet" title="{tr`Add book`} (A)" onclick={() => adder?.choose()}>{tr`Add book`}</button>
         {#if folder}<button class="quiet" onclick={() => start("choose")}>{tr`Add or remove books`}</button>{/if}
         {#if !filtering}<button class="quiet" onclick={() => start("make")}>{tr`New folder`}</button>{/if}
         {#if !folder}<button class="quiet" onclick={() => start("tags")}>{tr`Tags`}</button>{/if}
@@ -207,8 +210,10 @@
     {/if}
     {#if problem}<p role="alert">{problem}</p>{/if}
   {/if}
+  {#if app.shelf && exists}<ImportBook bind:this={adder} {folder} />{/if}
   {#if app.shelf?.length === 0}
-    <p>{tr`No books yet. Import one from your terminal:`}</p>
+    <p>{tr`No books yet. Drop an EPUB here, or choose one:`} <button class="quiet" onclick={() => adder?.choose()}>{tr`Add book`}</button></p>
+    <p>{tr`Some books come from a PDF. Import those from your terminal:`}</p>
     <pre>superbooks import path/to/book.pdf</pre>
   {:else if app.shelf && !exists}
     <p>{tr`There’s no folder with this name.`}</p>

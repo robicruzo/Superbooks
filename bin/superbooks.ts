@@ -2,6 +2,7 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { defaultHome, serve } from "../server/index";
+import { addModel } from "../server/epubs";
 import { autostart } from "./autostart";
 
 const root = join(import.meta.dir, "..");
@@ -20,6 +21,7 @@ if (args[0] === "--help" || args[0] === "-h") {
 superbooks --port 5000     use a different port
 superbooks autostart on    keep the reader running in the background, from login on
                            (again after an update restarts it; "off" stops it)
+superbooks model <folder>  use this classifier when an EPUB is added on the shelf
 superbooks import <pdf>    add a book: "Style" (13th edition), "The Power of Logic" (5th),
                            "The Oxford Handbook of Ethiopian Languages",
                            "Modern Principles of Economics" (3rd),
@@ -65,6 +67,13 @@ Notes and books are kept in ${defaultHome()}`);
 if (args[0] === "import") {
   if (!args[1]) { console.error("Which book? Try: superbooks import path/to/book.pdf"); process.exit(1); }
   run(["uv", "run", "importer/import_book.py", resolve(args[1]), join(defaultHome(), "books")]);
+  process.exit();
+}
+
+if (args[0] === "model") {
+  if (!args[1]) { console.error("Which folder? Try: superbooks model path/to/classifier"); process.exit(1); }
+  try { console.log(`EPUBs are now read with "${await addModel(resolve(args[1]), defaultHome())}".`); }
+  catch (e: any) { console.error(e.message); process.exit(1); }
   process.exit();
 }
 

@@ -82,7 +82,7 @@
   };
 
   function pick() {
-    const spans = selectedSpans(article);
+    const spans = app.preview ? null : selectedSpans(article);
     if (!spans) { picked = null; return; }
     const rects = getSelection()!.getRangeAt(0).getClientRects();
     app.editing = adding = null;
@@ -180,18 +180,18 @@
   {#if first}
     <header class="opening">
       {#if chapter.label}<p>{chapter.label}</p>{/if}
-      <h1>{chapter.title}</h1>
+      <h1 data-id={app.preview && section.title === chapter.title ? section.id : undefined}>{chapter.title}</h1>
       {#if chapter.by}<p class="by">{chapter.by}</p>{/if}
       {#if app.book!.article}<p>{credits(app.book!.article)}{#if app.book!.article.url}. <a class="ref" href={app.book!.article.url} target="_blank" rel="noreferrer">{tr`Original`}</a>{/if}</p>{/if}
       {#each chapter.epigraph ?? [] as e}
         <blockquote><Inline id="epigraph" runs={e.q} fixed /><cite><Inline id="epigraph" runs={e.by} fixed /></cite></blockquote>
       {/each}
     </header>
-    {#if section.title !== chapter.title && (section.title !== "Introduction" || app.book!.reference || app.book!.folder)}<h1 class="lead">{section.title}</h1>{/if}
+    {#if section.title !== chapter.title && (section.title !== "Introduction" || app.book!.reference || app.book!.folder)}<h1 class="lead" data-id={app.preview ? section.id : undefined}>{section.title}</h1>{/if}
   {:else}
     <header>
       <p>{chapter.label ? `${chapter.label}, ` : ""}{chapter.title}</p>
-      <h1>{section.title}</h1>
+      <h1 data-id={app.preview ? section.id : undefined}>{section.title}</h1>
     </header>
   {/if}
 
@@ -200,7 +200,7 @@
   <Blocks blocks={section.blocks.slice(cut)} />
 
   <footer class="turn">
-    {#if asks}<div class="recall">
+    {#if asks && !app.preview}<div class="recall">
       {#if app.recall}
         <label for="gist">{app.book!.article ? tr`What was this article about?` : tr`What was this section about?`}</label>
         <textarea id="gist" class="grow" rows="3" placeholder={tr`From memory, in a sentence or two`} bind:value={gist}></textarea>
@@ -211,7 +211,7 @@
         </p>
       {:else}<button class="quiet" onclick={() => app.setRecall(true)}>{app.book!.article ? tr`Ask me what each article was about` : tr`Ask me what each section was about`}</button>{/if}
     </div>{/if}
-    {#if !app.book!.reference && !section.extra}<div class="finish">
+    {#if !app.book!.reference && !section.extra && !app.preview}<div class="finish">
       {#if isDone}
         <span>{app.book!.article ? tr`This is in your archive.` : tr`You completed this section.`}</span><button class="quiet" onclick={() => app.setDone(section.id, false)}>{app.book!.article ? tr`Move it back to your list` : tr`Mark as not done`}</button>
       {:else}

@@ -1150,3 +1150,32 @@ article .word-pop p { margin: 0 0 8px; }
   .courses li :is(strong, .what, progress) { grid-column: 1 / -1; grid-row: auto; }
   .courses li .time { grid-column: 2; }
 }
+
+/* A book on its way to the shelf */
+.importing { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: -12px 0 24px; color: var(--soft); font: 15px/1.5 var(--sans); }
+.importing a { color: var(--ink); text-underline-offset: 3px; }
+.importing[role="alert"] { color: var(--ink); }
+.drop { position: fixed; inset: 12px; z-index: 40; display: grid; place-items: center; border: 2px dashed var(--plum); border-radius: 12px; background: color-mix(in srgb, var(--paper) 88%, transparent); color: var(--ink); font: 500 18px/1.4 var(--sans); pointer-events: none; }
+.adding { position: sticky; top: var(--strip); z-index: 14; padding: 10px 20px 8px; border-bottom: 1px solid var(--line); background: var(--paper); font: 14.5px/1.5 var(--sans); }
+.adding form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.adding :is(input, select) { flex: 1 1 140px; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); font: inherit; }
+.adding .name { flex-grow: 2; }
+.adding select { flex: 0 1 200px; }
+.adding .button { padding: 8px 14px; }
+.adding .button:disabled { opacity: .5; }
+.adding p { margin-top: 6px; }
+.adding .look { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; min-height: 26px; margin-top: 6px; color: var(--soft); }
+.adding .look a { color: var(--blue); text-decoration: none; }
+.adding .look a:hover { text-decoration: underline; }
+.adding .fix { margin-left: auto; }
+.adding kbd { padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--soft); font: 13px/1.4 var(--sans); }
+.adding .look .quiet { padding: 2px 6px; font-size: 14.5px; }
+.unshelved article [data-id] { scroll-margin: calc(var(--strip) + 20px) 0 32px; }
+.unshelved article [data-id]:focus { outline: 0; }
+.unshelved article .chosen { border-radius: 2px; box-shadow: 0 0 0 6px var(--paper), 0 0 0 8px var(--plum); }
+.kinds { width: 240px; max-height: 84vh; }
+.kinds button[aria-checked] { position: relative; padding-left: 30px; }
+.kinds button[aria-checked="true"]::before { content: "✓"; position: absolute; left: 11px; color: var(--plum); }
+.kinds ul { max-height: 168px; overflow-y: auto; margin: 2px 6px 6px 30px; color: var(--soft); font: 13.5px/1.4 var(--serif); }
+.kinds li { overflow: hidden; padding: 3px 0; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 900px) { .adding { position: static; } }

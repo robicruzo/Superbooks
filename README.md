@@ -86,7 +86,23 @@ Superbooks can import these books, and works out which one you gave it:
 - Your course primers. Give it one primer, or the folder that holds them: see [Courses](#courses)
 - A programming tutorial built with Quarto or mdBook. Give it the tutorial's folder: see [Programming](#programming)
 
-Another book needs its own importer that writes the same `book.json` (see `server/types.ts`), plus a line in `importer/import_book.py`.
+Any other EPUB can be added [from the shelf](#adding-an-epub-from-the-shelf). Another PDF needs its own importer that writes the same `book.json` (see `server/types.ts`), plus a line in `importer/import_book.py`.
+
+## Adding an EPUB from the shelf
+
+Press `A` on the shelf, click **Add book**, or drop an EPUB on the page. It opens as it will look in the reader, under a bar with its title, author and folder. `⌘↵` adds it. Nothing joins your library before that, and your EPUB file isn't changed. An EPUB you leave without adding waits on the shelf for a week.
+
+If a paragraph came out as the wrong thing, press `C`, move to it with `↑` and `↓`, and press `↵` to say what it is. Where others in the book are set the same way, the menu offers to change those too and lists them first. `⌘Z` takes a change back. Right-clicking a paragraph opens the same menu.
+
+This needs a Python with lxml and Pillow. A classifier that tells quotes, verse, captions and notes apart is optional, and needs a Python with NumPy:
+
+```bash
+superbooks model path/to/classifier
+```
+
+That copies the classifier to `~/.superbooks/models`. Without one, the EPUB's own markup decides. Superbooks looks for the two Pythons itself. To name them, put `{ "reads": "path/to/python", "counts": "path/to/python" }` in `~/.superbooks/import.json`: `reads` is the one with lxml, and `counts` the one with NumPy.
+
+Your corrections are kept in `~/.superbooks/corrections`, one file for each book. Nothing is trained on them by itself.
 
 ## Picking up where you left off
 

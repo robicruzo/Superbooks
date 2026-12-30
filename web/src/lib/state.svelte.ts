@@ -42,6 +42,9 @@ class App {
   all = $state.raw<Spent>(nothing());      // time spent on everything
   book = $state.raw<Book | null>(null);
   saved = $state<Saved>({ highlights: [], notes: {}, answers: {}, graphs: {}, marks: {}, done: [], last: null, at: null, star: false, tags: [], bookmarks: [], time: nothing(), all: nothing() });
+  /** The book on the screen isn't on the shelf yet. */
+  preview = $derived(!!this.book?.id.startsWith("import-"));
+  into = "";      // the folder it was brought to
   error = $state("");
   unsaved = $state(false);
   stuck = $state(false);      // the server won't take something you wrote
@@ -159,6 +162,8 @@ class App {
     this.saved = known(id, saved); this.book = book;
     this.recall = localStorage.getItem(recallKey(book)) === "on";
   }
+  /** Reads the book on the screen again, once it's been corrected. */
+  async reopen(id: string) { const book = await get<Book>(`/api/books/${id}`); if (this.book?.id === id) this.book = book; }
   /** Takes in what another tab has written, unless something was written here meanwhile. Only the notes that changed are read afresh. */
   async look() {
     const { papers } = this, here = this.route[0] === "papers", book = here ? null : this.book, { edits } = queue;
@@ -493,7 +498,10 @@ export const queue: Queue = new Queue({
     stale: () => { setTimeout(() => dispatchEvent(new Event("stale"))); },
   },
 });
-export const save = (url: string, body: unknown, wait?: number, then?: (answer: any) => void) => queue.save(url, body, wait, then);
+export const save = (url: string, body: unknown, wait?: number, then?: (answer: any) => void) => {
+  // Nothing is kept about a book that isn't on the shelf yet.
+  if (!/^\/api\/\w+\/import-/.test(url)) queue.save(url, body, wait, then);
+};
 /** What's still to be saved at an address. */
 export const waiting = queue.waiting;
 /** Highlights with what couldn't be saved yet over them. */

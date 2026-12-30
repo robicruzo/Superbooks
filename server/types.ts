@@ -89,10 +89,33 @@ export interface Book {
   folder?: string | null;
   /** The section to open first. */
   start?: string;
+  /** The EPUB it was made from, by its SHA-256. */
+  epub?: string;
   /** A paper read as a PDF, with a section for each page. Only the search and the notes see it this way. */
   paper?: true;
   /** An article from the web, kept as a book of one section. */
   article?: { url: string; site: string; date: string; words: number; added: number };
+}
+
+/** What a paragraph can be, where an EPUB doesn't say. */
+export type Kind = "body" | "heading" | "subheading" | "quote" | "verse" | "attribution" | "list" | "caption" | "note" | "reference";
+/** A book from an EPUB that isn't on the shelf yet. */
+export interface Imported {
+  id: string; name: string; state: "working" | "ready" | "failed"; problem?: string;
+  title?: string; author?: string; start?: string;
+  /** The first note, table and so on, each as [name, "section/block"]. */
+  look?: [string, string][];
+  text?: { same: boolean; missing: number; added: number };
+  /** Pictures that couldn't be read. */
+  lost?: number;
+  /** Read by its markup alone. */
+  plain?: boolean;
+  /** The sections whose title is in the text, and not only in the contents. */
+  titles?: string[];
+  /** Corrections that can be taken back. */
+  steps?: number;
+  /** One on the shelf that seems to be the same book, or was made from the same file. */
+  twin?: { id: string; title: string; author: string; same: boolean } | null;
 }
 
 export interface ArticleSummary { id: string; title: string; author: string; url: string; site: string; date: string; words: number; added: number; done: boolean }

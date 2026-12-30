@@ -6,6 +6,7 @@ import { Articles, fetchPage } from "./articles";
 import { define } from "./dictionary";
 import { lineText, validDraft } from "./draft";
 import { bookMarkdown, exportMarkdown, paperMarkdown, fileName, hasNotes } from "./export";
+import { Epubs, KINDS as BLOCKS, problemOf } from "./epubs";
 import { equation } from "./math";
 import { Notes, relink, settle, type Settled } from "./notes";
 import { outline, type Outline } from "./outline";
@@ -15,7 +16,7 @@ import { Pdfs, validPages } from "./pdfs";
 import { Finder } from "./search";
 import { sameTag, Store } from "./store";
 import { zip } from "./zip";
-import type { ArticleSummary, Book, BookSummary, Graph, Highlight, Reading } from "./types";
+import type { ArticleSummary, Book, BookSummary, Graph, Highlight, Imported, Reading } from "./types";
 import type { Word } from "./words";
 
 export const defaultHome = () => process.env.SUPERBOOKS_HOME ?? join(homedir(), ".superbooks");
@@ -59,8 +60,9 @@ export function serve(port: number, home = defaultHome()) {
   const articles = new Articles(join(home, "articles"));
   const notes = new Notes(join(home, "notes"));
   const pdfs = new Pdfs(join(home, "papers"));
+  const epubs = new Epubs(home);
   const open = new Map<string, { at: number; book: Book }>(), outlines = new Map<string, { at: number; book: Promise<Outline | null> }>();
-  const bookFile = (id: string) => (/^[\w-]+$/.test(id) ? Bun.file(id.startsWith("article-") ? articles.file(id) : join(shelf, id, "book.json")) : null);
+  const bookFile = (id: string) => (/^[\w-]+$/.test(id) ? Bun.file(id.startsWith("article-") ? articles.file(id) : id.startsWith("import-") ? epubs.file(id) : join(shelf, id, "book.json")) : null);
 
   let since = 0, later: Timer | undefined;
   /** Clears up after every few books read, and once more when no more are being read. */
@@ -76,7 +78,7 @@ export function serve(port: number, home = defaultHome()) {
     const file = bookFile(id);
     if (!file || !(await file.exists())) return null;
     const at = file.lastModified, hit = open.get(id), book = hit?.at === at ? hit.book : (await file.json()) as Book;
-    if (book !== hit?.book) tidy(file.size);
+    if (book !== hit?.book) { if (epubs.has(id)) book.id = id; tidy(file.size); }
     if (keep) {
       open.delete(id);      // so the last one opened is last in the map
       open.set(id, { at, book });
@@ -182,6 +184,49 @@ export function serve(port: number, home = defaultHome()) {
         words: b.size.words, left: left(b.size, new Set(saved.done), saved.last, saved.at), paragraph: b.size.paragraph, time: spent.get(id) ?? nothing() });
     }
     return out;
+  }
+
+  /** A book on the shelf that seems to be the one being imported. */
+  async function twin(b: Book, sha: string): Promise<Imported["twin"]> {
+    const plain = (s: string) => s.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").replace(/^(the|a|an) /, "").trim();
+    const title = (t: string) => plain(t.split(":")[0]!), names = (a: string) => plain(a).split(" ").filter((w) => w.length > 2);
+    let near: Imported["twin"] = null;
+    for (const id of existsSync(shelf) ? readdirSync(shelf) : []) {
+      const o = await about(id);
+      if (!o) continue;
+      const is = { id, title: o.title, author: o.author, same: o.epub === sha };
+      if (is.same) return is;
+      const mine = names(b.author), theirs = names(o.author);
+      if (title(o.title) && title(o.title) === title(b.title) && (!mine.length || !theirs.length || mine.some((w) => theirs.includes(w)))) near ??= is;
+    }
+    return near;
+  }
+  /** An EPUB from when it's chosen until it's on the shelf. */
+  async function importing(req: Request, id: string, item: string, block: string, params: URLSearchParams): Promise<Response> {
+    const missing = () => json({ error: "Not found" }, 404), { method } = req;
+    if (!id && method === "GET") return json(await Promise.all(epubs.list().map(async (i) => ({ ...i, title: i.state === "ready" ? (await about(i.id))?.title : undefined }))));
+    if (!id && method === "PUT") {
+      try { return json({ id: await epubs.begin(req, (params.get("name") ?? "").slice(0, 300)) }); }
+      catch (e) { return json({ problem: problemOf(e) }, 422); }
+    }
+    if (method === "GET" && !item) { const now = await epubs.info(id, twin); return now ? json(now) : missing(); }
+    if (method === "DELETE" && !item) { epubs.drop(id); open.delete(id); outlines.delete(id); return json({ ok: true }); }
+    if (!epubs.has(id)) return missing();
+    if (method === "GET" && item === "block") { const b = await epubs.block(id, block); return b ? json(b) : missing(); }
+    if (method !== "PUT") return missing();
+    const body = await req.json().catch(() => null) as any;
+    if (item === "undo" || item === "fix" && isText(body?.block) && BLOCKS.includes(body.kind)) {
+      const done = await epubs.correct(id, item === "undo" ? "undo" : { block: body.block, kind: body.kind, all: body.all === true }).catch((e) => { console.error("Import:", e); return null; });
+      return done ? json({ ...done, now: await epubs.info(id, twin) }) : json({ error: "Not changed" }, 409);
+    }
+    if (item === "add" && ["title", "author", "folder"].every((k) => isText(body?.[k]) && body[k].length <= 300) && body.title.trim() && (!body.folder || allFolders(await summaries()).includes(body.folder))) {
+      let to: string | null;
+      try { to = await epubs.add(id, { title: body.title.trim(), author: body.author.trim(), folder: body.folder }); }
+      catch (e) { console.error("Import:", e); return json({ error: "Not saved" }, 500); }
+      open.delete(id); outlines.delete(id);
+      return to ? json({ id: to }) : missing();
+    }
+    return json({ error: "Bad request" }, 400);
   }
 
   /** Books with their names in a zip file, in the folders they're kept in. The whole library also has the articles. */
@@ -439,6 +484,7 @@ export function serve(port: number, home = defaultHome()) {
     }
     if (kind === "linked" && id === "papers" && req.method === "GET") return json(await finder.linkedPaper(item));
     if (kind === "linked" && id === "notes" && req.method === "GET") return json(await finder.linkedNote(item));
+    if (kind === "imports") return importing(req, id, item, path[3] ?? "", params);
     if (kind === "page" && req.method === "PUT") {
       const body = await req.json().catch(() => null) as any;
       return isText(body?.url) ? json(await fetchPage(body.url)) : json({ error: "Bad request" }, 400);
@@ -452,14 +498,17 @@ export function serve(port: number, home = defaultHome()) {
     }
     const book = await about(id);
     if (!book) return json({ error: "No such book" }, 404);
+    // Nothing is kept about a book that isn't on the shelf.
+    if (epubs.has(id) && req.method !== "GET") return json({ ok: true });
 
     if (req.method === "GET") {
       if (kind === "books") return json({ ...await load(id), folder: folderOf(book) });
       if (kind === "linked") return json(await finder.linked(id, item));
       if (kind === "saved") return json(store.saved(id));
-      if (kind === "fig" && /^[\w-]+(\.[\w-]+)*\.(png|gif)$/.test(item)) {
-        const f = Bun.file(join(shelf, id, "fig", item));
-        if (await f.exists()) return new Response(f);
+      if (kind === "fig" && /^[\w-]+(\.[\w-]+)*\.(png|gif|jpg|svg)$/.test(item)) {
+        const f = Bun.file(epubs.has(id) ? epubs.fig(id, item) : join(shelf, id, "fig", item));
+        // A drawing is a page of its own when it's opened by itself, so it may do nothing there.
+        if (await f.exists()) return new Response(f, { headers: item.endsWith(".svg") ? { "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox", "x-content-type-options": "nosniff" } : { "x-content-type-options": "nosniff" } });
       }
       if (kind === "file" && /^[\w-]+\.csv$/.test(item)) {
         const f = Bun.file(join(shelf, id, "files", item));
@@ -525,6 +574,8 @@ export function serve(port: number, home = defaultHome()) {
   const server = Bun.serve({
     port,
     hostname: "127.0.0.1",
+    maxRequestBodySize: 520 * 2 ** 20,      // for an EPUB full of pictures
+    idleTimeout: 60,
     async fetch(req) {
       const url = new URL(req.url);
       // Other websites open in the same browser must not reach these notes.
@@ -543,5 +594,5 @@ export function serve(port: number, home = defaultHome()) {
       return new Response((await file.exists()) ? file : Bun.file(join(DIST, "index.html")));
     },
   });
-  return { server, stop: async () => { clearTimeout(warm); clearTimeout(later); await server.stop(true); await finder.close(); store.close(); } };
+  return { server, stop: async () => { clearTimeout(warm); clearTimeout(later); epubs.stop(); await server.stop(true); await finder.close(); store.close(); } };
 }

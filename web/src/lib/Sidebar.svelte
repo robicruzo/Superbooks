@@ -40,24 +40,24 @@
 
 <aside>
   <header>
-    <div class="topline"><a class="back" href={book.article ? "#/articles" : book.course ? "#/courses" : book.programming ? "#/programming" : book.folder ? folderPath(book.folder) : "#/"}>{book.article ? tr`Articles` : book.course ? tr`Courses` : book.programming ? tr`Programming` : book.folder?.split("/").at(-1) ?? tr`Library`}</a>
+    {#if !app.preview}<div class="topline"><a class="back" href={book.article ? "#/articles" : book.course ? "#/courses" : book.programming ? "#/programming" : book.folder ? folderPath(book.folder) : "#/"}>{book.article ? tr`Articles` : book.course ? tr`Courses` : book.programming ? tr`Programming` : book.folder?.split("/").at(-1) ?? tr`Library`}</a>
       <span class="arrows">
         {#snippet arrow(way: "back" | "on", to: string | undefined, says: string, d: string)}
           <button disabled={!to} aria-label={says} title={says} onclick={() => tabs.step(way)}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path {d} fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
         {/snippet}
         {@render arrow("back", tabs.before, tabs.before ? tr`Back to ${named(tabs.before)}` : tr`Back`, "M13 8H3m4-4L3 8l4 4")}
         {@render arrow("on", tabs.after, tabs.after ? tr`Forward to ${named(tabs.after)}` : tr`Forward`, "M3 8h10M9 4l4 4-4 4")}
-      </span></div>
-    {#if apart(book) || book.article}<p class="book">{short(book)}</p>
+      </span></div>{/if}
+    {#if apart(book) || book.article || app.preview}<p class="book">{short(book)}</p>
     {:else}<div class="named"><p class="book">{short(book)}</p><Star id={book.id} title={short(book)} on={app.saved.star} /></div>
     {#key book.id}<BookTags />{/key}{/if}
-    {#if !book.reference && !book.article}<progress max={total} value={done} aria-label={tr`Sections complete`}></progress>
+    {#if !book.reference && !book.article && !app.preview}<progress max={total} value={done} aria-label={tr`Sections complete`}></progress>
     <p class="count">{tr`${done} of ${total} sections complete`}</p>{/if}
-    {#if !book.reference || app.saved.time.seconds >= 60}<p class="count left">
+    {#if !app.preview && (!book.reference || app.saved.time.seconds >= 60)}<p class="count left">
       {#if !book.reference && app.minutesLeft}<span>{tr`About ${lasting(app.minutesLeft, true)} left`}</span>{/if}
       {#if app.saved.time.seconds >= 60}<a href="#/time" title={tr`Your reading time`}>{tr`${lasting(app.saved.time.seconds / 60)} spent`}{usual ? tr`, about ${brief(usual / pace(app.saved.all, app.saved.time) * 60)} a paragraph` : ""}</a>{/if}
     </p>{/if}
-    <button class="find" onclick={onsearch}><span>{book.article ? tr`Search article and notes` : tr`Search book and notes`}</span><kbd>/</kbd></button>
+    <button class="find" onclick={onsearch}><span>{book.article ? tr`Search article and notes` : app.preview ? tr`Search this book` : tr`Search book and notes`}</span><kbd>/</kbd></button>
     {#if onfocus}<button class="find" onclick={onfocus}><span>{tr`Read one sentence at a time`}</span><kbd>F</kbd></button>{/if}
     {#if onpresent}<button class="find" onclick={() => onpresent(true)}><span>{tr`Read the page full screen`}</span><kbd>D</kbd></button>
     <button class="find" onclick={() => onpresent(false)}><span>{tr`Read as slides`}</span><kbd>S</kbd></button>{/if}
@@ -79,7 +79,7 @@
         <span class="num">{number(c)}</span>
         <span>{c.title}</span>
         {#if whole(c) && count(c) >= whole(c)}<Tick />{:else if count(c)}<span class="n">{count(c)}/{whole(c)}</span>{/if}
-      </a>{#if !book.article}<Bookmark {c} open={c === here} />{/if}</div>
+      </a>{#if !book.article && !app.preview}<Bookmark {c} open={c === here} />{/if}</div>
       {#if c === here}
         <ul>
           {#each !book.reference && c.sections.length === 1 && c.sections[0]!.title === c.title ? [] : c.sections as s, j (s.id)}
@@ -93,16 +93,16 @@
               {/if}
             </li>
           {/each}
-          <li class="mine">
+          {#if !app.preview}<li class="mine">
             <a href="#/{book.id}/{c.id}.notes" aria-current={current === `${c.id}.notes` ? "page" : undefined}>{tr`My notes on this ${word(c.label.match(/^(Lesson|Essay|Selection) /)?.[1]!.toLowerCase() ?? (book.article ? "article" : "chapter"))}`}</a>
-          </li>
+          </li>{/if}
         </ul>
       {/if}
     {/each}
   </nav>
 
   <footer>
-    <a href="#/{book.id}/notes" aria-current={current === "notes" ? "page" : undefined}>{tr`All notes`}</a>
+    {#if !app.preview}<a href="#/{book.id}/notes" aria-current={current === "notes" ? "page" : undefined}>{tr`All notes`}</a>{/if}
     {#if app.missed.length}<a href="#/{book.id}/missed" aria-current={current === "missed" ? "page" : undefined}>{book.graphs ? tr`Come back to` : tr`Missed items`} ({app.missed.length})</a>{/if}
     <label>{tr`Theme`}
       <select value={app.theme} onchange={(e) => app.setTheme(e.currentTarget.value)}>

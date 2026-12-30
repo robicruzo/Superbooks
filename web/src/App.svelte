@@ -15,6 +15,7 @@
   import Vocab from "./lib/Vocab.svelte";
   import Settings from "./lib/Settings.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
+  import Preview from "./lib/Preview.svelte";
   import Papers from "./lib/Papers.svelte";
   import Programming from "./lib/Programming.svelte";
   import SectionPage from "./lib/SectionPage.svelte";
@@ -23,6 +24,7 @@
 
   let menu = $state(false);
   let searching = $state(false);
+  let over = $state(0);      // how tall what's over a preview is
   const folder = $derived(app.route[0] === "folder" ? app.route.slice(1).join("/") : undefined);
   const vocab = $derived(app.route[0] === "vocab");
   const time = $derived(app.route[0] === "time");
@@ -46,11 +48,11 @@
   const chapter = $derived(ready && page?.endsWith(".notes") ? app.book!.chapters.find((c) => `${c.id}.notes` === page) : undefined);
 
   $effect(() => {
-    if (!ready || page === "notes" || page === "missed" || section || chapter) return;
+    if (!ready || !app.preview && (page === "notes" || page === "missed" || chapter) || section) return;
     const last = (!page && tabs.last(bookId!)) || app.saved.last;
     location.replace(`#/${bookId}/${last && app.section(last) ? last : app.book!.start ?? app.sections[0]!.id}`);
   });
-  $effect(() => { if (ready && page && (section || chapter || page === "notes" || page === "missed")) untrack(() => tabs.visit(page)); });
+  $effect(() => { if (ready && !app.preview && page && (section || chapter || page === "notes" || page === "missed")) untrack(() => tabs.visit(page)); });
   $effect(() => { void app.route; menu = false; });
   $effect(() => { if (!notes) untrack(() => { tabs.note = ""; }); });
   $effect(() => { if ((app.slides || app.full) && (!bookId || ready && page && !section)) app.present(false); });
@@ -65,6 +67,7 @@
     const typing = (e.target as HTMLElement).closest("textarea, input, dialog, [contenteditable=true]");
     if (ready && (e.key === "k" && (e.metaKey || e.ctrlKey) || (e.key === "/" && !typing))) { e.preventDefault(); searching = true; return; }
     if (typing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !section) return;
+    if (app.preview && !e.key.startsWith("Arrow")) return;
     if (app.focusing) return;      // the arrows move by sentence there
     if (e.key === "f") { e.preventDefault(); app.focusing = true; return; }
     if (e.key === "d") { e.preventDefault(); app.present(true, true); return; }
@@ -113,8 +116,9 @@
 {:else if !bookId}
   {#key folder}<Library {folder} />{/key}
 {:else if ready}
-  <div class={["shell", { menu, focusing: app.focusing && section, dim: app.focusing && section && !app.clear, big: app.big, slides: app.slides && section, whole: app.full && section, redacted: (app.slides || app.full) && app.redacted, bare: app.cover !== "bars", ends: app.endMark === "last" || app.endMark === "always", ahead: app.endMark === "always", counted: app.endMark === "count", framed: app.framed, recalling: app.recalling, trail: app.trail }]}>
-    <Sidebar current={page ?? ""} onsearch={() => (searching = true)} onfocus={section ? () => { menu = false; app.focusing = true; } : undefined} onpresent={section ? (full) => { menu = false; app.present(true, full); } : undefined} />
+  {#if app.preview}{#key bookId}<Preview bind:height={over} />{/key}{/if}
+  <div style:--strip={app.preview ? `${(tabs.list.length ? 41 : 0) + over}px` : undefined} class={["shell", { menu, unshelved: app.preview, focusing: app.focusing && section, dim: app.focusing && section && !app.clear, big: app.big, slides: app.slides && section, whole: app.full && section, redacted: (app.slides || app.full) && app.redacted, bare: app.cover !== "bars", ends: app.endMark === "last" || app.endMark === "always", ahead: app.endMark === "always", counted: app.endMark === "count", framed: app.framed, recalling: app.recalling, trail: app.trail }]}>
+    <Sidebar current={page ?? ""} onsearch={() => (searching = true)} onfocus={section && !app.preview ? () => { menu = false; app.focusing = true; } : undefined} onpresent={section && !app.preview ? (full) => { menu = false; app.present(true, full); } : undefined} />
     <button class="scrim" aria-label={tr`Close contents`} onclick={() => (menu = false)}></button>
     <main>
       <button class="contents" onclick={() => (menu = true)}>{tr`Contents`}</button>
