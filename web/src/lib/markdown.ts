@@ -6,10 +6,10 @@ import { Cite, citations, cited, citing, papersToCite } from "./citations";
 import { plain } from "./quote";
 import { tr } from "./lang";
 import { acceptCompletion, autocompletion, selectedCompletion, startCompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab, insertNewline } from "@codemirror/commands";
 import { deleteMarkupBackward, insertNewlineContinueMarkupCommand, markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { indentUnit, syntaxTree } from "@codemirror/language";
-import { EditorSelection, EditorState, type Range } from "@codemirror/state";
+import { EditorSelection, EditorState, type Range, type StateCommand } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, keymap, placeholder, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import type { MarkdownParser } from "@lezer/markdown";
@@ -318,6 +318,24 @@ function show(text: string): Node {
   return out;
 }
 
+const newItem = insertNewlineContinueMarkupCommand({ nonTightLists: false });
+/** Enter in a list goes on to the next item, and on an empty item ends the list. An empty first item has no list to end: it stays, and the next one begins under it. */
+export const enter: StateCommand = ({ state, dispatch }) => {
+  const { main } = state.selection, line = state.doc.lineAt(main.head);
+  const mark = /^\s*(?:[-*+]|(\d+)[.)])(?: \[[ xX]\])?(\s*)$/.exec(line.text);
+  let item: SyntaxNode | null = mark && syntaxTree(state).resolveInner(line.from + line.text.search(/\S/), 1);
+  while (item && item.name !== "ListItem") item = item.parent;
+  if (!mark || !item || !main.empty || main.head !== line.to || state.selection.ranges.length > 1 || item.from < line.from || item.prevSibling || item.parent?.parent?.name !== "Document") return newItem({ state, dispatch });
+  // A year at the start of a line isn't a list.
+  if (mark[1]?.length > 3) return insertNewline({ state, dispatch });
+  // The command goes on from an item that isn't empty, so it's given one that has a letter in it for the moment.
+  const filled = state.update({ changes: { from: line.to, insert: mark[2] ? "x" : " x" }, selection: { anchor: line.to + (mark[2] ? 1 : 2) } });
+  return newItem({ state: filled.state, dispatch: (next) => {
+    const letter = filled.state.selection.main.head - 1, without = next.state.changes({ from: letter, to: letter + 1 });
+    dispatch(state.update({ changes: filled.changes.compose(next.changes).compose(without), selection: next.newSelection.map(without), scrollIntoView: true, userEvent: "input" }));
+  } });
+};
+
 const completion = { icons: false, addToOptions: [door], maxRenderedOptions: 40 };
 const attributes = (label: string) => EditorView.contentAttributes.of({ "aria-label": label, spellcheck: "true", autocorrect: "on", autocapitalize: "sentences" });
 const marking = [{ key: "Mod-b", run: wrap("**") }, { key: "Mod-i", run: wrap("*") }];
@@ -335,7 +353,7 @@ export function edit(parent: HTMLElement, text: string, label: string, hint = ""
     indentUnit.of("    "), EditorView.lineWrapping, formatted, attributes(label), tables(cells(from)), diagrams(),
     changed ? [
       history(), placeholder(hint), autocompletion({ override: [links(from), cites, mentions(from), commands], ...completion }),
-      keymap.of([...marking, { key: "Enter", run: insertNewlineContinueMarkupCommand({ nonTightLists: false }) }, { key: "Backspace", run: deleteMarkupBackward }, ...choosing, indentWithTab, ...historyKeymap, ...defaultKeymap]),
+      keymap.of([...marking, { key: "Enter", run: enter }, { key: "Backspace", run: deleteMarkupBackward }, ...choosing, indentWithTab, ...historyKeymap, ...defaultKeymap]),
       EditorView.updateListener.of((u) => { if (u.docChanged) changed(u.state.doc.toString()); }),
     ] : [EditorState.readOnly.of(true), EditorView.editable.of(false)],
   ] }) });
