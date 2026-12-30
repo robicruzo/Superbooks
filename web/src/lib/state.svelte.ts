@@ -49,7 +49,7 @@ class App {
   recast = async (_what: "cut" | "join", _sections: string[]): Promise<void> => {};
   into = "";      // the folder it was brought to
   /** What Calibre's catalogue is showing. */
-  catalogue = $state({ query: "", all: false, by: "added", page: 1 });
+  catalogue = $state({ query: "", all: false, fresh: false, by: "added", page: 1 });
   error = $state("");
   unsaved = $state(false);
   stuck = $state(false);      // the server won't take something you wrote

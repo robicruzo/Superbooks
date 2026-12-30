@@ -43,10 +43,11 @@
   const ready = $derived((books ?? []).filter((b) => b.epub).length);
   const texts = $derived(new Map((books ?? []).map((b) => [b.id, fold([b.title, b.author, b.series, ...b.tags].join("\n"))])));
   // The ones that can be brought in come first.
-  const found = $derived.by(() => {
+  const matching = $derived.by(() => {
     const words = fold(at.query).split(/\s+/).filter(Boolean);
     return (books ?? []).filter((b) => (at.all || b.epub) && words.every((w) => texts.get(b.id)!.includes(w))).sort((a, b) => Number(b.epub) - Number(a.epub) || order[at.by]!(a, b));
   });
+  const found = $derived(at.fresh ? matching.filter((b) => !b.here) : matching);
   const shelf = $derived(onPage([], found, at.page));
   async function turn(to: number, below: boolean) {
     at.page = to;
@@ -90,8 +91,9 @@
     <p role="alert">{problem} <button class="quiet" onclick={load}>{tr`Try again`}</button></p>
   {:else if books}
     <div class="arrange">
-      <span role="status">{at.query.trim() ? many(found.length) : tr`${ready} of ${books.length} have an EPUB`}</span>
+      <span role="status">{at.query.trim() || at.fresh ? many(found.length) : tr`${ready} of ${books.length} have an EPUB`}</span>
       <label class="every"><input type="checkbox" bind:checked={at.all} onchange={() => (at.page = 1)} /> {tr`Show all`}</label>
+      <label class="every"><input type="checkbox" bind:checked={at.fresh} onchange={() => (at.page = 1)} /> {tr`Hide books you have`}</label>
       <span class="sort"><label>{tr`Sort by`} <select bind:value={at.by} onchange={() => (at.page = 1)}><option value="added">{tr`Date added`}</option><option value="title">{tr`Title`}</option><option value="author">{tr`Author`}</option></select></label></span>
     </div>
     {#if found.length}
@@ -106,6 +108,6 @@
         {/each}
       </ul>
       {@render pages(true)}
-    {:else}<p>{at.query.trim() && !at.all ? tr`No book with an EPUB matches.` : at.query.trim() ? tr`No books match.` : tr`No book in Calibre has an EPUB.`}</p>{/if}
+    {:else}<p>{matching.length ? tr`You already have every book that would be here.` : at.query.trim() && !at.all ? tr`No book with an EPUB matches.` : at.query.trim() ? tr`No books match.` : tr`No book in Calibre has an EPUB.`}</p>{/if}
   {/if}
 </main>

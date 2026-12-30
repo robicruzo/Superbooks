@@ -841,6 +841,8 @@ export const AMHARIC: Record<string, string> = {
   "Search Calibre by title, author, series or tag": "Calibre ውስጥ በርዕስ፣ በደራሲ፣ በተከታታይ ወይም በመለያ ይፈልጉ",
   "{0} of {1} have an EPUB": "ከ{1} ውስጥ {0} EPUB አላቸው",
   "Show all": "ሁሉንም ያሳዩ",
+  "Hide books you have": "ያሉዎትን መጻሕፍት ይደብቁ",
+  "You already have every book that would be here.": "እዚህ የሚታዩት መጻሕፍት ሁሉ አስቀድመው አሉዎት።",
   "No EPUB, only {0}": "EPUB የለም፤ {0} ብቻ",
   "No EPUB": "EPUB የለም",
   "In your library": "በቤተ መጻሕፍትዎ ውስጥ አለ",
