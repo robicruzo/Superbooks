@@ -40,7 +40,8 @@
   let line = $state("");
   let asked = false;      // once is enough, if it was waved away
   let choosing = $state(false);      // a goal
-  const quiet = $derived(!stirred && !writing && !choosing && !app.recalling);
+  let shown = $state(false);      // the keys, until ? is pressed again
+  const quiet = $derived(!stirred && !shown && !writing && !choosing && !app.recalling);
   const GOALS = [{ of: 5, unit: "paragraphs" }, { of: 10, unit: "paragraphs" }, { of: 5, unit: "minutes" }, { of: 15, unit: "minutes" }] as const;
   const left = $derived(app.goal?.unit === "minutes" ? Math.ceil((app.goal.of * 60 - app.goal.done) / 60) : 0);
   function choose(goal: (typeof GOALS)[number] | null) {
@@ -311,6 +312,12 @@
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
+  function turnKeys() {
+    shown = !shown && (screen || moves >= 4);
+    if (!shown) moves = Math.max(moves, 4);      // by sentence, they're up for the first few steps too
+    (document.activeElement as HTMLElement | null)?.blur();
+  }
+
   async function turnBig() {
     app.setBig(!app.big);
     moves = 0;
@@ -356,7 +363,7 @@
     if (app.clear && /^(ArrowUp|n|a)$/.test(e.key)) return;
     const act = e.key === "ArrowRight" || e.key === " " && !e.shiftKey ? () => move(1) : e.key === "ArrowLeft" || e.key === " " ? () => move(-1) : e.key === "ArrowUp" ? again
       : e.key === "n" && (now?.kind === "back" || !app.stops && now?.kind === "sentence" && closes(now)) ? () => { writing = true; }
-      : e.key === "a" && asks && now?.kind === "end" ? turnRecall : e.key === "g" ? () => { choosing = true; } : e.key === "p" ? turnStops : e.key === "s" ? () => app.present(!slides) : e.key === "d" ? () => app.present(!full, true)
+      : e.key === "a" && asks && now?.kind === "end" ? turnRecall : e.key === "g" ? () => { choosing = true; } : e.key === "p" ? turnStops : e.key === "?" ? turnKeys : e.key === "s" ? () => app.present(!slides) : e.key === "d" ? () => app.present(!full, true)
       : screen ? (e.key === "r" ? redact : e.key === "t" && app.redacted ? turnTrail : e.key === "+" || e.key === "=" ? () => resize(0.05) : e.key === "-" ? () => resize(-0.05) : undefined) : e.key === "b" ? turnBig : undefined;
     if (act) { e.preventDefault(); if (now || e.key === "s" || e.key === "d") act(); }      // not before the place has been found
   }
@@ -422,6 +429,8 @@
 
 {#snippet choice()}<button onclick={turnStops}><kbd>P</kbd> {app.stops ? tr`don’t stop after paragraphs` : tr`stop after paragraphs`}</button>{/snippet}
 
+{#snippet help()}<button onclick={turnKeys}><kbd>?</kbd> {shown || !screen ? tr`hide the keys` : tr`keep the keys here`}</button>{/snippet}
+
 {#snippet aim()}<button onclick={() => (choosing = true)}><kbd>G</kbd> {app.goal ? tr`change the goal` : tr`set a goal`}</button>{/snippet}
 
 {#if app.goal && !app.goal.met && !app.recalling}
@@ -452,7 +461,7 @@
       <span><kbd>Return</kbd> {app.book!.article ? tr`saves it to this article’s notes` : tr`saves it to this chapter’s notes`}</span>
     </form>
   {:else if app.clear}
-    <p class="keys-list"><kbd>Space</kbd> {app.reveal === "line" ? tr`light a line` : tr`light a sentence`} <button onclick={redact}><kbd>R</kbd> {app.reveal === "line" ? tr`hide the other lines` : tr`hide the other sentences`}</button> {@render aim()} <kbd>+</kbd><kbd>-</kbd> {tr`size`} <kbd>Esc</kbd> {tr`leave`}</p>
+    <p class="keys-list"><kbd>Space</kbd> {app.reveal === "line" ? tr`light a line` : tr`light a sentence`} <button onclick={redact}><kbd>R</kbd> {app.reveal === "line" ? tr`hide the other lines` : tr`hide the other sentences`}</button> {@render aim()} <kbd>+</kbd><kbd>-</kbd> {tr`size`} {@render help()} <kbd>Esc</kbd> {tr`leave`}</p>
   {:else if now?.kind === "back"}
     <p><strong>{tr`What was the point?`}</strong></p>
     <p class="keys-list"><kbd>Space</kbd> {tr`go on`} <kbd>↑</kbd> {tr`read it again`} <kbd>N</kbd> {tr`write it down`} {@render choice()}</p>
@@ -461,7 +470,7 @@
     <p class="keys-list"><kbd>Space</kbd> {app.book!.article ? tr`move it to the archive` : last ? tr`finish` : tr`go on to the next one`} <kbd>Esc</kbd> {tr`stop here`}{#if asks} <button onclick={turnRecall}><kbd>A</kbd> {app.recall ? app.book!.article ? tr`stop asking about articles` : tr`stop asking about sections` : app.book!.article ? tr`ask me what each article was about` : tr`ask me what each section was about`}</button>{/if}</p>
   {:else if now}
     {#if !screen}<p>{now.kind === "whole" ? "\u00a0" : now.left ? now.left === 1 ? tr`1 more sentence in this paragraph` : tr`${now.left} more sentences in this paragraph` : tr`Last sentence of this paragraph`}</p>{/if}
-    {#if screen || moves < 4}<p class="keys-list"><kbd>Space</kbd> {tr`next`} <kbd>←</kbd> {tr`back`} <kbd>↑</kbd> {tr`start of the paragraph`} {@render choice()} {@render aim()} {#if screen}<button onclick={redact}><kbd>R</kbd> {app.reveal === "line" ? app.redacted ? tr`show the other lines` : tr`hide the other lines` : app.redacted ? tr`show the other sentences` : tr`hide the other sentences`}</button>{#if app.redacted} <button onclick={turnTrail}><kbd>T</kbd> {app.trail ? tr`hide what you’ve read too` : tr`show what you’ve read`}</button>{/if} <kbd>+</kbd><kbd>-</kbd> {tr`size`}{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? tr`smaller text` : tr`bigger text`}</button>{/if} <kbd>Esc</kbd> {tr`leave`}</p>{/if}
+    {#if screen || shown || moves < 4}<p class="keys-list"><kbd>Space</kbd> {tr`next`} <kbd>←</kbd> {tr`back`} <kbd>↑</kbd> {tr`start of the paragraph`} {@render choice()} {@render aim()} {#if screen}<button onclick={redact}><kbd>R</kbd> {app.reveal === "line" ? app.redacted ? tr`show the other lines` : tr`hide the other lines` : app.redacted ? tr`show the other sentences` : tr`hide the other sentences`}</button>{#if app.redacted} <button onclick={turnTrail}><kbd>T</kbd> {app.trail ? tr`hide what you’ve read too` : tr`show what you’ve read`}</button>{/if} <kbd>+</kbd><kbd>-</kbd> {tr`size`}{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? tr`smaller text` : tr`bigger text`}</button>{/if} {@render help()} <kbd>Esc</kbd> {tr`leave`}</p>{/if}
   {/if}
 </div>
 {#if now?.slide && now.slide.of > 1 && app.endMark !== "count"}<p class={["part-of", { away: app.countRests && !stirred }]} aria-label={tr`Part ${now.slide.n} of ${now.slide.of} of this paragraph`}>{now.slide.n}/{now.slide.of}</p>{/if}

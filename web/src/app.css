@@ -1008,7 +1008,7 @@ article .word-pop p { margin: 0 0 8px; }
 .annotationLayer .linkAnnotation > a:hover { background: rgb(15 98 155 / .15); }
 .annotationLayer .popupAnnotation { display: none; }
 
-.sheets .pop.bar { flex-wrap: nowrap; width: max-content; }
+.sheets .pop.bar { flex-wrap: wrap; width: max-content; }
 .sheets .pop.bar > * { flex: none; }
 .pdfViewer .marks { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; }
 .marks i { position: absolute; border-bottom: 2px solid var(--edge); background: var(--hl); box-sizing: content-box; }

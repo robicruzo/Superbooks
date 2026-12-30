@@ -59,7 +59,7 @@ export function serve(port: number, home = defaultHome()) {
   const articles = new Articles(join(home, "articles"));
   const notes = new Notes(join(home, "notes"));
   const pdfs = new Pdfs(join(home, "papers"));
-  const open = new Map<string, { at: number; book: Book }>(), outlines = new Map<string, { at: number; book: Outline }>();
+  const open = new Map<string, { at: number; book: Book }>(), outlines = new Map<string, { at: number; book: Promise<Outline | null> }>();
   const bookFile = (id: string) => (/^[\w-]+$/.test(id) ? Bun.file(id.startsWith("article-") ? articles.file(id) : join(shelf, id, "book.json")) : null);
 
   let since = 0, later: Timer | undefined;
@@ -85,17 +85,18 @@ export function serve(port: number, home = defaultHome()) {
     return book;
   }
 
-  /** What there is to know of a book without its text. */
+  /** What there is to know of a book without its text. Asked for twice at once, the book is read once. */
   async function about(id: string): Promise<Outline | null> {
     const file = bookFile(id);
     if (file && !(await file.exists())) return null;
     const at = file?.lastModified ?? 0, hit = outlines.get(id);
     if (file && hit?.at === at) return hit.book;
-    const book = await load(id, false);
-    if (!book) return null;
-    const short = outline(book);
-    if (file) outlines.set(id, { at, book: short });
-    return short;
+    const book = load(id, false).then((b) => b && outline(b));
+    if (!file) return book;
+    const kept = { at, book }, drop = () => { if (outlines.get(id) === kept) outlines.delete(id); };
+    outlines.set(id, kept);
+    book.then((b) => { if (!b) drop(); }, drop);      // one that couldn't be read is tried again
+    return book;
   }
 
   const finder = new Finder(home, store, notes, load, about, () => [

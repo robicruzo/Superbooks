@@ -6,7 +6,7 @@
   import type { Highlight, Span } from "../../../server/types";
   import { tr, word as named } from "./lang";
   import PaperNotes from "./PaperNotes.svelte";
-  import { joined, plain } from "./quote";
+  import { cited, joined, plain } from "./quote";
   import { app, COLORS, laid, save } from "./state.svelte";
   import { tabs } from "./tabs.svelte";
 
@@ -25,6 +25,7 @@
   let picked = $state.raw<{ spans: Span[]; at: Place } | null>(null);
   let editing = $state<{ id: string; at: Place } | null>(null);
   const edited = $derived(editing && highlights.find((h) => h.id === editing!.id));
+  let told = $state.raw<{ copied: boolean; at: Place } | null>(null), hush: ReturnType<typeof setTimeout> | undefined;
   const listed = $derived(inOrder(highlights));
 
   const sheet = (n: number): HTMLElement | undefined => viewer.getPageView(n - 1)?.div;
@@ -173,8 +174,15 @@
   function under({ p, at }: Span): Place {
     const el = sheet(p!)!, [x, y, w, h] = at!.at(-1)!;
     const left = el.offsetLeft + (x + w / 2) * el.clientWidth;
-    return { x: Math.min(Math.max(left, box.scrollLeft + 206), box.scrollLeft + box.clientWidth - 206), y: el.offsetTop + (y + h) * el.clientHeight + 8 };
+    return { x: left, y: el.offsetTop + (y + h) * el.clientHeight + 8 };
   }
+  /** Puts what opens there under the line, but never past the sides, whatever its width. */
+  const put = (at: Place) => (el: HTMLElement) => {
+    el.style.maxWidth = `${box.clientWidth - 16}px`;
+    const half = el.offsetWidth / 2 + 8, least = box.scrollLeft + half;
+    el.style.left = `${Math.max(least, Math.min(at.x, box.scrollLeft + box.clientWidth - half))}px`;
+    el.style.top = `${at.y}px`;
+  };
   function pick() {
     const spans = selected();
     if (spans) editing = null;
@@ -196,6 +204,16 @@
     const said = `> ${plain(h.spans.map((s) => s.q).join(" "))}\n>\n> [${tr`Page ${h.spans[0]!.p!}`}](#/papers/${paper.id}/${h.section}/${h.id})\n\n`, was = paper.note.trimEnd();
     app.notePaper(paper.id, `${was}${was && "\n\n"}${said}`);
     editing = null; notes = true; written++;
+  }
+
+  /** Copies its words with the citation, to paste in any note. */
+  async function copy(h: Highlight) {
+    const at = under(h.spans.at(-1)!);
+    editing = null;
+    clearTimeout(hush);
+    const copied = await navigator.clipboard.writeText(cited(paper.id, h, tr`Page ${h.spans[0]!.p!}`)).then(() => true, () => false);
+    told = { copied, at };
+    hush = setTimeout(() => (told = null), copied ? 1500 : 5000);
   }
 
   function click(e: MouseEvent) {
@@ -257,13 +275,14 @@
     <div class="sheets" bind:this={box} tabindex="0" onpointerup={(e) => { if (!(e.target as HTMLElement).closest(".pop")) setTimeout(pick); }} onkeyup={(e) => { if (e.shiftKey || e.key === "Shift") pick(); }} onclickcapture={leave} onclick={click}>
       <div class="pdfViewer" bind:this={sheets}></div>
       {#if picked}
-        <div class="pop bar" role="toolbar" aria-label={tr`Highlight`} style:left="{picked.at.x}px" style:top="{picked.at.y}px">
+        <div class="pop bar" role="toolbar" aria-label={tr`Highlight`} {@attach put(picked.at)}>
           {#each COLORS as c}<button class="swatch {c}" aria-label={tr`Highlight in ${named(c)}`} title={tr`Highlight in ${named(c)}`} onpointerdown={(e) => e.preventDefault()} onclick={() => add(c)}></button>{/each}
           <button class="quiet" onpointerdown={(e) => e.preventDefault()} onclick={() => edit(add("yellow"))}>{tr`Add note`}</button>
           <button class="quiet" onpointerdown={(e) => e.preventDefault()} onclick={() => quote(add("yellow"))}>{tr`Quote in notes`}</button>
+          <button class="quiet" onpointerdown={(e) => e.preventDefault()} onclick={() => copy(add("yellow"))}>{tr`Copy cited quote`}</button>
         </div>
       {:else if edited && editing}
-        <div class="pop" role="dialog" aria-label={tr`Edit highlight`} style:left="{editing.at.x}px" style:top="{editing.at.y}px">
+        <div class="pop" role="dialog" aria-label={tr`Edit highlight`} {@attach put(editing.at)}>
           {#key edited.id}<textarea class="grow" rows="3" placeholder={tr`Add a note`} aria-label={tr`Note`} {@attach focus} value={edited.note} oninput={(e) => { edited.note = e.currentTarget.value; keep(edited); }}></textarea>{/key}
           <div class="bar">
             {#each COLORS as c}<button class={["swatch", c, { on: edited.color === c }]} aria-label={tr`Change to ${named(c)}`} title={tr`Change to ${named(c)}`} onclick={() => { edited.color = c; keep(edited, 0); }}></button>{/each}
@@ -271,7 +290,10 @@
             <button class="quiet" onclick={() => (editing = null)}>{tr`Done`}</button>
           </div>
           <button class="quiet" onclick={() => quote(edited)}>{tr`Quote in notes`}</button>
+          <button class="quiet" onclick={() => copy(edited)}>{tr`Copy cited quote`}</button>
         </div>
+      {:else if told}
+        <div class="pop bar" role="status" {@attach put(told.at)}>{told.copied ? tr`Copied` : tr`It couldn’t be copied. Try again.`}</div>
       {/if}
     </div>
     {#if failed}<p class="none over" role="alert">{failed}</p>{:else if !ready}<p class="none over">{tr`Opening…`}</p>{/if}

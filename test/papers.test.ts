@@ -1,3 +1,4 @@
+import { cited } from "../web/src/lib/quote";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -173,4 +174,11 @@ test("a paper is in up to 30 groups", async () => {
   expect(await put("papers/kebede-1999/groups", { groups })).toBe(200);
   expect(await put("groups", { do: "set", tag: "g3", books: ["kebede-1999"] })).toBe(200);
   expect(await put("groups", { do: "set", tag: "more", books: ["kebede-1999"] })).toBe(422);
+});
+
+test("a copied quote cites its paper and leads back to its page", () => {
+  const h = { id: "h1", section: "p.3", spans: [{ q: "Rain *fell*" }, { q: "all day" }] };
+  const text = cited("kebede-1999", h, "Page 3");
+  expect(text).toBe("> Rain \\*fell\\* all day\n>\n> [@kebede-1999], [Page 3](#/papers/kebede-1999/p.3/h1)\n\n");
+  expect(citedIn(text)).toEqual(["kebede-1999"]);
 });

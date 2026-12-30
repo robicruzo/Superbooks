@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serve } from "../server/index";
@@ -35,4 +35,11 @@ test("refuses names in use and places that don't exist", async () => {
   expect(await change({ do: "rename", folder: "Russian", name: "Econ" })).toBe(409);
   for (const bad of [null, {}, { do: "make", folder: "", name: " " }, { do: "make", folder: "", name: "a/b" }, { do: "make", folder: "Nowhere", name: "x" },
     { do: "delete", folder: "" }, { do: "delete", folder: "Nowhere" }, { do: "move", books: { zz: "Econ" } }, { do: "move", books: { a: "Nowhere" } }]) expect(await change(bad)).toBe(400);
+});
+
+test("a book that changed is read again", async () => {
+  const file = join(home, "books", "a", "book.json"), title = async () => (await (await fetch(`${base}/books`)).json() as any[]).find((b) => b.id === "a").title;
+  expect(await title()).toBe("a");
+  writeFileSync(file, (await Bun.file(file).text()).replace('"title":"a"', '"title":"New"')); utimesSync(file, new Date(), new Date(Date.now() + 5000));
+  expect(await title()).toBe("New");
 });

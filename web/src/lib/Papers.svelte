@@ -6,13 +6,13 @@
   import { untrack } from "svelte";
   import { app, go } from "./state.svelte";
   import { tabs } from "./tabs.svelte";
-  import { blankPaper, byline, doisIn, everyone, type Found, type Paper } from "../../../server/papers";
+  import { blankPaper, byline, doiIn, doisIn, everyone, type Found, type Paper } from "../../../server/papers";
 
   let { page, spot = [] }: { page?: string; spot?: string[] } = $props();
   const papers = $derived(app.papers ?? []);
   const open = $derived(page && page !== "add" ? papers.find((p) => p.id === page) : undefined);
 
-  let link = $state(""), busy = $state(false), said = $state(""), had = $state.raw<Paper | null>(null), field = $state<HTMLInputElement>();
+  let busy = $state(false), said = $state(""), had = $state.raw<Paper | null>(null), field = $state<HTMLInputElement>();
   let query = $state(""), room = $state(50), gone = $state.raw<Paper | null>(null);
   let by = $state(localStorage.getItem("papers") ?? "added");
 
@@ -25,12 +25,20 @@
     if ("had" in now) { had = now.had; return null; }
     return now.paper;
   }
-  async function fetchIt(e: Event) {
+  /** The box looks through your papers, unless what's in it is a DOI or a link. Then it adds that one. */
+  const adding = $derived(!!doiIn(query) || /^https?:\/\//i.test(query.trim()));
+  async function enter(e: Event) {
     e.preventDefault();
-    if (!link.trim()) return;
+    if (!adding) { if (query.trim() && shown[0]) go(`papers/${shown[0].id}`); return; }
+    const was = query;
     gone = null;
-    if (await add({ doi: link })) { link = ""; query = ""; picked = []; }
+    if (await add({ doi: was }) && query === was) { query = ""; picked = []; }
     field?.focus();
+  }
+  function keys(e: KeyboardEvent) {
+    if (!field || !(e.key === "k" && (e.metaKey || e.ctrlKey) || (e.key === "/" && !(e.target as HTMLElement).closest("input, textarea, select, [contenteditable]")))) return;
+    e.preventDefault();
+    field.focus(); field.select();
   }
   async function byHand(p: Found) { const now = await add(p); if (now) go(`papers/${now.id}`); }
 
@@ -103,7 +111,7 @@
     if (await app.settle()) location.href = to;
   }
   const shown = $derived.by(() => {
-    const words = fold(query).split(/\s+/).filter(Boolean);
+    const words = fold(adding ? "" : query).split(/\s+/).filter(Boolean);
     return inAll.filter((p) => { const t = fold([p.title, everyone(p.authors), p.within, p.year, p.doi, p.abstract, p.note, ...p.groups ?? []].join("\n")); return words.every((w) => t.includes(w)); }).sort(order[by] ?? order.added);
   });
 </script>
@@ -119,7 +127,7 @@
   {#each odd as o}<p class="none" role="alert">{o.name}: {#if o.id}<a href="#/papers/{o.id}/details">{o.why}</a>{:else}{o.why}{/if}</p>{/each}
 {/snippet}
 
-<svelte:window ondragover={(e) => { if (files(e)) { e.preventDefault(); over = true; } }} ondragleave={(e) => { if (!e.relatedTarget) over = false; }} ondrop={dropped} />
+<svelte:window onkeydown={keys} ondragover={(e) => { if (files(e)) { e.preventDefault(); over = true; } }} ondragleave={(e) => { if (!e.relatedTarget) over = false; }} ondrop={dropped} />
 {#if over}<div class="landing"><p>{open && !open.pdf ? tr`Drop the PDF of this paper` : tr`Drop PDFs to add them`}</p></div>{/if}
 
 {#if open?.pdf && spot[0] !== "details"}
@@ -139,9 +147,10 @@
       <h1>{tr`Papers`}</h1>
       {#if app.papers}
         {#if page}<p class="none">{tr`That paper isn’t here. It may have been deleted.`}</p>{/if}
-        <form class="tools" onsubmit={fetchIt}>
-          <input aria-label={tr`DOI or link`} placeholder={tr`Paste a DOI or a link with one in it`} bind:value={link} bind:this={field} autocomplete="off" spellcheck="false" />
-          <button class="button" disabled={busy || !link.trim()}>{busy ? tr`Fetching…` : tr`Add paper`}</button>
+        <form class="tools" onsubmit={enter}>
+          <input type="search" aria-label={tr`Search your papers, or paste a DOI to add one`} placeholder={tr`Search, or paste a DOI`} bind:value={query} bind:this={field} autocomplete="off" spellcheck="false"
+            oninput={() => { grouping = false; said = ""; had = null; room = 50; }} onkeydown={(e) => { if (e.key === "Escape") { e.preventDefault(); query = said = ""; had = null; } }} />
+          {#if adding || busy}<button class="button" disabled={busy}>{busy ? tr`Fetching…` : tr`Add paper`}</button>{/if}
           <label class="button second pdf">{tr`Add PDFs`}<input type="file" accept="application/pdf,.pdf" multiple onchange={(e) => { const all = [...e.currentTarget.files ?? []]; e.currentTarget.value = ""; void take(all); }} /></label>
         </form>
         {@render news()}
@@ -158,7 +167,6 @@
         {/if}
         <div class="tools">
           {#if papers.length > 1}
-            <input type="search" aria-label={tr`Search your papers`} placeholder={tr`Search your papers`} bind:value={query} />
             <select aria-label={tr`Sort by`} bind:value={by} onchange={() => localStorage.setItem("papers", by)}>
               <option value="added">{tr`Date added`}</option><option value="title">{tr`Title`}</option><option value="author">{tr`Author`}</option><option value="year">{tr`Year`}</option><option value="within">{tr`Journal`}</option>
             </select>
@@ -175,7 +183,7 @@
             </li>
           {/each}
         </ul>
-        {#if !papers.length}<p class="none">{tr`No papers yet. Drop a PDF here or paste a DOI above, and the title, authors and journal are filled in for you.`}</p>{:else if !shown.length}<p class="none">{query.trim() || inAll.length ? tr`No papers match.` : tr`No paper is in all of these.`}</p>{/if}
+        {#if !papers.length}<p class="none">{tr`No papers yet. Drop a PDF here or paste a DOI above, and the title, authors and journal are filled in for you.`}</p>{:else if !shown.length}<p class="none">{query.trim() && !adding || inAll.length ? tr`No papers match.` : tr`No paper is in all of these.`}</p>{/if}
         {#if shown.length > room}<button class="quiet" onclick={() => (room += 200)}>{tr`Show more (${shown.length - room})`}</button>{/if}
         {/if}
       {/if}
