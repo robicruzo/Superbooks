@@ -57,6 +57,15 @@ button { cursor: pointer; }
 /* Library */
 .library { max-width: 1240px; margin: 0 auto; padding: 56px 40px; }
 .library > header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 32px; margin-bottom: 32px; }
+.vine { position: absolute; left: 0; margin-top: -54px; pointer-events: none; fill: none; stroke: var(--plum); stroke-width: 2.6; animation: wither 1.2s ease-in 8.2s forwards; }
+.vine .band { animation: grow 3.2s cubic-bezier(.4, .1, .4, 1) backwards; }
+.vine .other { stroke: var(--strand, var(--orange)); }
+.vine .gap { stroke: var(--paper); stroke-width: 7; }
+.vine .leaf { fill: var(--plum); stroke: none; animation: unfurl .7s ease-out backwards; }
+@keyframes grow { from { clip-path: inset(-20px 100% -20px 0); } to { clip-path: inset(-20px 0 -20px 0); } }
+@keyframes unfurl { from { transform: scale(0); } }
+@keyframes wither { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .vine .leaf { animation: none; } }
 .library h1 { font-size: 34px; line-height: 1.2; }
 .logo { display: block; height: 60px; }
 .library pre { font-size: 15px; padding: 14px 16px; background: var(--side); border-radius: 6px; overflow-x: auto; }
