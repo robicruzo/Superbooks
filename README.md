@@ -94,6 +94,8 @@ Press `A` on the shelf, click **Add book**, or drop an EPUB on the page. It open
 
 To leave out what you don't need, such as the title page or the contents, point at a chapter or section in the sidebar and click its ×. The × on a chapter removes all of it. Notes and the EPUB's cover still work when their pages are removed, and `⌘Z` brings a section back.
 
+To make one page of several sections, click **Select sections** in the sidebar, tick them and click **Join**. A tick on a chapter takes all of it, and Shift-click takes everything in between. The sections have to follow each other. Their headings stay in the text. A whole chapter keeps its name, and numbered sections are named after the first and last, such as "3–5".
+
 **Cover** offers six designs in twelve colors, drawn from the title and author, beside the EPUB's own cover if it has one. The same title, author, design and color always give the same cover. `importer/covers.py` draws them, and also gives a book without a cover one of its own.
 
 If a paragraph came out as the wrong thing, press `C`, move to it with `↑` and `↓`, and press `↵` to say what it is. Where others in the book are set the same way, the menu offers to change those too and lists them first. `⌘Z` takes a change back. Right-clicking a paragraph opens the same menu.

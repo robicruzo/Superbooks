@@ -233,8 +233,13 @@ nav { flex: 1; overflow-y: auto; padding: 10px 10px 24px; }
 .bookmark[aria-pressed="true"] { color: var(--plum); }
 .bookmark[aria-pressed="true"] path { fill: currentColor; }
 @media (hover: hover) { .bookmark[aria-pressed="false"]:not(.open, :focus-visible) { opacity: 0; } .chapline:hover .bookmark { opacity: 1 !important; } }
-.chapline:has(.takeout) .chapter, nav li:has(> .takeout) > a { padding-right: 34px; }
-nav li:has(> .takeout) { position: relative; }
+.chapline:has(.takeout, .pick) .chapter, nav li:has(> :is(.takeout, .pick)) > a { padding-right: 34px; }
+nav li:has(> :is(.takeout, .pick)) { position: relative; }
+.pick { position: absolute; top: 8px; right: 9px; width: 16px; height: 16px; margin: 0; accent-color: var(--plum); }
+.gathered { margin-top: 8px; font: 14.5px/1.4 var(--sans); }
+.gathered p { min-height: 2.8em; margin-bottom: 8px; color: var(--soft); }
+.gathered .button { padding: 7px 12px; }
+.gathered :disabled { opacity: .5; }
 .takeout { position: absolute; top: 2px; right: 3px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--soft); }
 .takeout:hover { color: var(--red); }
 @media (hover: hover) { .takeout:not(:focus-visible) { opacity: 0; } :is(.chapline, nav li):hover > .takeout { opacity: 1; } }

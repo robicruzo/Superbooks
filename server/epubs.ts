@@ -20,9 +20,10 @@ const LIMIT = 4 * 60_000, KEPT = 7 * 24 * 3600_000;
 
 type Place = [spine: number, path: string];
 interface Fix { at: Place[]; kind: Kind }
-/** A section that was removed: where it begins and ends among the pieces of the EPUB, and how many of those there were. */
-interface Cut { cut: [from: number, to: number]; of: number }
-const isCut = (s: Fix | Cut): s is Cut => "cut" in s;
+type Span = [from: number, to: number];
+/** A section that was removed, or some that were joined: where that begins and ends among the pieces of the EPUB, and how many of those there were. */
+type Cut = { cut: Span; of: number } | { join: Span; of: number };
+const isCut = (s: Fix | Cut): s is Cut => "of" in s;
 interface Source {
   blocks: Record<string, { at: Place[]; kind: Kind; was: Kind; said: string | null; sig: string }>;
   text: { same: boolean; missing: number; added: number }; pictures: { name: string; alt: string }[]; look: [string, string][]; language: string;
@@ -204,9 +205,9 @@ export class Epubs {
     return { kind: b.kind, others: others.map((k) => ({ at: holder(k), text: text.get(k) ?? "" })) };
   }
 
-  /** Changes what a block is, with the ones like it, or removes sections, or takes back the last change. Says where that block is now,
-   *  or for a removal the section to go on from. */
-  async correct(id: string, change: { block: string; kind: Kind; all: boolean } | { cut: string[] } | "undo"): Promise<{ at: string | null; sections?: boolean } | null> {
+  /** Changes what a block is, with the ones like it, or removes or joins sections, or takes back the last change. Says where that block is now,
+   *  or for sections the one to go on from. */
+  async correct(id: string, change: { block: string; kind: Kind; all: boolean } | { what: "cut" | "join"; sections: string[] } | "undo"): Promise<{ at: string | null; sections?: boolean } | null> {
     const it = this.all.get(id);
     if (!it || it.state !== "ready") return null;
     let moved: Place | undefined, from: number | undefined;
@@ -214,14 +215,23 @@ export class Epubs {
     if (change === "undo") {
       const last = it.steps.at(-1)?.[0];
       if (!last) return null;
-      if (isCut(last)) from = last.cut[0]; else moved = last.at[0];
+      if (isCut(last)) from = ("cut" in last ? last.cut : last.join)[0]; else moved = last.at[0];
       it.steps = it.steps.slice(0, -1); it.times = it.times.slice(0, -1);
-    } else if ("cut" in change) {
-      const { parts, items } = this.source(id), cut = [...new Set(change.cut)];
-      // Something has to be left.
-      if (!cut.length || !cut.every((s) => Object.hasOwn(parts, s)) || cut.length >= Object.keys(parts).length) return null;
-      from = parts[cut[0]!]![0];
-      it.steps = [...it.steps, cut.map((s) => ({ cut: parts[s]!, of: items }))]; it.times = [...it.times, Date.now()];
+    } else if ("what" in change) {
+      const { parts, items } = this.source(id), cut = [...new Set(change.sections)];
+      if (!cut.length || !cut.every((s) => Object.hasOwn(parts, s))) return null;
+      from = Math.min(...cut.map((s) => parts[s]![0]));
+      const to = Math.max(...cut.map((s) => parts[s]![1])), start = from;
+      if (change.what === "join") {
+        // They have to follow each other, so that the text stays in its order.
+        if (cut.length < 2 || Object.entries(parts).some(([s, [at]]) => at >= start && at < to && !cut.includes(s))) return null;
+        it.steps = [...it.steps, [{ join: [from, to], of: items }]];
+      } else {
+        // Something has to be left.
+        if (cut.length >= Object.keys(parts).length) return null;
+        it.steps = [...it.steps, cut.map((s) => ({ cut: parts[s]!, of: items }))];
+      }
+      it.times = [...it.times, Date.now()];
     } else {
       const { blocks } = this.source(id), b = blocks[change.block];
       if (!b) return null;

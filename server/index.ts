@@ -222,8 +222,8 @@ export function serve(port: number, home = defaultHome()) {
     }
     if (method !== "PUT") return missing();
     const body = await req.json().catch(() => null) as any;
-    if (item === "cut" && Array.isArray(body?.sections) && body.sections.every(isText)) {
-      const done = await epubs.correct(id, { cut: body.sections }).catch((e) => { console.error("Import:", e); return null; });
+    if ((item === "cut" || item === "join") && Array.isArray(body?.sections) && body.sections.every(isText)) {
+      const done = await epubs.correct(id, { what: item, sections: body.sections }).catch((e) => { console.error("Import:", e); return null; });
       return done ? json({ ...done, now: await epubs.info(id, twin) }) : json({ error: "Not changed" }, 409);
     }
     if (item === "undo" || item === "fix" && isText(body?.block) && BLOCKS.includes(body.kind)) {

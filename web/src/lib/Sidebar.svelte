@@ -41,14 +41,32 @@
   /** Takes sections out of a preview, and goes on to the next one that could go. */
   async function remove(e: MouseEvent, sections: string[]) {
     const all = () => [...nav.querySelectorAll<HTMLElement>(".takeout")], at = all().indexOf(e.currentTarget as HTMLElement);
-    await app.cut(sections);
+    await app.recast("cut", sections);
     await tick();
     (all()[at] ?? all().at(-1))?.focus({ preventScroll: true });
   }
+  /** Sections of a preview that are ticked, to be joined or removed together. */
+  let picking = $state(false), picked = $state<string[]>([]), from = "";
+  const ids = $derived(app.sections.map((s) => s.id));
+  const chosen = $derived(ids.filter((id) => picked.includes(id)));
+  const together = $derived(ids.indexOf(chosen.at(-1) ?? "") - ids.indexOf(chosen[0] ?? "") === chosen.length - 1);
+  function pick(e: MouseEvent, sections: string[]) {
+    const on = (e.currentTarget as HTMLInputElement).checked;
+    let some = sections;
+    // With Shift, all from the last one to this one.
+    if (e.shiftKey && ids.includes(from)) { const all = [from, ...sections].map((s) => ids.indexOf(s)); some = ids.slice(Math.min(...all), Math.max(...all) + 1); }
+    from = sections[0]!;
+    picked = on ? [...picked, ...some] : picked.filter((s) => !some.includes(s));
+  }
+  function unpick() { picking = false; picked = []; from = ""; }
+  async function use(what: "cut" | "join") { const sections = chosen; unpick(); await app.recast(what, sections); }
 </script>
 
+<svelte:window onkeydown={(e) => { if (picking && e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); unpick(); } }} />
+
 {#snippet takeout(title: string, sections: string[])}
-  {#if app.preview && sections.length < app.sections.length}<button class="takeout" aria-label={tr`Remove ${title}`} title={tr`Remove`} onclick={(e) => remove(e, sections)}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg></button>{/if}
+  {#if picking}<input class="pick" type="checkbox" aria-label={tr`Select ${title}`} checked={sections.every((s) => picked.includes(s))} indeterminate={sections.some((s) => picked.includes(s)) && !sections.every((s) => picked.includes(s))} onclick={(e) => pick(e, sections)} />
+  {:else if app.preview && sections.length < app.sections.length}<button class="takeout" aria-label={tr`Remove ${title}`} title={tr`Remove`} onclick={(e) => remove(e, sections)}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg></button>{/if}
 {/snippet}
 
 <aside>
@@ -74,6 +92,12 @@
     {#if onfocus}<button class="find" onclick={onfocus}><span>{tr`Read one sentence at a time`}</span><kbd>F</kbd></button>{/if}
     {#if onpresent}<button class="find" onclick={() => onpresent(true)}><span>{tr`Read the page full screen`}</span><kbd>D</kbd></button>
     <button class="find" onclick={() => onpresent(false)}><span>{tr`Read as slides`}</span><kbd>S</kbd></button>{/if}
+    {#if app.preview && ids.length > 1}
+      {#if picking}<div class="gathered"><p role="status">{!chosen.length ? tr`Tick the sections to join. Shift-click ticks all in between.` : together ? chosen.length === 1 ? tr`1 section selected` : tr`${chosen.length} sections selected` : tr`To be joined, sections have to follow each other.`}</p>
+        <button class="button" disabled={chosen.length < 2 || !together} onclick={() => use("join")}>{tr`Join`}</button>
+        <button class="quiet" disabled={!chosen.length || chosen.length === ids.length} onclick={() => use("cut")}>{tr`Remove`}</button><button class="quiet" onclick={unpick}>{tr`Cancel`}</button></div>
+      {:else}<button class="find" onclick={() => (picking = true)}><span>{tr`Select sections`}</span></button>{/if}
+    {/if}
   </header>
 
   {#if marked.length}

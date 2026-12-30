@@ -823,4 +823,11 @@ export const AMHARIC: Record<string, string> = {
   "Wine": "ወይን ጠጅ",
   "Umber": "ጥቁር ቡኒ",
   "Night": "የሌሊት ጥቁር",
+  "Select sections": "ክፍሎችን ይምረጡ",
+  "Select {0}": "{0} ይምረጡ",
+  "Tick the sections to join. Shift-click ticks all in between.": "የሚዋሃዱትን ክፍሎች ይምረጡ። Shift ይዘው ሲጫኑ በመካከል ያሉት ሁሉ ይመረጣሉ።",
+  "1 section selected": "1 ክፍል ተመርጧል",
+  "{0} sections selected": "{0} ክፍሎች ተመርጠዋል",
+  "To be joined, sections have to follow each other.": "ለመዋሃድ ክፍሎቹ ተከታታይ መሆን አለባቸው።",
+  "Join": "ያዋህዱ",
 };

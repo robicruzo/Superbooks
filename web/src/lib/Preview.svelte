@@ -51,18 +51,18 @@
     if (done.at) go(`${id}/${done.at}`);      // sections that are back are shown
     return null;
   }
-  /** Removes sections, one request after another. */
+  /** Removes or joins sections, one request after another. */
   let last: Promise<unknown> = Promise.resolve();
-  const cut = (sections: string[]) => {
+  const recast = (what: "cut" | "join", sections: string[]) => {
     const now = last.then(async () => {
-      const done = await send("cut", { sections });
-      if (done?.at && !app.section(app.route[1] ?? "")) go(`${id}/${done.at}`);
+      const done = await send(what, { sections });
+      if (done?.at && (what === "join" || !app.section(app.route[1] ?? ""))) go(`${id}/${done.at}`);
     });
     last = now;
     return now;
   };
-  app.cut = cut;
-  async function send(what: "fix" | "undo" | "cut", body: unknown): Promise<{ at: string | null; sections?: boolean } | null> {
+  app.recast = recast;
+  async function send(what: "fix" | "undo" | "cut" | "join", body: unknown): Promise<{ at: string | null; sections?: boolean } | null> {
     busy = true; problem = "";
     const timer = setTimeout(() => (slow = true), 500);
     try {

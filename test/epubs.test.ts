@@ -350,3 +350,31 @@ test("offers the colors that the covers are drawn in", async () => {
   expect(there).toEqual(COLORS.map((c) => [c, SHADES[c]]));
   expect([...py.match(/^DESIGNS = \{.*\}/m)![0].matchAll(/"(\w+)":/g)].map((m) => m[1]!)).toEqual([...DESIGNS]);
 });
+
+test("makes one page of the sections that are chosen, and takes it apart again", async () => {
+  const now = await bring(await epub({
+    "a.xhtml": page(`<h1>Chapter 1</h1>${[1, 2, 3, 4, 5].map((n) => `<h2>${n}</h2><p>Words of ${n}.</p>`).join("")}`),
+    "b.xhtml": page(`<h1>Chapter 2</h1><p>Another.</p>`), "c.xhtml": page(`<h1>Chapter 3</h1><p>The last.</p>`),
+  }));
+  const book = () => get(`/api/books/${now.id}`) as Promise<Book>, join = (...sections: string[]) => put(`/api/imports/${now.id}/join`, { sections });
+  const shape = (b: Book) => b.chapters.map((c) => [c.title, ...c.sections.map((s) => `${s.id} ${s.title}: ${s.blocks.map((x) => said(x)).join("|")}`)]);
+  const was = shape(await book());
+  expect(was[0]!.length).toBe(6);
+  // Some of a chapter. The others keep their addresses.
+  expect(await (await join("c1.4", "c1.2", "c1.3")).json()).toMatchObject({ at: "c1.2", sections: true, now: { text: { same: true }, steps: 1 } });
+  expect(shape(await book())[0]).toEqual(["Chapter 1", was[0]![1]!, "c1.2 2–4: 2|Words of 2.|3|Words of 3.|4|Words of 4.", was[0]![5]!]);
+  // All of it, over what was joined.
+  await join("c1.1", "c1.2", "c1.5");
+  expect(shape(await book())[0]).toEqual(["Chapter 1", "c1.1 Chapter 1: 1|Words of 1.|2|Words of 2.|3|Words of 3.|4|Words of 4.|5|Words of 5."]);
+  // Chapters too.
+  await join("c2.1", "c3.1");
+  expect(shape(await book()).slice(1)).toEqual([["Chapter 2", "c2.1 Chapter 2: Another.|Chapter 3|The last."]]);
+  for (let n = 0; n < 3; n++) await put(`/api/imports/${now.id}/undo`);
+  expect(shape(await book())).toEqual(was);
+  // Only what follows each other, unless what was between is gone.
+  for (const bad of [["c1.1"], ["c1.1", "c1.3"], ["c1.1", "c7.1"]]) expect((await join(...bad)).status).toBe(409);
+  await cut(now.id, ["c1.1"]); await cut(now.id, ["c1.3"]);
+  expect((await book()).chapters[0]!.sections.map((s) => s.id)).toEqual(["c1.2", "c1.4", "c1.5"]);
+  expect((await (await join("c1.2", "c1.4", "c1.5")).json() as any).now.text.same).toBe(true);
+  expect(shape(await book())[0]).toEqual(["Chapter 1", "c1.2 Chapter 1: 2|Words of 2.|4|Words of 4.|5|Words of 5."]);
+});

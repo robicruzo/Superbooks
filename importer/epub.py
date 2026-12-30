@@ -430,11 +430,14 @@ class Maker:
         self.items, self.terms, self.lost, self.figs = self.pages.items, {}, [], {}
         (self.out / "fig").mkdir(parents=True, exist_ok=True)
         if not any(i.what == "text" for i in self.items): raise Problem("empty")
-        self.fixed, self.cut = {}, set()
+        self.fixed, self.cut, self.joins = {}, set(), []
         for f in fixes:
             # Sections that aren't wanted, by the places of what's in them. Those hold as long as the EPUB is read the same.
             if "cut" in f:
                 if f["of"] == len(self.items): self.cut.update(range(*f["cut"]))
+            # And sections that are to be one page.
+            elif "join" in f:
+                if f["of"] == len(self.items): self.joins.append(f["join"])
             elif f["kind"] in KINDS: self.fixed[f["spine"], f["path"]] = f["kind"]
         for i in self.items:
             if i.what != "text": continue
@@ -655,21 +658,51 @@ class Maker:
 
     # -- blocks
 
+    def join(self):
+        """Which entries of the plan go on in the page before them, and what a page that was joined is called."""
+        within, called, spans = set(), {}, []
+        for a, b in sorted(self.joins):
+            if spans and a < spans[-1][1]: spans[-1][1] = max(b, spans[-1][1])
+            else: spans.append([a, b])
+        plan, ends = self.plan, [p[0] for p in self.plan[1:]] + [len(self.items)]
+        live = lambda k: plan[k][0] < ends[k] and not self.cut.issuperset(range(plan[k][0], ends[k]))
+        for a, b in spans:
+            inside = [k for k, p in enumerate(plan) if a <= p[0] < b]
+            if not any(live(k) for k in inside): continue
+            top = next(k for k in range(inside[0], -1, -1) if plan[k][1] == "chapter")
+            all_ = [k for k in range(top, next((k for k in range(top + 1, len(plan)) if plan[k][1] == "chapter"), len(plan))) if live(k)]
+            if set(all_) <= set(inside):
+                # A whole chapter keeps its name, and those of its sections stay in the text.
+                lead = top if top in inside else inside[0]
+                if lead != top: called[lead] = plan[top][2]
+            else:
+                bare = lambda k: self.title(plan[k][2], self.items[plan[k][0]:ends[k]], plan[k][3])[1] == ends[k] - plan[k][0]
+                lead = next((k for k in inside if live(k) and not (k == top and bare(k))), inside[0])
+                first, last = (plan[k][2].strip("[](). ") for k in (lead, [k for k in inside if live(k)][-1]))
+                if first != last and NUMBER.fullmatch(first) and NUMBER.fullmatch(last): called[lead] = f"{first}–{last}"
+            within.update(k for k in inside if k > lead)
+        return within, called
+
     def write(self):
         chapters, self.where, self.source, self.dest, self.parts, counts = [], {}, {}, [], {}, Counter()
         self.styles = Counter(i.sig for i in self.items if i.what == "text")
+        within, called = self.join()
         for k, (at, what, title, part, deep) in enumerate(self.plan):
-            end = self.plan[k + 1][0] if k + 1 < len(self.plan) else len(self.items)
-            got = self.items[at:end]; title, skip = self.title(title, got, part)
+            to = k + 1
+            while k not in within and to in within: to += 1
+            end = self.plan[to][0] if to < len(self.plan) else len(self.items)
+            got = self.items[at:end]; title, skip = (called[k], 0) if k in called else self.title(title, got, part)
             if what == "chapter": chapters.append({"id": f"c{len(chapters) + 1}", "label": "", "title": title, "part": part, "epigraph": None, "sections": []})
             c = chapters[-1]
             # What's left keeps its address when a section before it goes.
-            if at < end and self.cut.issuperset(range(at, end)):
-                counts[c["id"]] += 1
-                for i in got: self.leave(i)
+            only = len(got) == skip and k + 1 < len(self.plan) and self.plan[k + 1][1] == "section"
+            if k in within or at < end and self.cut.issuperset(range(at, end)):
+                counts[c["id"]] += not only
+                if k not in within:
+                    for i in got: self.leave(i)
                 continue
             # A chapter that opens with its first section, or an entry for a place with nothing in it.
-            if len(got) == skip and k + 1 < len(self.plan) and self.plan[k + 1][1] == "section":
+            if only:
                 if what == "section": self.plan[k + 1][2] = f"{title}: {self.plan[k + 1][2]}"
                 self.dest += [i.text for i in got]
                 nxt = f"{c['id']}.{counts[c['id']] + 1}"
