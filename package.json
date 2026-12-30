@@ -24,6 +24,7 @@
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@types/bun": "^1.5.0",
     "pdfjs-dist": "6.5.438",
+    "pele": "1.13.0",
     "svelte": "^5.63.0",
     "svelte-check": "^4.8.2",
     "typescript": "5",

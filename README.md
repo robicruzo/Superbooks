@@ -283,10 +283,11 @@ Each chapter has a notes page that takes Markdown and formats it as you type. A 
 - `# ` starts a heading, `- ` or `1. ` a list, `- [ ] ` a checkbox, and `> ` a quote. `Tab` indents a list item.
 - `⌘B` is bold and `⌘I` italics. Paste a link over selected words to link them.
 - `@` and part of a title or author lists your books. `Enter` links to the book. `Tab` goes inside it, to its chapters, its passages and your highlights in it; type to narrow them down. A highlight goes in as a quote, with a link to its place in the book.
-- `/`, at the start of a line or after a space, opens a menu of what you can put in. For now that's a table. `Tab` goes to the next cell and adds a row after the last one, `Enter` goes down, and `Shift+Enter` starts a new line in the cell. Point at a table to add a row or column with **+**, or to move, copy, clear or delete one with its handle. It's saved as an ordinary Markdown table.
+- `/`, at the start of a line or after a space, opens a menu of what you can put in. In a table, `Tab` goes to the next cell and adds a row after the last one, `Enter` goes down, and `Shift+Enter` starts a new line in the cell. Point at a table to add a row or column with **+**, or to move, copy, clear or delete one with its handle. It's saved as an ordinary Markdown table.
+- **Diagram** in the same menu puts in a small flowchart, written as [Mermaid](https://mermaid.js.org). It's drawn under its text as you write, and in place of it once you leave (`Esc` goes to the line below). Click it to change it. Flowcharts, sequences, timelines, mind maps, charts and Mermaid's other kinds all work, and it's saved as an ordinary `mermaid` code block. [Pele](https://pele.run) draws it, and pictures from the web are left out.
 - `[[` opens a list of your notes, books, chapters and passages. Keep typing to narrow it down, then press `Enter` to put in the link. It's saved as an ordinary Markdown link.
 - **Linked from**, under a chapter's notes, lists the notes elsewhere that link to that chapter. **All notes** on a book begins with every note elsewhere that mentions it.
-- Tables and pictures stay as plain Markdown.
+- Pictures stay as plain Markdown.
 
 ## The Notes page
 

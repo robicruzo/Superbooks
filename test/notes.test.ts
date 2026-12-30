@@ -90,6 +90,12 @@ test("colors code by its language", () => {
   for (const lang of ["", "constructor", "klingon"]) expect(colors("let x = 1", lang)).toEqual([]);
 });
 
+test("a search finds a diagram's words, without its fences", async () => {
+  await write("Drawn", "```mermaid\nflowchart LR\n    A[Gondar] --> B[Magdala]\n```\n");
+  const [hit] = await get<{ to: string; text: [string, boolean][] }[]>("vault?q=magdala");
+  expect(hit!.text.map(([t]) => t).join("").trim()).toBe("flowchart LR\n    A[Gondar] --> B[Magdala]");
+});
+
 test("a search shows a table's words without its bars", async () => {
   await write("Tabled", "| Ruler | Years |\n| --- | --- |\n| **Tewodros** II | 1855<br>to 1868 |\n|  | a \\| b |\n");
   const [hit] = await get<{ to: string; text: [string, boolean][] }[]>("vault?q=tewodros");

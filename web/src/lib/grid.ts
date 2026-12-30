@@ -345,15 +345,20 @@ function enter(view: EditorView, s: Spot, at: (t: Table) => At, edge: Edge): boo
   return true;
 }
 
-/** Puts an empty table where the cursor is, in place of what's between these points, and goes into its first cell. */
-export function newTable(view: EditorView, from: number, to: number) {
+/** Puts a table or a diagram where the cursor is, in place of what's between these points, on lines of its own. Gives back where it begins. */
+export function place(view: EditorView, from: number, to: number, text: string, cursor = 0): number {
   const { doc } = view.state, line = doc.lineAt(from), rest = doc.sliceString(line.from, from) + doc.sliceString(to, line.to);
   const alone = /^[\s>]*([-*+]|\d+[.)])?\s*$/.test(rest), above = alone ? line.number > 1 && doc.line(line.number - 1).text.trim() : rest;
   const next = line.number < doc.lines ? doc.line(line.number + 1) : null;
   const before = (alone ? "" : "\n") + (above ? "\n" : ""), after = !next ? "\n\n" : next.text.trim() || next.number === doc.lines ? "\n" : "";
   const kept = alone ? "" : rest.trimEnd(), at = line.from + kept.length + before.length;
-  view.dispatch({ changes: { from: line.from, to: line.to, insert: kept + before + writeTable(blankTable(3, 2)) + after }, selection: { anchor: at }, userEvent: "input.complete", scrollIntoView: true });
-  const s = spots(view.state).find((s) => s.from === at);
+  view.dispatch({ changes: { from: line.from, to: line.to, insert: kept + before + text + after }, selection: { anchor: at + cursor }, userEvent: "input.complete", scrollIntoView: true });
+  return at;
+}
+
+/** Puts in an empty table, and goes into its first cell. */
+export function newTable(view: EditorView, from: number, to: number) {
+  const at = place(view, from, to, writeTable(blankTable(3, 2))), s = spots(view.state).find((s) => s.from === at);
   if (s) enter(view, s, () => [0, 0], "start");
 }
 

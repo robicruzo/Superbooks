@@ -1,5 +1,6 @@
 /** The notes page: Markdown that is formatted as it's typed. A line shows its symbols only while the cursor is on it. */
 import { type Cells, inTable, newTable, tables } from "./grid";
+import { diagrams, drawn, newDiagram } from "./figures";
 import { plain } from "./quote";
 import { tr } from "./lang";
 import { acceptCompletion, autocompletion, selectedCompletion, startCompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
@@ -93,13 +94,14 @@ function dress(view: EditorView): DecorationSet {
     } else if (name === "HorizontalRule") {
       if (!lineOn(node.from)) cut(node.from, node.to, rule);
     } else if (name === "FencedCode") {
+      if (drawn(state, node.from)) return false;
       const code = node.node.getChild("CodeText"), language = node.node.getChild("CodeInfo");
       if (code && language && code.to - code.from < 50_000) {
         for (const [a, b, kind] of colors(doc.sliceString(code.from, code.to), doc.sliceString(language.from, language.to).split(/[\s{,]/)[0]!)) out.push(Decoration.mark({ class: kind }).range(code.from + a, code.from + b));
       }
       const open = touched(node.from, node.to), last = doc.lineAt(node.to);
       lines(node.from, node.to, (at, end) => {
-        out.push(Decoration.line({ class: "md-pre" }).range(at));
+        out.push(Decoration.line({ class: "md-pre", attributes: { spellcheck: "false" } }).range(at));
         if (!open && (at <= node.from || (at === last.from && /^\s*(`{3,}|~{3,})\s*$/.test(last.text)))) cut(Math.max(at, node.from), end);
       });
       return false;
@@ -178,10 +180,16 @@ const wrap = (mark: string) => (view: EditorView) => {
   return true;
 };
 
+/** Whether this is code, a diagram or a link, where the lists don't open. */
+function unwritten(state: EditorState, pos: number) {
+  for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1); n; n = n.parent) if (/Code|^URL$|^Link$/.test(n.name)) return true;
+  return false;
+}
+
 /** After "[[", what the note can link to. The link itself is written the usual Markdown way, so it works wherever Markdown does. */
 const links = (from: string) => async (c: CompletionContext): Promise<CompletionResult | null> => {
   const typed = c.matchBefore(/\[\[[^[\]\n]*$/);
-  if (!typed) return null;
+  if (!typed || unwritten(c.state, typed.from)) return null;
   const abort = new AbortController();
   c.addEventListener("abort", () => abort.abort());
   const found: Target[] = await fetch(`/api/targets?${new URLSearchParams({ q: typed.text.slice(2), from })}`, { signal: abort.signal }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
@@ -204,7 +212,7 @@ function mentions(from: string, cell = false) {
     const line = c.state.doc.lineAt(c.pos), before = c.state.sliceDoc(line.from, c.pos);
     const within = inside ? before.lastIndexOf(inside.at) : -1, at = within >= 0 ? within : before.search(/(?<![\p{L}\p{N}_.@/`])@(?!\s)[^@[\]]{0,60}$/u);
     if (at < 0) return null;
-    for (let n: ReturnType<ReturnType<typeof syntaxTree>["resolveInner"]> | null = syntaxTree(c.state).resolveInner(line.from + at, 1); n; n = n.parent) if (/Code|^URL$|^Link$/.test(n.name)) return null;
+    if (unwritten(c.state, line.from + at)) return null;
     const q = before.slice(at + (within >= 0 ? inside!.at.length : 1)), start = line.from + at;
     const abort = new AbortController();
     c.addEventListener("abort", () => abort.abort());
@@ -254,8 +262,8 @@ const door = { position: 90, render(m: Mention, _: EditorState, view: EditorView
 function commands(c: CompletionContext): CompletionResult | null {
   const typed = c.matchBefore(/(?<!\S)\/\p{L}*$/u);
   if (!typed) return null;
-  for (let n: ReturnType<ReturnType<typeof syntaxTree>["resolveInner"]> | null = syntaxTree(c.state).resolveInner(typed.from, 1); n; n = n.parent) if (/Code|^URL$|^Link$/.test(n.name)) return null;
-  const all = [{ label: tr`Table`, name: "table", run: newTable }], q = typed.text.slice(1).toLowerCase();
+  if (unwritten(c.state, typed.from)) return null;
+  const all = [{ label: tr`Table`, name: "table", run: newTable }, { label: tr`Diagram`, name: "diagram", run: newDiagram }], q = typed.text.slice(1).toLowerCase();
   const options = all.filter((o) => [o.label.toLowerCase(), o.name].some((n) => n.startsWith(q))).map((o): Completion => ({ label: o.label, apply: (view, _, from, to) => o.run(view, from, to) }));
   return options.length ? { from: typed.from, filter: false, options } : null;
 }
@@ -307,7 +315,7 @@ export function edit(parent: HTMLElement, text: string, label: string, hint = ""
   return new EditorView({ parent, state: EditorState.create({ doc: text, extensions: [
     // Without these, a line under a dash would turn into a heading, and an indented one into code.
     markdown({ base: markdownLanguage, completeHTMLTags: false, addKeymap: false, extensions: [{ remove: ["SetextHeading", "IndentedCode", "HTMLBlock"] }] }),
-    indentUnit.of("    "), EditorView.lineWrapping, formatted, attributes(label), tables(cells(from)),
+    indentUnit.of("    "), EditorView.lineWrapping, formatted, attributes(label), tables(cells(from)), diagrams(),
     changed ? [
       history(), placeholder(hint), autocompletion({ override: [links(from), mentions(from), commands], ...completion }),
       keymap.of([...marking, { key: "Enter", run: insertNewlineContinueMarkupCommand({ nonTightLists: false }) }, { key: "Backspace", run: deleteMarkupBackward }, ...choosing, indentWithTab, ...historyKeymap, ...defaultKeymap]),
