@@ -4,4 +4,4 @@
 export const joined = (lines: string[]) => lines.reduce((all, l) => (/\p{L}-$/u.test(all) && /^\p{Ll}/u.test(l.trimStart()) ? all.slice(0, -1) + l.trimStart() : `${all} ${l}`.trimEnd()), "").replace(/\u00ad/g, "").replace(/\s+/g, " ").trim();
 
 /** Words as they are, with nothing in them taken for Markdown. */
-export const plain = (s: string) => s.replace(/[\\`*_[\]<~]/g, "\\$&").replace(/^(#|[-+](?=\s)|\d+(?=[.)]\s))/, (m) => (/\d/.test(m) ? m : `\\${m}`)).replace(/^(\d+)([.)]\s)/, "$1\\$2");
+export const plain = (s: string) => s.replace(/[\\`*_[\]<~$]/g, "\\$&").replace(/^(#|[-+](?=\s)|\d+(?=[.)]\s))/, (m) => (/\d/.test(m) ? m : `\\${m}`)).replace(/^(\d+)([.)]\s)/, "$1\\$2");

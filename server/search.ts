@@ -329,7 +329,7 @@ const unlinked = (body: string) => body.replace(/\[((?:\\.|[^\]\\])*)\]\([^)\s]*
 const untabled = (body: string) => body.replace(/^ {0,3}\|.*$/gm, (line) => (isRules(line) ? "" : cellsOf(line).filter(Boolean).join(", ").replace(/\n/g, " ")));
 
 /** A note without its Markdown. */
-const bare = (body: string) => unlinked(untabled(body.replace(/^ *(`{3,}|~{3,}).*$/gm, ""))).replace(/^#+ /gm, "").replace(/\\([^\w\s])|\*\*|__|`/g, (_, kept: string = "") => kept);
+const bare = (body: string) => unlinked(untabled(body.replace(/^ *(`{3,}|~{3,}|\$\$ *$).*$/gm, ""))).replace(/^#+ /gm, "").replace(/\\([^\w\s])|\*\*|__|`/g, (_, kept: string = "") => kept);
 
 /** A few words of a passage, from the ones looked for. */
 function opening(text: string, q: Query): string {

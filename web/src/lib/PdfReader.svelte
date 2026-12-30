@@ -72,7 +72,8 @@
         if (gone) return;
         if (number(spot[0])) show(spot); else if (kept.last) show([kept.last, kept.at ?? ""]);
         ready = true;
-        box.focus({ preventScroll: true });
+        // Not from under someone who's already writing in the notes.
+        if (!document.activeElement?.closest("input, textarea, [contenteditable]")) box.focus({ preventScroll: true });
       } catch { if (!gone) failed = tr`This PDF couldn’t be opened. You can put another copy in its place from the paper’s details.`; }
     })();
     // A page that fits keeps fitting.

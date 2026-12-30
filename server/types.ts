@@ -160,3 +160,7 @@ export interface Target {
 export interface Backlink { to: string; name: string; book: string; line: string }
 /** The notes outside the books: the path of each, its folders, and the pinned ones. A pinned folder ends in a slash. */
 export interface Vault { notes: string[]; folders: string[]; pins: string[]; books?: { id: string; title: string }[] }
+
+/** An equation in a note, and how it was drawn. Sizes are in ems. "depth" is how far it goes below the line that words stand on. */
+export type Drawn = { svg: string; width: number; height: number; depth: number } | { error: string };
+export type Equation = [source: string, block: boolean];

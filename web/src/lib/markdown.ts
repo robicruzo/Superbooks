@@ -1,6 +1,7 @@
 /** The notes page: Markdown that is formatted as it's typed. A line shows its symbols only while the cursor is on it. */
 import { type Cells, inTable, newTable, tables } from "./grid";
-import { diagrams, drawn, newDiagram } from "./figures";
+import { diagrams, drawn, newDiagram, newEquation } from "./figures";
+import { Formula, formula, inlineMath, math } from "./math";
 import { plain } from "./quote";
 import { tr } from "./lang";
 import { acceptCompletion, autocompletion, selectedCompletion, startCompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
@@ -93,6 +94,13 @@ function dress(view: EditorView): DecorationSet {
       else out.push(Decoration.mark({ class: "md-mark" }).range(node.from, end));
     } else if (name === "HorizontalRule") {
       if (!lineOn(node.from)) cut(node.from, node.to, rule);
+    } else if (name === "Math") {
+      if (touched(node.from, node.to)) out.push(Decoration.mark({ class: "md-code", attributes: { spellcheck: "false" } }).range(node.from, node.to));
+      else cut(node.from, node.to, Decoration.replace({ widget: new Formula(doc.sliceString(node.from + 1, node.to - 1)) }));
+      return false;
+    } else if (name === "MathBlock") {
+      if (!drawn(state, node.from)) lines(node.from, node.to, (at) => out.push(Decoration.line({ class: "md-pre", attributes: { spellcheck: "false" } }).range(at)));
+      return false;
     } else if (name === "FencedCode") {
       if (drawn(state, node.from)) return false;
       const code = node.node.getChild("CodeText"), language = node.node.getChild("CodeInfo");
@@ -180,9 +188,9 @@ const wrap = (mark: string) => (view: EditorView) => {
   return true;
 };
 
-/** Whether this is code, a diagram or a link, where the lists don't open. */
+/** Whether this is code, math, a diagram or a link, where the lists don't open. */
 function unwritten(state: EditorState, pos: number) {
-  for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1); n; n = n.parent) if (/Code|^URL$|^Link$/.test(n.name)) return true;
+  for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1); n; n = n.parent) if (/Code|^Math|^URL$|^Link$/.test(n.name)) return true;
   return false;
 }
 
@@ -263,14 +271,14 @@ function commands(c: CompletionContext): CompletionResult | null {
   const typed = c.matchBefore(/(?<!\S)\/\p{L}*$/u);
   if (!typed) return null;
   if (unwritten(c.state, typed.from)) return null;
-  const all = [{ label: tr`Table`, name: "table", run: newTable }, { label: tr`Diagram`, name: "diagram", run: newDiagram }], q = typed.text.slice(1).toLowerCase();
-  const options = all.filter((o) => [o.label.toLowerCase(), o.name].some((n) => n.startsWith(q))).map((o): Completion => ({ label: o.label, apply: (view, _, from, to) => o.run(view, from, to) }));
+  const all = [{ label: tr`Table`, names: ["table"], run: newTable }, { label: tr`Diagram`, names: ["diagram"], run: newDiagram }, { label: tr`Equation`, names: ["equation", "math"], run: newEquation }], q = typed.text.slice(1).toLowerCase();
+  const options = all.filter((o) => [o.label.toLowerCase(), ...o.names].some((n) => n.startsWith(q))).map((o): Completion => ({ label: o.label, apply: (view, _, from, to) => o.run(view, from, to) }));
   return options.length ? { from: typed.from, filter: false, options } : null;
 }
 
 // In a cell only words are formatted: a dash or a number at its start isn't a list.
 const inline = { remove: ["LinkReference", "IndentedCode", "FencedCode", "Blockquote", "HorizontalRule", "BulletList", "OrderedList", "ATXHeading", "HTMLBlock", "SetextHeading", "Table", "TaskList"] };
-const words = (markdownLanguage.parser as MarkdownParser).configure(inline);
+const words = (markdownLanguage.parser as MarkdownParser).configure([inline, inlineMath]);
 /** A cell that isn't being written in, as it reads. */
 function show(text: string): Node {
   const out = document.createDocumentFragment();
@@ -291,6 +299,7 @@ function show(text: string): Node {
       if (/^(EmphasisMark|StrikethroughMark|CodeMark)$/.test(n.name)) continue;
       if (n.name === "Escape") say(to, text.slice(n.from + 1, n.to));
       else if (url && marks.length > 1) { const href = text.slice(url.from, url.to); draw(SAFE.test(href) ? within(to, "md-link", href) : to, n, marks[0]!.to, marks[1]!.from); }
+      else if (n.name === "Math") to.appendChild(formula(text.slice(n.from + 1, n.to - 1)));
       else if (n.name === "URL") { const href = webAddress(text.slice(n.from, n.to)); say(SAFE.test(href) ? within(to, "md-link", href) : to, text.slice(n.from, n.to)); }
       else draw(n.name in STYLED ? within(to, STYLED[n.name]!) : to, n, n.from, n.to);
     }
@@ -306,7 +315,7 @@ const attributes = (label: string) => EditorView.contentAttributes.of({ "aria-la
 const marking = [{ key: "Mod-b", run: wrap("**") }, { key: "Mod-i", run: wrap("*") }];
 const choosing = [{ key: "Tab", run: goInto }, { key: "Tab", run: acceptCompletion }];
 const cells = (from: string): Cells => ({ show, follow, edit: (parent, text, label, keys, changed) => new EditorView({ parent, state: EditorState.create({ doc: text, extensions: [
-  markdown({ base: markdownLanguage, completeHTMLTags: false, addKeymap: false, extensions: [inline] }), EditorView.lineWrapping, formatted, attributes(label),
+  markdown({ base: markdownLanguage, completeHTMLTags: false, addKeymap: false, extensions: [inline, inlineMath] }), EditorView.lineWrapping, formatted, attributes(label),
   autocompletion({ override: [links(from), mentions(from, true)], ...completion }),
   keymap.of([...marking, ...choosing]), keys, keymap.of(defaultKeymap), EditorView.updateListener.of(changed),
 ] }) }) });
@@ -314,7 +323,7 @@ const cells = (from: string): Cells => ({ show, follow, edit: (parent, text, lab
 export function edit(parent: HTMLElement, text: string, label: string, hint = "", changed?: (text: string) => void, from = ""): EditorView {
   return new EditorView({ parent, state: EditorState.create({ doc: text, extensions: [
     // Without these, a line under a dash would turn into a heading, and an indented one into code.
-    markdown({ base: markdownLanguage, completeHTMLTags: false, addKeymap: false, extensions: [{ remove: ["SetextHeading", "IndentedCode", "HTMLBlock"] }] }),
+    markdown({ base: markdownLanguage, completeHTMLTags: false, addKeymap: false, extensions: [{ remove: ["SetextHeading", "IndentedCode", "HTMLBlock"] }, math] }),
     indentUnit.of("    "), EditorView.lineWrapping, formatted, attributes(label), tables(cells(from)), diagrams(),
     changed ? [
       history(), placeholder(hint), autocompletion({ override: [links(from), mentions(from), commands], ...completion }),

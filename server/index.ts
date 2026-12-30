@@ -5,6 +5,7 @@ import { Articles, fetchPage } from "./articles";
 import { define } from "./dictionary";
 import { lineText, validDraft } from "./draft";
 import { bookMarkdown, exportMarkdown, paperMarkdown, fileName, hasNotes } from "./export";
+import { equation } from "./math";
 import { Notes, relink } from "./notes";
 import { outline, type Outline } from "./outline";
 import { left, nothing } from "./pace";
@@ -368,6 +369,11 @@ export function serve(port: number, home = defaultHome()) {
       }
       store.putWords(body);
       return json(body);
+    }
+    if (kind === "math" && !id && req.method === "PUT") {
+      const body = await req.json().catch(() => null) as any;
+      if (!Array.isArray(body) || body.length > 100 || !body.every((e) => Array.isArray(e) && isText(e[0]) && e[0].length <= 10_000 && typeof e[1] === "boolean")) return json({ error: "Bad request" }, 400);
+      return json(await Promise.all(body.map(equation)));
     }
     if (kind === "vault") {
       if (req.method === "GET" && id) { const n = notes.read(id); return n ? json(n) : json({ error: "Not found" }, 404); }

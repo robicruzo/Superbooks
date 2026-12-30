@@ -537,7 +537,7 @@ textarea::placeholder { color: var(--soft); }
 .md { margin: 0 0 32px; }
 .md .cm-editor.cm-focused { outline: 0; }
 .md .cm-scroller { font: 18px/1.6 var(--serif); overflow: visible; }
-.md .cm-content { padding: 0; caret-color: var(--ink); }
+.md .cm-content { min-width: 0; padding: 0; caret-color: var(--ink); }
 .md.write .cm-content { min-height: 42vh; }
 .md.write:has(~ h3) .cm-content { min-height: 160px; }
 .md.write .cm-content:has(> :is(.md-grid, .md-figure):last-child) { padding-bottom: 3em; }
@@ -649,6 +649,14 @@ textarea::placeholder { color: var(--soft); }
 .md.write .md-figure { cursor: pointer; }
 .md-figure > div { font: 15px/1.5 var(--sans); }
 .md-figure a { text-decoration: underline; }
+.md-math svg, .md-equation svg { display: inline-block; max-width: none; height: auto; overflow: visible; }
+.md-math svg { max-width: 100%; }
+.md-math.md-wrong { color: var(--red); font-family: var(--mono); font-size: .83em; }
+.md-figure.md-equation { overflow-x: auto; }
+.md .md-equation > div { font: inherit; }
+.md-equation.md-wrong > div { opacity: .4; }
+.md-equation > p { color: var(--soft); font: 14px/1.5 var(--sans); }
+.md-equation.md-wrong > p { color: var(--red); }
 .md .md-link { color: var(--blue); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .notes h2 a { text-decoration: none; }
 .notes h3 { font: 600 16px/1.4 var(--sans); margin: 28px 0 10px; }
