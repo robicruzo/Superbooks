@@ -43,6 +43,11 @@ class App {
   error = $state("");
   unsaved = $state(false);
   saving = $state(false);
+  refused = $state(false);      // the server said no to a change, and would again
+  /** Where another tab's version of a note went, when both had changed. */
+  kept = $state.raw<{ url: string; path: string } | null>(null);
+  /** Counts up when notes on the screen have to be replaced. */
+  turn = $state(0);
   told = $state.raw<{ url: string; step: "saving" | "saved" } | null>(null);      // what the page of a note says about it
   theme = $state(localStorage.getItem("theme") ?? "auto");
   paper = $state(localStorage.getItem("paper") ?? "plain");      // the background
@@ -140,16 +145,39 @@ class App {
   chapterOf = (section: string): Chapter | undefined => this.book?.chapters.find((c) => section.startsWith(c.id + "."));
   section = (id: string): Section | undefined => this.sections.find((s) => s.id === id);
 
+  private wanted = "";      // the book asked for last, since a slow one can arrive after it
   async open(id: string) {
+    this.wanted = id;
     if (this.book?.id === id) return;
     await flush();
     const [book, saved] = await Promise.all([get<Book>(`/api/books/${id}`), get<Saved>(`/api/saved/${id}`)]);
-    this.saved = saved; this.book = book;
+    if (this.wanted !== id) return;
+    this.saved = known(id, saved); this.book = book;
     this.recall = localStorage.getItem(recallKey(book)) === "on";
   }
+  /** Takes in what another tab has written, unless there's something here that isn't saved yet. */
+  async look() {
+    const { papers } = this, here = this.route[0] === "papers", book = here ? null : this.book;
+    if (pending.size || this.editing) return;
+    if (book) {
+      const now = await get<Saved>(`/api/saved/${book.id}`).catch(() => null);
+      if (!now || this.book !== book || this.route[0] === "papers" || pending.size || this.editing) return;
+      const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b), { notes, answers, highlights } = known(book.id, now);
+      if (!same(highlights, this.saved.highlights)) this.saved.highlights = highlights;
+      if (!same(answers, this.saved.answers)) this.saved.answers = answers;
+      if (!same(notes, this.saved.notes)) { this.saved.notes = notes; this.turn++; }
+    } else if (papers && here) {
+      const now = await get<Paper[]>("/api/papers").catch(() => null);
+      if (!now || this.papers !== papers || pending.size) return;
+      const changed = now.some((p) => p.note !== papers.find((x) => x.id === p.id)?.note);
+      this.papers = knownPapers(now);
+      if (changed) this.turn++;
+    }
+  }
   async loadShelf() {
+    this.wanted = "";
     await flush();
-    this.book = null;
+    if (!this.wanted) this.book = null;
     [this.shelf, this.folders, this.reading, this.all] = await Promise.all([get<BookSummary[]>("/api/books"), get<string[]>("/api/folders"), get<Reading[]>("/api/reading"), get<Spent>("/api/time")]);
   }
   /** Changes the folders. Returns what went wrong, if anything did. */
@@ -164,7 +192,6 @@ class App {
     } catch { return tr`This couldn’t be saved. Check that Superbooks is running, then try again.`; }
   }
 
-  /** Changes a tag on several books at once. Returns what went wrong, if anything did. */
   /** Puts a tag on several books, renames it or takes it away. The same for a group of papers. */
   async retag(change: { do: "set"; tag: string; books: string[] } | { do: "rename"; tag: string; name: string } | { do: "delete"; tag: string }, papers = false): Promise<string> {
     try {
@@ -194,7 +221,7 @@ class App {
   tagNames = async () => { await flush(); return get<string[]>("/api/tags"); };
 
   /** Leaves the book, so that it's read afresh: links in its notes may follow what's renamed. */
-  async leave() { await flush(); this.book = null; }
+  async leave() { this.wanted = ""; await flush(); if (!this.wanted) this.book = null; }
 
   async loadArticles() {
     await flush();
@@ -229,7 +256,7 @@ class App {
 
   async loadPapers() {
     await flush();
-    this.papers = await get<Paper[]>("/api/papers");
+    this.papers = knownPapers(await get<Paper[]>("/api/papers"));
   }
   /** Adds a paper by its DOI or by hand. Returns it, the one that was already there, or what went wrong. */
   async addPaper(what: { doi: string } | { dois: string[]; page: string } | Found): Promise<{ paper: Paper } | { had: Paper } | string> {
@@ -428,6 +455,36 @@ async function get<T>(url: string): Promise<T> {
 const pending = new Map<string, unknown>();
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 const landed = new Map<string, (answer: any) => void>();
+const busy = new Map<string, Promise<void>>();      // one at a time per address, so that an older one can't land last
+const bases = new Map<string, string>();      // the text each note was written from
+const BY = crypto.randomUUID();      // this tab, so its own saves aren't taken for another's
+/** What a browser still sends when its page closes, in all. */
+const LAST = 60_000;
+/** Notes in a book or on a paper. Those outside them say themselves what they were written from. */
+const NOTE = /^\/api\/(notes\/|papers\/[^/]+\/note$)/;
+/** What can be let go of when the server won't have it. Anything you wrote stays. */
+const SMALL = /^\/api\/(tags|star|bookmarks|last|time|done|marks)\/|\/(groups|last)$/;
+
+/** What's still to be saved at an address. */
+export const waiting = (url: string): any => pending.get(url);
+/** What's saved in a book, with what couldn't be saved yet over it. */
+function known(id: string, saved: Saved): Saved {
+  for (const [c, body] of Object.entries(saved.notes)) if (!pending.has(`/api/notes/${id}/${c}`)) bases.set(`/api/notes/${id}/${c}`, body);
+  for (const [url, body] of pending as Map<string, any>) {
+    const [, , kind, book, item = ""] = url.split("/");
+    if (book !== id) continue;
+    if (kind === "notes") saved.notes[item] = body.body;
+    else if (kind === "answers") saved.answers[decodeURIComponent(item)] = body.body;
+    else if (kind === "highlights") saved.highlights = [...saved.highlights.filter((h) => h.id !== item), ...(body ? [body as Highlight] : [])].sort((a, b) => a.created - b.created);
+  }
+  return saved;
+}
+const knownPapers = (all: Paper[]) => all.map((p) => {
+  const url = `/api/papers/${p.id}/note`;
+  if (pending.has(url)) return { ...p, note: waiting(url).body as string };
+  bases.set(url, p.note);
+  return p;
+});
 
 export function save(url: string, body: unknown, wait = 500, then?: (answer: any) => void) {
   if (then) landed.set(url, then);
@@ -441,15 +498,27 @@ export function save(url: string, body: unknown, wait = 500, then?: (answer: any
 let telling: ReturnType<typeof setTimeout> | undefined;
 function tell(now: typeof app.told) { clearTimeout(telling); app.told = now; }
 
-async function send(url: string, keepalive = false) {
+function send(url: string): Promise<void> {
   clearTimeout(timers.get(url));
-  if (!pending.has(url)) return;
-  const body = pending.get(url), note = /^\/api\/(notes|vault|papers)\//.test(url), began = Date.now();
+  const going = busy.get(url);
+  if (going) return going.then(() => (pending.has(url) ? send(url) : undefined));
+  if (!pending.has(url)) return Promise.resolve();
+  const now = put(url).finally(() => busy.delete(url));
+  busy.set(url, now);
+  return now;
+}
+async function put(url: string, keepalive = false) {
+  const body = pending.get(url) as any, note = /^\/api\/(notes|vault|papers)\//.test(url), began = Date.now();
+  const whole = NOTE.test(url) ? { ...body, was: bases.get(url) ?? "", by: BY } : body;
+  let no = false;
   if (note) tell({ url, step: "saving" });
   try {
-    const r = await fetch(url, body === null ? { method: "DELETE", keepalive } : { method: "PUT", body: JSON.stringify(body), keepalive });
+    const r = await fetch(url, body === null ? { method: "DELETE", keepalive } : { method: "PUT", body: JSON.stringify(whole), keepalive });
+    no = r.status >= 400 && r.status < 500;
     if (!r.ok) throw new Error(String(r.status));
-    landed.get(url)?.(await r.json());
+    const answer = await r.json();
+    if (NOTE.test(url)) { bases.set(url, body.body); if (answer.kept) app.kept = { url, path: answer.kept }; }
+    landed.get(url)?.(answer);
     if (pending.get(url) === body) {
       pending.delete(url);
       // Saving takes a few milliseconds, so the word stays up long enough to read.
@@ -458,18 +527,28 @@ async function send(url: string, keepalive = false) {
         telling = setTimeout(() => tell(null), 1500);
       }, Math.max(0, 600 - (Date.now() - began)));
     }
-    if (!pending.size) app.saving = app.unsaved = false;
   } catch {
-    app.unsaved = true;
-    if (!keepalive) timers.set(url, setTimeout(() => send(url), 3000));
+    // Asking again wouldn't help. What you wrote waits for your next change, or for the page to be left.
+    if (no && SMALL.test(url)) { if (pending.get(url) === body) pending.delete(url); app.refused = true; }
+    else {
+      app.unsaved = true;
+      if (!keepalive && !no) { clearTimeout(timers.get(url)); timers.set(url, setTimeout(() => send(url), 3000)); }
+    }
   }
+  if (!pending.size) app.saving = app.unsaved = false;
 }
-const flush = () => Promise.all([...pending.keys()].map((u) => send(u)));
+const flush = () => Promise.all([...new Set([...pending.keys(), ...busy.keys()])].map(send));
 
 /** Kept on a page of its own, Courses or Programming, and off the shelves. */
 export const apart = (b: { course?: object; programming?: object }) => !!(b.course || b.programming);
 
 export const app = new App();
-addEventListener("hashchange", () => { app.route = parse(); });
-addEventListener("pagehide", () => { for (const u of pending.keys()) void send(u, true); });
-addEventListener("beforeunload", (e) => { if (app.unsaved) e.preventDefault(); });
+addEventListener("hashchange", () => { app.route = parse(); app.refused = false; });
+addEventListener("focus", () => void app.look());
+addEventListener("pagehide", () => { for (const u of pending.keys()) void put(u, true); });
+addEventListener("beforeunload", (e) => {
+  // More than fits in a last request is sent now, and the question whether to leave gives it the time.
+  const long = [...pending.values()].reduce((n: number, b) => n + new Blob([JSON.stringify(b)]).size, 0) > LAST;
+  if (long) void flush();
+  if (app.unsaved || long) e.preventDefault();
+});

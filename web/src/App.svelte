@@ -35,7 +35,9 @@
 
   $effect(() => {
     app.error = "";
-    (notes ? app.leave() : articles ? app.loadArticles() : papers ? app.loadPapers() : vocab ? app.loadWords() : bookId ? app.open(bookId) : app.loadShelf()).catch((e) => { app.error = e instanceof TypeError ? tr`Superbooks isn’t running. Start it from your terminal, then reload.` : e.message; });
+    let late = false;
+    (notes ? app.leave() : articles ? app.loadArticles() : papers ? app.loadPapers() : vocab ? app.loadWords() : bookId ? app.open(bookId) : app.loadShelf()).catch((e) => { if (!late) app.error = e instanceof TypeError ? tr`Superbooks isn’t running. Start it from your terminal, then reload.` : e.message; });
+    return () => { late = true; };
   });
 
   const ready = $derived(app.book && app.book.id === bookId);
@@ -79,6 +81,8 @@
 
 {#if app.unsaved}
   <p class="banner" role="alert">{tr`Your latest changes aren’t saved yet. Check that Superbooks is still running in your terminal. It will keep trying while this page is open.`}</p>
+{:else if app.refused}
+  <p class="banner" role="alert">{tr`Your last change couldn’t be saved. Reload the page to see what was kept.`}</p>
 {/if}
 
 {#if app.error}

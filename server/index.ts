@@ -137,6 +137,15 @@ export function serve(port: number, home = defaultHome()) {
     return json({ books: now, folders: allFolders(now) });
   }
 
+  /** What was last written in each note, and by which tab, to tell it from what another one wrote. */
+  const wrote = new Map<string, { text: string; by: string }>();
+  /** Keeps the version another tab wrote, as a note of its own, when this one was written without it. Returns where. */
+  function keepOther(key: string, title: string, now: string, body: any): string | undefined {
+    const last = wrote.get(key), own = !isText(body.was) || body.was === now || last?.text === now && last.by === body.by;
+    wrote.set(key, { text: body.body, by: String(body.by ?? "") });
+    return own || !now.trim() || now === body.body ? undefined : notes.keep(title, now);
+  }
+
   const validTag = (t: unknown): t is string => typeof t === "string" && t === t.trim() && t.length > 0 && t.length <= 40 && !t.includes(",");
   const catalogue = (): Paper[] => { const groups = store.tagged("paper_groups"); return store.papers().map((p) => ({ ...p, pdf: pdfs.at(p.id), groups: groups.get(p.id) ?? [] })); };
   /** Puts a tag on several books, renames it or takes it away. The same for a group of papers. */
@@ -248,12 +257,14 @@ export function serve(port: number, home = defaultHome()) {
       const done = notes.move(what, path, b.to);
       if (done === "taken") return json({ error: "Taken" }, 409);
       if (!done) return bad();
-      store.rewrite((text) => relink(text, path, b.to));
+      store.rewrite((text) => relink(text, what, path, b.to));
       path = b.to;
     } else if (b.do === "delete") {
       if (!(trash = notes.drop(what, path))) return bad();
     } else if (b.do === "restore") {
-      if (!notes.restore(what, b.trash, path)) return bad();
+      const back = notes.restore(what, b.trash, path);
+      if (!back) return bad();
+      path = back;
     } else if (b.do === "pin" && typeof b.on === "boolean") notes.pin(what, path, b.on);
     else return bad();
     return json({ ...await vault(), path, trash });
@@ -458,7 +469,11 @@ export function serve(port: number, home = defaultHome()) {
     if (req.method !== "PUT" || !item) return json({ error: "Not found" }, 404);
     const body = await req.json().catch(() => null) as any;
     if (kind === "highlights" && validHighlight(body) && body.id === item) store.putHighlight(id, body);
-    else if (kind === "notes" && isText(body?.body)) store.putNote(id, item, body.body);
+    else if (kind === "notes" && isText(body?.body)) {
+      const kept = keepOther(`${id}/${item}`, book.chapters.find((c) => c.id === item)?.title ?? book.title, store.saved(id).notes[item] ?? "", body);
+      store.putNote(id, item, body.body);
+      return json({ ok: true, kept });
+    }
     else if (kind === "answers" && isText(body?.body)) store.putAnswer(id, item, body.body);
     else if (kind === "graphs" && (body?.graph === null || validGraph(body?.graph))) store.setGraph(id, item, body.graph);
     else if (kind === "marks" && ["right", "missed", null].includes(body?.mark)) store.setMark(id, item, body.mark);

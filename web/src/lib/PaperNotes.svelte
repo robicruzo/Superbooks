@@ -4,6 +4,7 @@
   import { tr } from "./lang";
   import Markdown from "./Markdown.svelte";
   import Status from "./Status.svelte";
+  import { address, nameOf } from "../../../server/address";
   import { app } from "./state.svelte";
 
   /** Your notes on a paper, and the notes elsewhere that link to it. "written" counts what the app added to them itself. */
@@ -18,7 +19,8 @@
 
 <section class="notes own">
   <div class="top"><h2>{tr`My notes`}</h2><Status url="/api/papers/{paper.id}/note" /></div>
-  {#key written}<Markdown text={paper.note} label={tr`Notes on ${paper.title}`} hint={tr`Write here. Type @ to refer to a book or paper, [@ to cite a paper, [[ to link to another note, or / to add a table, a diagram or an equation.`} from="papers/{paper.id}" onchange={(t) => app.notePaper(paper.id, t)} />{/key}
+  {#if app.kept?.url === `/api/papers/${paper.id}/note`}<p class="told" role="alert">{tr`These notes were also changed in another tab. That version is now “${nameOf(app.kept.path)}”.`} <a href={address(app.kept.path)}>{tr`Open it`}</a></p>{/if}
+  {#key `${written} ${app.turn}`}<Markdown text={paper.note} label={tr`Notes on ${paper.title}`} hint={tr`Write here. Type @ to refer to a book or paper, [@ to cite a paper, [[ to link to another note, or / to add a table, a diagram or an equation.`} from="papers/{paper.id}" onchange={(t) => app.notePaper(paper.id, t)} />{/key}
 </section>
 {#if links.length}
   <section class="linked">

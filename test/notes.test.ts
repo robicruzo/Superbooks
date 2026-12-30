@@ -107,3 +107,43 @@ test("a search shows a table's words without its bars", async () => {
   const [hit] = await get<{ to: string; text: [string, boolean][] }[]>("vault?q=tewodros");
   expect(hit!.text.map(([t]) => t).join("")).toBe("Ruler, Years\n\nTewodros II, 1855 to 1868\na | b\n");
 });
+
+test("a note and a folder with the same name are told apart when one is renamed", async () => {
+  await tend({ do: "make", what: "folder", path: "", name: "Topic" });
+  await write("Topic/Child", "c"); await write("Topic", "t");
+  await write("Index", "[c](#/notes/Topic/Child) [t](#/notes/Topic)");
+  await tend({ do: "move", what: "note", path: "Topic", to: "Else" });
+  expect(disk("Index")).toBe("[c](#/notes/Topic/Child) [t](#/notes/Else)");
+  await tend({ do: "move", what: "folder", path: "Topic", to: "Else" });
+  expect(disk("Index")).toBe("[c](#/notes/Else/Child) [t](#/notes/Else)");
+});
+
+test("undoing a delete keeps what another tab saved there meanwhile", async () => {
+  const { at: was } = await write("Gone", "first"), { trash } = await tend({ do: "delete", what: "note", path: "Gone" });
+  await write("Gone", "from another tab", was, "you");
+  expect(await tend({ do: "restore", what: "note", path: "Gone", trash })).toMatchObject({ status: 200, path: "Gone 2" });
+  expect([disk("Gone"), disk("Gone 2")]).toEqual(["from another tab", "first"]);
+  expect((await tend({ do: "restore", what: "note", path: "Gone", trash: "../superbooks.db" })).status).toBe(400);
+});
+
+test("long names stay short enough to open", async () => {
+  const name = "ሀ".repeat(80);
+  await tend({ do: "make", what: "note", path: "", name });
+  const { path, notes } = await tend({ do: "make", what: "note", path: "", name });
+  expect([path, notes.includes(path)]).toEqual([`${"ሀ".repeat(79)} 2`, true]);
+  await write(name, "one", (await get<{ at: string }>(at(name))).at); writeFileSync(join(dir, `${name}.md`), "theirs");
+  const { kept } = await write(name, "mine", "old", "other");
+  expect([kept!.endsWith(" (other copy)"), disk(kept!), disk(name)]).toEqual([true, "theirs", "mine"]);
+  const { trash } = await tend({ do: "delete", what: "note", path: name });
+  expect((await tend({ do: "restore", what: "note", path: name, trash })).path).toBe(name);
+});
+
+test("notes in a book keep what another tab wrote", async () => {
+  const put = async (body: object) => (await fetch(`${base}/notes/one/c1`, { method: "PUT", body: JSON.stringify(body) })).json() as Promise<{ kept?: string }>;
+  const was = (await get<{ notes: Record<string, string> }>("saved/one")).notes.c1!;
+  expect((await put({ body: "a", was, by: "A" })).kept).toBeUndefined();
+  expect((await put({ body: "ab", was, by: "A" })).kept).toBeUndefined();      // sent before the last answer came
+  expect((await put({ body: "b", was, by: "B" })).kept).toBe("Start (other copy)");
+  expect([disk("Start (other copy)"), (await get<{ notes: Record<string, string> }>("saved/one")).notes.c1]).toEqual(["ab", "b"]);
+  expect((await put({ body: "b, then c", was: "b", by: "A" })).kept).toBeUndefined();
+});

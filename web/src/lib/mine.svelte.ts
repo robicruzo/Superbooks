@@ -2,7 +2,7 @@
 import { address, folderOf, nameOf } from "../../../server/address";
 import type { Vault } from "../../../server/types";
 import { tr } from "./lang";
-import { app, save } from "./state.svelte";
+import { app, save, waiting } from "./state.svelte";
 import { tabs } from "./tabs.svelte";
 
 export type What = "note" | "folder";
@@ -38,7 +38,9 @@ class Mine {
     this.kept = "";
     this.missing = !r.ok;
     if (!r.ok) { this.note = null; return; }
-    this.show(path, await r.json());
+    // What couldn't be saved yet is newer than what's on the disk.
+    const now = await r.json(), mine = waiting(at(path));
+    this.show(path, mine ? { text: mine.text, at: mine.was } : now);
   }
   private show(path: string, now: { text: string; at: string }) {
     this.was = now.at; this.text = now.text;

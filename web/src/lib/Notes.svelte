@@ -3,6 +3,7 @@
   import type { Backlink, Chapter, Highlight } from "../../../server/types";
   import Markdown from "./Markdown.svelte";
   import Status from "./Status.svelte";
+  import { address, nameOf } from "../../../server/address";
   import { app } from "./state.svelte";
   import { texts } from "./text";
 
@@ -53,7 +54,8 @@
     <div class="linked mentions">{@render linked()}</div>
   {/if}
   {#if chapter}
-    <Markdown text={app.saved.notes[chapter.id] ?? ""} label={tr`Notes on ${name(chapter)}`} hint={tr`What do you want to remember from this ${word(unit)}? Type @ to refer to a book or paper, [@ to cite a paper, [[ to link to other notes, or / to add a table, a diagram or an equation.`} from="{book.id}/{chapter.id}" onchange={(t) => app.setNote(chapter.id, t)} />
+    {#if app.kept?.url === `/api/notes/${book.id}/${chapter.id}`}<p class="told" role="alert">{tr`These notes were also changed in another tab. That version is now “${nameOf(app.kept.path)}”.`} <a href={address(app.kept.path)}>{tr`Open it`}</a></p>{/if}
+    {#key app.turn}<Markdown text={app.saved.notes[chapter.id] ?? ""} label={tr`Notes on ${name(chapter)}`} hint={tr`What do you want to remember from this ${word(unit)}? Type @ to refer to a book or paper, [@ to cite a paper, [[ to link to other notes, or / to add a table, a diagram or an equation.`} from="{book.id}/{chapter.id}" onchange={(t) => app.setNote(chapter.id, t)} />{/key}
   {:else if !chapters.length && !links.length}
     <p class="empty">{tr`You haven’t made any notes yet. Select some text while you read to highlight it or attach a note.`}</p>
   {/if}

@@ -123,7 +123,8 @@
   }
   async function undo() {
     const { what, path: at, trash, open } = gone!;
-    if (await tend({ do: "restore", what, path: at, trash }) && open && what === "note") location.hash = address(at);
+    const now = await tend({ do: "restore", what, path: at, trash });
+    if (now && open && what === "note") location.hash = address(now.path);
   }
 
   // The menu on a note or folder, or on the space around them.

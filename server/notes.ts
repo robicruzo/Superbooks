@@ -1,7 +1,7 @@
 /** The notes that belong to no book: Markdown files in folders, which any other editor can open too. */
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { address, goodName } from "./address";
+import { address, fit, folderOf, goodName, nameOf } from "./address";
 import type { Vault } from "./types";
 
 const TRASH = ".trash", PINS = ".pins.json";
@@ -13,10 +13,11 @@ const decode = (s: string) => { try { return decodeURIComponent(s).normalize("NF
 /** The notes a text links to. */
 export const linksIn = (text: string) => [...text.matchAll(LINK)].map((m) => decode(m[2]!));
 /** The text with its links following a note or folder that moved. */
-export function relink(text: string, from: string, to: string): string {
+export function relink(text: string, what: "note" | "folder", from: string, to: string): string {
   return text.replace(LINK, (all, open: string, at: string, close: string) => {
     const path = decode(at);
-    return path === from || path.startsWith(`${from}/`) ? open + address(to + path.slice(from.length)) + close : all;
+    // A note can have the same name as a folder beside it.
+    return (what === "note" ? path === from : path.startsWith(`${from}/`)) ? open + address(to + path.slice(from.length)) + close : all;
   });
 }
 
@@ -71,15 +72,23 @@ export class Notes {
     if (!goodPath(path)) return null;
     const now = this.read(path), last = this.last.get(path);
     let kept: string | undefined;
-    if (now && now.text !== text && now.at !== was && !(last?.hash === now.at && last.by === by)) this.put(kept = this.free(`${path} (other copy)`), now.text);
+    if (now && now.text !== text && now.at !== was && !(last?.hash === now.at && last.by === by)) this.put(kept = this.free(path, " (other copy)"), now.text);
     this.put(path, text, by);
     return { at: hash(text), kept };
   }
 
+  /** Keeps a text as a note of its own, named after where it came from. Returns its path. */
+  keep(title: string, text: string): string {
+    const name = title.replace(/\s*[/\\:\x00-\x1f]+\s*/g, " ").replace(/^[\s.]+/, "").trim() || "Notes", path = this.free(name, " (other copy)");
+    this.put(path, text);
+    return path;
+  }
+
   private taken = (path: string) => existsSync(this.file(path)) || existsSync(this.folder(path));
-  private free(path: string): string {
-    if (!this.taken(path)) return path;
-    for (let n = 2; ; n++) if (!this.taken(`${path} ${n}`)) return `${path} ${n}`;
+  /** The path with this after it, and a number if that's taken. */
+  private free(path: string, end = ""): string {
+    const up = folderOf(path);
+    for (let n = 1; ; n++) { const name = fit(nameOf(path), end + (n > 1 ? ` ${n}` : "")), at = up ? `${up}/${name}` : name; if (!this.taken(at)) return at; }
   }
 
   /** Makes a note or folder. If the name is taken, it gets a number. */
@@ -102,7 +111,11 @@ export class Notes {
     const moved = (p: string) => (what === "note" ? (p === from ? to : p) : p.startsWith(`${from}/`) ? to + p.slice(from.length) : p);
     this.setPins(this.pins().map(moved));
     this.last.clear();
-    for (const n of this.texts()) { const text = relink(n.body, from, to); if (text !== n.body) this.put(n.path, text); }
+    for (const n of this.texts()) {
+      if (relink(n.body, what, from, to) === n.body) continue;
+      const now = this.read(n.path);      // read again, in case another editor has just saved it
+      if (now) this.put(n.path, relink(now.text, what, from, to));
+    }
     return "ok";
   }
 
@@ -117,12 +130,16 @@ export class Notes {
     renameSync(from, join(this.dir, TRASH, name));
     return name;
   }
-  restore(what: "note" | "folder", name: string, path: string): boolean {
-    const from = join(this.dir, TRASH, name), to = what === "note" ? this.file(path) : this.folder(path);
-    if (!goodName(name) || !goodPath(path) || !existsSync(from) || existsSync(to)) return false;
+  /** Brings it back where it was, or beside what has taken its place. Returns its path. */
+  restore(what: "note" | "folder", name: string, path: string): string | null {
+    if (typeof name !== "string" || !/^[^./\\][^/\\]*$/.test(name) || !goodPath(path)) return null;
+    const from = join(this.dir, TRASH, name), at = what === "note" ? this.file : this.folder;
+    if (!existsSync(from)) return null;
+    if (existsSync(at(path))) path = this.free(path);
+    const to = at(path);
     mkdirSync(dirname(to), { recursive: true });
     renameSync(from, to);
-    return true;
+    return path;
   }
 
   /** A pinned folder ends in a slash, since a note can have the same name. */

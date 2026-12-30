@@ -575,6 +575,8 @@ export const AMHARIC: Record<string, string> = {
   "No note has these words.": "እነዚህ ቃላት ያሉት ማስታወሻ የለም።",
   "From your books": "ከመጻሕፍትዎ",
   "“{0}” is in the trash.": "“{0}” ወደ መጣያ ተዛውሯል።",
+  "These notes were also changed in another tab. That version is now “{0}”.": "እነዚህ ማስታወሻዎች በሌላ ትርም ተለውጠዋል። ያኛው ቅጂ አሁን “{0}” ይባላል።",
+  "Your last change couldn’t be saved. Reload the page to see what was kept.": "የመጨረሻው ለውጥዎ ሊቀመጥ አልቻለም። የተቀመጠውን ለማየት ገጹን እንደገና ይጫኑ።",
   "This note was also changed in another app. That version is now “{0}”.": "ይህ ማስታወሻ በሌላ መተግበሪያም ተለውጧል። ያኛው ቅጂ አሁን “{0}” ይባላል።",
   "Open it": "ይክፈቱት",
   "Write here. Type @ to refer to a book or paper, [@ to cite a paper, [[ to link to another note, or / to add a table, a diagram or an equation.": "እዚህ ይጻፉ። መጽሐፍ ወይም ጥናት ለመጥቀስ @፣ ጥናትን በማጣቀሻ ለማስገባት [@፣ ከሌላ ማስታወሻ ጋር ለማገናኘት [[፣ ሠንጠረዥ፣ ሥዕላዊ መግለጫ ወይም ቀመር ለመጨመር / ይጻፉ።",
