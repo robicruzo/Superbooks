@@ -157,9 +157,11 @@
     renaming = "";
     void rename(what, at, (e.currentTarget as HTMLInputElement).value);
   }
+  /** Whose title is being changed. Its page may have been left by the time it's done. */
+  let titled = "";
   async function entitle(e: FocusEvent) {
-    const el = e.currentTarget as HTMLElement, at = note!.path;
-    if (el.textContent !== nameOf(at) && !await rename("note", at, el.textContent ?? "")) el.textContent = nameOf(at);
+    const el = e.currentTarget as HTMLElement, at = titled;
+    if (mine.all?.notes.includes(at) && el.textContent !== nameOf(at) && !await rename("note", at, el.textContent ?? "")) el.textContent = nameOf(at);
   }
 </script>
 
@@ -221,7 +223,7 @@
       <article class="notes own">
         <header>
           <p>{folderOf(note.path).replaceAll("/", ", ")} <Status url={at(note.path)} /></p>
-          {#key note.path}<h1 contenteditable="plaintext-only" spellcheck="false" bind:this={title} onblur={entitle}
+          {#key note.path}<h1 contenteditable="plaintext-only" spellcheck="false" bind:this={title} onfocus={() => (titled = note.path)} onblur={entitle}
             onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); document.querySelector<HTMLElement>(".own .cm-content")?.focus(); } else if (e.key === "Escape") { title!.textContent = nameOf(note.path); title!.blur(); } }}>{nameOf(note.path)}</h1>{/key}
           {#if mine.kept}<p class="told" role="alert">{tr`This note was changed in two places. The other version is now “${nameOf(mine.kept)}”.`} <a href={address(mine.kept)}>{tr`Open it`}</a></p>{/if}
         </header>

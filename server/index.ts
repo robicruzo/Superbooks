@@ -499,8 +499,8 @@ export function serve(port: number, home = defaultHome()) {
     return json({ ok: true });
   }
 
-  const turns = new Map<string, number>(), lines = new Map<string, Promise<Response>>(), saved = new Map<string, string[]>();
-  /** What a tab saves is numbered. One at a time per address, and one that comes after a newer one is let go. */
+  const turns = new Map<string, { turn: number; said: string }>(), lines = new Map<string, Promise<Response>>();
+  /** What a tab saves is numbered. One at a time per address, and one that comes after a newer one is let go. One that comes twice gets the same answer. */
   async function inTurn(req: Request, path: string[], url: URL): Promise<Response> {
     const tab = req.headers.get("x-tab"), turn = Number(req.headers.get("x-turn")), at = url.pathname;
     const numbered = tab && turn > 0, note = req.method === "PUT" && (path[0] === "notes" && path[2] || path[0] === "vault" && path[1] || path[0] === "papers" && path[2] === "note");
@@ -508,15 +508,14 @@ export function serve(port: number, home = defaultHome()) {
     const body = req.method === "PUT" ? await req.arrayBuffer() : undefined, before = lines.get(at), key = `${tab} ${at}`;
     let said: any = null;
     if (note) try { said = JSON.parse(new TextDecoder().decode(body)); } catch { /* it's refused below */ }
-    const text = said?.text ?? said?.body, version = isText(text) ? mark(text) : "";
     const now = (async () => {
       await before?.catch(() => { /* that one has its own answer */ });
-      if (numbered && (turns.get(key) ?? 0) > turn) return json({ ok: true, late: true });
+      const last = numbered ? turns.get(key) : undefined;
+      if (last && last.turn >= turn) return last.turn > turn ? json({ ok: true, late: true }) : json(JSON.parse(last.said));
       // Its tab had saved it after all, before it was closed.
-      if (said?.recovered === true && saved.get(at)?.includes(version) && !versions(said.was)?.includes(saved.get(at)!.at(-1)!)) return json({ ok: true, left: true });
+      if (said?.recovered === true && (turns.get(`${said.by} ${at}`)?.turn ?? 0) >= said.n) return json({ ok: true, left: true });
       const r = await api(new Request(req.url, { method: req.method, headers: req.headers, body }), path, url);
-      if (r.ok && numbered) { turns.delete(key); turns.set(key, turn); if (turns.size > 5000) turns.delete(turns.keys().next().value!); }
-      if (r.ok && version && !(await r.clone().json() as Settled).left) saved.set(at, [...(saved.get(at) ?? []).slice(-200), version]);
+      if (r.ok && numbered) { turns.delete(key); turns.set(key, { turn, said: await r.clone().text() }); if (turns.size > 5000) turns.delete(turns.keys().next().value!); }
       return r;
     })();
     lines.set(at, now);

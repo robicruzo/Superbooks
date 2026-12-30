@@ -1,4 +1,6 @@
 /** The catalogue of papers: what's kept about each, and how it's cited. Used by the server and the page alike. */
+import { uncoded } from "./code";
+
 export interface Author { family: string; given: string }
 export const KINDS = ["article", "chapter", "book", "other"] as const;
 export interface Paper {
@@ -226,24 +228,6 @@ export function readCitation(text: string): Cited[] | null {
     return m && { key: m[3]!, before: m[1] ?? "", bare: !!m[2], after: m[4]!.replace(/^\s+(?=\S)/, " ").trimEnd() };
   });
   return all.every((c) => c) ? all as Cited[] : null;
-}
-/** A note without its code and equations. It keeps its lines, so that they can still be counted. */
-export function uncoded(note: string): string {
-  let open: { mark: string; deep: number } | null = null;
-  return note.split("\n").map((line) => {
-    // In a quote or a list, code begins after the marks of those.
-    const [before] = line.match(/^(?:\s*(?:>|[-*+](?=\s)|\d+[.)](?=\s)))*\s*/)!, rest = line.slice(before.length), deep = before.split(">").length - 1;
-    if (open && deep < open.deep) open = null;      // the quote is over, and its code with it
-    if (open) {
-      const end = line.replace(/^[\s>]*/, "").trimEnd(), { mark } = open;
-      if (end.startsWith(mark) && !end.replaceAll(mark[0]!, "")) open = null;
-      return "";
-    }
-    const mark = rest.match(/^(?:`{3,}(?=[^`]*$)|~{3,}|\$\$(?=\s*$))/)?.[0];
-    if (!mark) return line;
-    open = { mark, deep };
-    return "";
-  }).join("\n").replace(/(`+)[^`\n]+\1/g, "");
 }
 /** The keys of the papers a note cites, each once. */
 export function citedIn(note: string): string[] {

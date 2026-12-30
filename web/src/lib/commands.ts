@@ -1,26 +1,28 @@
 /** After "/", what can be put into a note, and the callouts among it. */
-import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
+import { closeCompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { isolateHistory } from "@codemirror/commands";
-import type { EditorState, TransactionSpec } from "@codemirror/state";
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
+import { type EditorState, StateEffect, StateField, type TransactionSpec } from "@codemirror/state";
 import { EditorView, WidgetType } from "@codemirror/view";
+import type { SyntaxNode } from "@lezer/common";
 import { newDiagram, newEquation } from "./figures";
 import { newTable, place } from "./grid";
 import { tr } from "./lang";
 
-/** Makes a note beside this one, and says where it is. */
-export type NewNote = () => Promise<{ name: string; to: string; open(): void } | null>;
+/** Makes a note beside this one, and says where it is. If it's no longer "wanted" once it's there, it's taken away again. */
+export type NewNote = (wanted: () => boolean) => Promise<{ name: string; to: string; open(): void } | null>;
 type Run = (view: EditorView, from: number, to: number) => void;
 interface Command extends Completion { key?: string }
 
-/** The line's place in a quote, its indent, and the mark of what it is now. */
-const LEAD = /^((?:\s*>)*)(\s*)(?:#{1,6}(?:\s+|$)|(?:[-*+]|\d+[.)])(?:\s+|$)(?:\[[ xX]\](?:\s+|$))?)?/;
+/** The quotes a line is in, with the list items those are in; its indent; and the mark of what it is now. */
+const LEAD = /^((?:(?:\s*(?:[-*+]|\d+[.)])(?=\s))*\s*>)*)(\s*)(?:#{1,6}(?:\s+|$)|(?:[-*+]|\d+[.)])(?:\s+|$)(?:\[[ xX]\](?:\s+|$))?)?/;
 export const CALLOUT = /^\s*>[ \t]?\[!([\p{L}-]+)\][-+]?[ \t]*/u;
 
 /** Makes the line into a heading, a list item, a quote or a callout. What was typed between "from" and "to" goes. */
 export function turn(state: EditorState, from: number, to: number, mark: string): TransactionSpec {
   const { doc } = state, line = doc.lineAt(from), before = doc.sliceString(line.from, from), text = before + doc.sliceString(to, line.to);
   const [all, quote, indent] = LEAD.exec(text)! as unknown as [string, string, string], list = /^([-*+]|\d+\.)/.test(mark), quoting = mark.startsWith(">");
-  const space = quote ? " " : list ? indent : "", above = line.number > 1 ? doc.line(line.number - 1).text : "";
+  const space = list ? indent || (quote && " ") : quote && " ", above = line.number > 1 ? doc.line(line.number - 1).text : "";
   // A numbered list goes on from the line above.
   const last = mark === "1. " && above.startsWith(quote + space) && /^(\d{1,3})[.)]\s/.exec(above.slice((quote + space).length))?.[1];
   const lead = quote + space + (last ? `${+last + 1}. ` : mark), words = text.slice(all.length);
@@ -35,22 +37,46 @@ export function turn(state: EditorState, from: number, to: number, mark: string)
 const into = (mark: string): Run => (view, from, to) => view.dispatch(turn(view.state, from, to, mark));
 
 const newRule: Run = (view, from, to) => { place(view, from, to, "---", 4); };
+/** Where a new note's link will go. What was typed stays there until the note is made, and moves with the text around it. */
+interface Place { from: number; to: number; typed: string }
+const begin = StateEffect.define<Place | null>();
+export const making = StateField.define<Place | null>({
+  create: () => null,
+  update(at, t) {
+    if (at && t.docChanged) at = { ...at, from: t.changes.mapPos(at.from, 1), to: t.changes.mapPos(at.to, -1) };
+    for (const e of t.effects) if (e.is(begin)) at = e.value;
+    // It was undone, or written over.
+    return at && t.state.sliceDoc(at.from, at.to) === at.typed ? at : null;
+  },
+});
 const link = (make: NewNote): Run => (view, from, to) => {
-  const typed = view.state.sliceDoc(from, to);
-  view.dispatch({ changes: { from, to }, userEvent: "input.complete" });
-  void make().then((made) => {
-    const at = Math.min(from, view.state.doc.length), insert = made ? `[${made.name.replace(/[[\]\\]/g, "\\$&")}](${made.to})` : typed;
-    view.dispatch({ changes: { from: at, insert }, selection: { anchor: at + insert.length }, userEvent: "input.complete" });
-    made?.open();
+  const place = { from, to, typed: view.state.sliceDoc(from, to) };
+  let at: Place | null | undefined;
+  closeCompletion(view);
+  view.dispatch({ effects: begin.of(place) });
+  void make(() => view.dom.isConnected && !!(at = view.state.field(making, false))).then((made) => {
+    if (!made) { if (view.dom.isConnected) view.dispatch({ effects: begin.of(null) }); return; }
+    const insert = `[${made.name.replace(/[[\]\\]/g, "\\$&")}](${made.to})`, { head } = view.state.selection.main;
+    view.dispatch({
+      changes: { from: at!.from, to: at!.to, insert }, selection: head === at!.to ? { anchor: at!.from + insert.length } : undefined,
+      effects: begin.of(null), userEvent: "input.complete", annotations: isolateHistory.of("full"),
+    });
+    made.open();
   });
 };
+
+/** Whether this is in a quote, however deep, or on a line that goes on with one without its mark. */
+function inQuote(state: EditorState, pos: number) {
+  for (let n: SyntaxNode | null = (ensureSyntaxTree(state, pos, 50) ?? syntaxTree(state)).resolveInner(pos, 1); n; n = n.parent) if (n.name === "Blockquote") return true;
+  return false;
+}
 
 /** The words are looked for in English too. */
 export const commands = (unwritten: (state: EditorState, pos: number) => boolean, make?: NewNote) => (c: CompletionContext): CompletionResult | null => {
   const typed = c.matchBefore(/(?<!\S)\/[\p{L}-]*$/u);
   if (!typed || unwritten(c.state, typed.from)) return null;
   const text = tr`Text`, lists = tr`Lists`, callouts = tr`Callouts`, more = tr`Insert`;
-  const quoted = /^\s*>/.test(c.state.doc.lineAt(typed.from).text);
+  const quoted = inQuote(c.state, typed.from);
   const all: [section: string, label: string, names: string, run: Run, key?: string][] = [
     [text, tr`Heading`, "heading title", into("# "), "#"],
     ...(quoted ? [] : [[text, tr`Quote`, "quote", into("> "), ">"] as [string, string, string, Run, string]]),

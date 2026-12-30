@@ -9,13 +9,15 @@ const NOTE = /^\/api\/(?:notes\/[^/]+\/[^/]+|papers\/[^/]+\/note|vault\/[^/]+)$/
 const TEXT = /^\/api\/(?:notes|vault|papers|answers|highlights)\//;
 /** What can be let go of when the server won't have it. */
 const SMALL = /^\/api\/(?:(?:tags|star|bookmarks|last|time|done|marks)\/|papers\/[^/]+\/(?:groups|last)$)/;
+/** These can move to another address. */
+const MOVES = /^\/api\/vault\/./;
 const field = (url: string) => (url.startsWith("/api/vault/") ? "text" : "body");
 /** Where a draft goes when the server no longer knows what it was written on. */
 const LOST = "/api/vault/Recovered%20notes";
 
 /** "n" counts what this tab writes, so that the server can tell an older one that comes late. */
 interface Write { n: number; body: any }
-interface Draft { text: string; was: string[] }
+interface Draft { text: string; was: string[]; n: number }
 export interface Drafts { get(key: string): string | null; set(key: string, value: string): void; remove(key: string): void; keys(): string[] }
 export interface Hooks {
   /** What's waiting has changed. "unsaved": it will be tried again. "stuck": the server won't take it. */
@@ -25,6 +27,8 @@ export interface Hooks {
   step(url: string, step: "typing" | "saving" | "saved"): void;
   /** Two versions of a note had both changed, and one is now at this path. */
   kept(url: string, path: string): void;
+  /** What a closed tab left behind is now at this path, since it couldn't go where it was written. */
+  recovered(path: string): void;
   /** The server may have something newer than what's on the screen. */
   stale(): void;
 }
@@ -40,6 +44,7 @@ export class Queue {
   private stuck = new Set<string>();
   private undrafted = new Set<string>();
   private n = 0;
+  private gate: Promise<void> | null = null;      // while notes move
   private ready: Promise<void> = Promise.resolve();
   /** Counts what's written and what's confirmed. What was read from the server while it changed may be old. */
   edits = 0;
@@ -55,8 +60,29 @@ export class Queue {
 
   /** A note as the server has it. */
   base(url: string, text: string) { if (!this.pending.has(url) && !this.busy.has(url)) this.sent.set(url, [{ n: 0, mark: mark(text) }]); }
+  /** Lets nothing go to a note until it's known where it will be. What's typed meanwhile waits, with a draft. Returns what ends it. */
+  hold(): () => void {
+    let open!: () => void;
+    const gate = this.gate = new Promise<void>((go) => { open = go; });
+    return () => { if (this.gate === gate) this.gate = null; open(); };
+  }
+  get held() { return !!this.gate; }
   /** Notes have new addresses. */
-  moved(to: (url: string) => string) { this.sent = new Map([...this.sent].map(([url, s]) => [to(url), s])); }
+  moved(to: (url: string) => string) {
+    this.sent = new Map([...this.sent].map(([url, s]) => [to(url), s]));
+    for (const [from, w] of [...this.pending]) {
+      const url = to(from);
+      if (url === from) continue;
+      const landed = this.landed.get(from);
+      clearTimeout(this.timers.get(from));
+      for (const m of [this.pending, this.timers, this.landed, this.failed, this.stuck]) m.delete(from);
+      this.draft(from);
+      this.pending.set(url, w);
+      if (landed) this.landed.set(url, landed);
+      this.draft(url);
+      this.timers.set(url, setTimeout(() => this.send(url), 0));
+    }
+  }
 
   save(url: string, body: unknown, wait = 500, then?: (answer: any) => void) {
     if (then) this.landed.set(url, then);
@@ -80,14 +106,16 @@ export class Queue {
   }
   private tell() { this.o.on.state({ saving: this.pending.size > 0, unsaved: this.failed.size > 0, stuck: this.stuck.size > 0 }); }
 
-  private marks = (url: string) => (this.sent.get(url) ?? []).map((s) => s.mark);
+  /** One that nothing is known of was empty. */
+  private was = (url: string) => this.sent.get(url) ?? [{ n: 0, mark: mark("") }];
+  private marks = (url: string) => this.was(url).map((s) => s.mark);
   private key = (url: string) => `draft:${this.o.by}:${url}`;
   /** Kept in the browser until the note is confirmed, in case the tab or the server goes. */
   private draft(url: string) {
     if (!NOTE.test(url)) return;
     const w = this.pending.get(url);
     try {
-      if (w) this.o.drafts.set(this.key(url), JSON.stringify({ text: w.body[field(url)], was: this.marks(url) } satisfies Draft)); else this.o.drafts.remove(this.key(url));
+      if (w) this.o.drafts.set(this.key(url), JSON.stringify({ text: w.body[field(url)], was: this.marks(url), n: w.n } satisfies Draft)); else this.o.drafts.remove(this.key(url));
       this.undrafted.delete(url);
     } catch { this.undrafted.add(url); }      // there's no room for it
   }
@@ -106,15 +134,15 @@ export class Queue {
         if (!url || there.has(by!) || kept === null) continue;
         let d: Draft;
         try { d = JSON.parse(kept); } catch { this.o.drafts.remove(key); continue; }
-        const put = (to: string, was: string[]) => this.o.fetch(to, { method: "PUT", body: JSON.stringify({ [field(to)]: d.text, was, recovered: true }) });
-        let r = await put(url, d.was);
+        const put = (to: string, was: string[]) => this.o.fetch(to, { method: "PUT", body: JSON.stringify({ [field(to)]: d.text, was, recovered: true, by, n: d.n }) });
+        let r = await put(url, d.was), lost = false;
         // What it was written on is gone. The text isn't.
-        if (r.status >= 400 && r.status < 500 && d.text.trim()) r = await put(LOST, []);
+        if (r.status >= 400 && r.status < 500 && d.text.trim()) { lost = true; r = await put(LOST, []); }
         else if (r.status === 404) { this.o.drafts.remove(key); continue; }
         if (!r.ok) continue;
         const answer = await r.json();
         this.o.drafts.remove(key);
-        if (answer.kept) this.o.on.kept(url, answer.kept);
+        if (answer.kept || lost) this.o.on.recovered(answer.kept ?? decodeURIComponent(LOST.slice(11)));
         any = true;
       }
       if (any) this.o.on.stale();
@@ -124,6 +152,7 @@ export class Queue {
   /** Saves what waits at an address, after what's already on its way there. */
   private send(url: string): Promise<void> {
     clearTimeout(this.timers.get(url));
+    if (this.gate && MOVES.test(url)) return this.gate.then(() => (this.pending.has(url) ? this.send(url) : undefined));
     const going = this.busy.get(url);
     if (going) return going.then(() => (this.pending.has(url) ? this.send(url) : undefined));
     if (!this.pending.has(url)) return Promise.resolve();
@@ -138,7 +167,7 @@ export class Queue {
   private async ask(url: string, keepalive = false) {
     const w = this.pending.get(url)!, note = NOTE.test(url), body = this.payload(url, w);
     if (note) {
-      const text = mark(w.body[field(url)]), sent = this.sent.get(url) ?? [];
+      const text = mark(w.body[field(url)]), sent = this.was(url);
       if (!sent.some((s) => s.n === w.n)) this.sent.set(url, [...sent.slice(-500), { n: w.n, mark: text }]);
       this.draft(url);
     }
@@ -183,6 +212,7 @@ export class Queue {
   /** Saves everything that waits. False if some of it couldn't be. */
   async flush(): Promise<boolean> {
     await this.ready;
+    await this.gate;
     await Promise.all([...new Set([...this.pending.keys(), ...this.busy.keys()])].map((u) => this.send(u)));
     return !this.failed.size && !this.stuck.size;
   }
@@ -193,6 +223,6 @@ export class Queue {
     if (long) void this.flush();      // the question gives it the time
     return long || this.failed.size > 0 || this.stuck.size > 0 || this.undrafted.size > 0;
   }
-  /** It closes now. This doesn't wait for what's on its way: the server puts them in order. */
-  left() { for (const u of this.pending.keys()) void this.ask(u, true); }
+  /** It closes now. This doesn't wait for what's on its way: the server puts them in order. A note that's moving has its draft. */
+  left() { for (const u of this.pending.keys()) if (!this.gate || !MOVES.test(u)) void this.ask(u, true); }
 }

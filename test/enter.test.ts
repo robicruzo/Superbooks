@@ -19,6 +19,8 @@ test("Enter keeps an empty first item, and begins the next", () => {
   expect(press("- |")).toBe("- \n- |");
   expect(press("- [ ] |")).toBe("- [ ] \n- [ ] |");
   expect(press("Some words\n\n1. |\n\nMore")).toBe("Some words\n\n1. \n2. |\n\nMore");
+  expect(press("> 1. |")).toBe("> 1. \n> 2. |");
+  expect(press("> - |")).toBe("> - \n> - |");
   expect(press("1. |\n2. b")).toBe("1. \n2. |\n3. b");
 });
 

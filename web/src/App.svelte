@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tr } from "./lib/lang";
   import { untrack } from "svelte";
+  import { address, nameOf } from "../../server/address";
   import { app, go, short } from "./lib/state.svelte";
   import Articles from "./lib/Articles.svelte";
   import Courses from "./lib/Courses.svelte";
@@ -85,6 +86,10 @@
   <p class="banner" role="alert">{tr`Superbooks couldn’t save something you wrote, and trying again won’t help. It may be too long, or what it was about may have been deleted. Copy it somewhere else before you leave.`}</p>
 {:else if app.refused}
   <p class="banner" role="alert">{tr`Your last change couldn’t be saved. Reload the page to see what was kept.`}</p>
+{:else if app.recovered.length}
+  <p class="banner found" role="alert">{tr`Superbooks was closed before it saved something you wrote. It’s been kept as a note:`}
+    {#each app.recovered as path (path)}<a href={address(path)} onclick={() => (app.recovered = app.recovered.filter((p) => p !== path))}>{nameOf(path)}</a>{" "}{/each}
+    <button onclick={() => (app.recovered = [])}>{tr`Close`}</button></p>
 {/if}
 
 {#if app.error}

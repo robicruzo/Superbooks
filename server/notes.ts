@@ -2,6 +2,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { address, fit, folderOf, goodName, mark, nameOf } from "./address";
+import { outsideCode } from "./code";
 import type { Vault } from "./types";
 
 const TRASH = ".trash", PINS = ".pins.json";
@@ -11,21 +12,25 @@ const LINK = /(\]\()#\/notes\/([^)\s]+)(\))/g;
 const decode = (s: string) => { try { return decodeURIComponent(s).normalize("NFC"); } catch { return ""; } };
 /** The notes a text links to. */
 export const linksIn = (text: string) => [...text.matchAll(LINK)].map((m) => decode(m[2]!));
-/** The text with its links following a note or folder that moved. A link that has a note's name for its words gets the new name too. */
-export function relink(text: string, what: "note" | "folder", from: string, to: string): string {
-  const named = (path: string) => `[${nameOf(path).replace(/[[\]\\]/g, "\\$&")}](${address(path)})`;
-  return (what === "note" ? text.replaceAll(named(from), () => named(to)) : text).replace(LINK, (all, open: string, at: string, close: string) => {
-    const path = decode(at);
-    // A note can have the same name as a folder beside it.
-    return (what === "note" ? path === from : path.startsWith(`${from}/`)) ? open + address(to + path.slice(from.length)) + close : all;
-  });
-}
+/** A link with its words, or only its end if there's more than plain words in them. */
+const NAMED = /(?:\[((?:\\.|[^[\]\\\n])*))?\]\(#\/notes\/([^)\s]+)\)/g;
+/** The text with its links following a note or folder that moved. A link that has a note's name for its words gets the new name too. Code stays as it's written. */
+export const relink = (text: string, what: "note" | "folder", from: string, to: string): string => !text.includes("](#/notes/") ? text : outsideCode(text, (part) => part.replace(NAMED, (all, words: string | undefined, at: string) => {
+  const path = decode(at);
+  // A note can have the same name as a folder beside it.
+  if (what === "note" ? path !== from : !path.startsWith(`${from}/`)) return all;
+  if (what === "note" && words?.replace(/\\([[\]\\])/g, "$1").normalize("NFC") === nameOf(from)) words = nameOf(to).replace(/[[\]\\]/g, "\\$&");
+  return `${words === undefined ? "" : `[${words}`}](${address(to + path.slice(from.length))})`;
+}));
 
 export interface Settled { kept?: string; left?: boolean }
-/** What to do with the version that's there when another is saved. "keep" keeps one of them elsewhere, and returns where. */
-export function settle(now: string, text: string, was: string[], recovered: boolean, keep: (text: string) => string): Settled {
-  if (!now.trim() || now === text || was.includes(mark(now))) return {};
-  return recovered ? { left: true, kept: text.trim() ? keep(text) : undefined } : { kept: keep(now) };
+/**
+ * What to do with the version that's there when another is saved. "keep" keeps one of them elsewhere, and returns where.
+ * A recovered one never takes the place of what it wasn't written from, even if that's empty now or gone (null).
+ */
+export function settle(now: string | null, text: string, was: string[], recovered: boolean, keep: (text: string) => string): Settled {
+  if (now === text || now !== null && was.includes(mark(now)) || !now?.trim() && (!recovered || !was.length)) return {};
+  return recovered ? { left: true, kept: text.trim() ? keep(text) : undefined } : { kept: keep(now!) };
 }
 
 export class Notes {
@@ -77,9 +82,9 @@ export class Notes {
    */
   write(path: string, text: string, was: string[], recovered = false): Settled & { at: string } | null {
     if (!goodPath(path)) return null;
-    const now = this.read(path), said = settle(now?.text ?? "", text, was, recovered, (other) => this.aside(path, other));
+    const now = this.read(path), said = settle(now?.text ?? null, text, was, recovered, (other) => this.aside(path, other));
     if (!said.left) this.put(path, text);
-    return { at: said.left ? now!.at : mark(text), ...said };
+    return { at: said.left ? now?.at ?? "" : mark(text), ...said };
   }
 
   /** Keeps a text as a note of its own, named after where it came from. Returns its path. */
@@ -88,6 +93,7 @@ export class Notes {
   }
   /** The same text isn't kept twice, when it's sent again. */
   private aside(path: string, text: string): string {
+    if (!existsSync(dirname(this.file(path)))) path = nameOf(path);      // its folder is gone
     const at = this.free(path, " (other copy)", text);
     if (!this.taken(at)) this.put(at, text);
     return at;

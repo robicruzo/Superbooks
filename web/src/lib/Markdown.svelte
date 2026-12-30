@@ -22,10 +22,12 @@
 
   let problem = $state("");
   /** A new note goes beside this one, or among your own notes if this one is a book's or a paper's. */
-  async function make() {
+  async function make(wanted: () => boolean) {
     problem = "";
     const now = await mine.tend({ do: "make", what: "note", path: from.startsWith("notes/") ? folderOf(from.slice(6)) : "", name: tr`Untitled` });
     if (typeof now === "string") { problem = now; return null; }
+    // Undone, or its page left, while it was being made.
+    if (!wanted()) { void mine.tend({ do: "delete", what: "note", path: now.path }); return null; }
     return { name: nameOf(now.path), to: address(now.path), open: () => { mine.fresh = now.path; location.hash = address(now.path); } };
   }
 

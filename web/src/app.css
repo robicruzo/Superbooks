@@ -52,6 +52,9 @@ button { cursor: pointer; }
 .quiet { padding: 4px 6px; border: 0; background: none; color: var(--blue); border-radius: 4px; }
 .quiet:hover { text-decoration: underline; }
 .banner { position: sticky; top: 0; z-index: 30; padding: 10px 20px; background: var(--red); color: var(--paper); font: 500 15px/1.4 var(--sans); }
+.banner.found { background: var(--raised); color: var(--ink); border-bottom: 1px solid var(--line); }
+.found a { color: var(--blue); margin-right: 10px; }
+.found button { padding: 0; border: 0; background: none; color: var(--soft); font: inherit; text-decoration: underline; cursor: pointer; }
 .message { max-width: 460px; margin: 18vh auto; padding: 0 24px; }
 
 /* Library */

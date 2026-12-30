@@ -2,9 +2,10 @@
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
 import { address } from "./address";
+import { uncoded } from "./code";
 import { linksIn, type Notes } from "./notes";
 import type { Outline } from "./outline";
-import { byline, citedIn, everyone, inText, readCitation, uncoded, type Paper } from "./papers";
+import { byline, citedIn, everyone, inText, readCitation, type Paper } from "./papers";
 import type { Store } from "./store";
 import { cellsOf, isRules } from "./table";
 import { alike, plain, texts } from "./texts";

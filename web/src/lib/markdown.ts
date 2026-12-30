@@ -1,6 +1,6 @@
 /** The notes page: Markdown that is formatted as it's typed. A line shows its symbols only while the cursor is on it. */
 import { type Cells, inTable, tables } from "./grid";
-import { CALLOUT, Called, commands, isCommand, type NewNote, shortcut, todo, tone } from "./commands";
+import { CALLOUT, Called, commands, isCommand, making, type NewNote, shortcut, todo, tone } from "./commands";
 import { diagrams, drawn } from "./figures";
 import { Formula, formula, inlineMath, math, opens } from "./math";
 import { Cite, citations, cited, citing, papersToCite } from "./citations";
@@ -61,12 +61,20 @@ function dress(view: EditorView): DecorationSet {
   const lines = (from: number, to: number, each: (from: number, to: number) => void) => {
     for (let pos = from; pos <= to;) { const l = doc.lineAt(pos); each(l.from, l.to); pos = l.to + 1; }
   };
+  /** In a quote, its marks on the lines after the first of something that's shown as it's written. */
+  const unquote = (node: SyntaxNode, but = -1) => {
+    let deep = 0;
+    for (let p = node.parent; p; p = p.parent) if (p.name === "Blockquote") deep++;
+    const marks = new RegExp(`^(?:\\s*>){1,${deep}} ?`);
+    if (deep) lines(node.from, node.to, (at, end) => { if (at > node.from && at !== but && !touched(at, end)) cut(at, at + (marks.exec(doc.sliceString(at, end))?.[0].length ?? 0)); });
+  };
   const depth = new Map<number, number>(), marked = new Set<number>();      // by the start of a line
 
   for (const { from, to } of view.visibleRanges) syntaxTree(state).iterate({ from, to, enter(node) {
     const { name } = node, parent = node.node.parent;
     if (name === "Image" || name === "Table") {
       if (name === "Table" && !inTable(state, node.from)) lines(node.from, node.to, (at) => out.push(Decoration.line({ class: "md-table" }).range(at)));
+      if (name === "Table") unquote(node.node);
       return false;
     }
     if (name in STYLED) out.push(Decoration.mark({ class: STYLED[name]! }).range(node.from, node.to));
@@ -111,18 +119,20 @@ function dress(view: EditorView): DecorationSet {
       else cut(node.from, node.to, Decoration.replace({ widget: new Cite(doc.sliceString(node.from, node.to)) }));
       return false;
     } else if (name === "MathBlock") {
+      if (!drawn(state, node.from)) unquote(node.node);
       if (!drawn(state, node.from)) lines(node.from, node.to, (at) => out.push(Decoration.line({ class: "md-pre", attributes: { spellcheck: "false" } }).range(at)));
       return false;
     } else if (name === "FencedCode") {
       if (drawn(state, node.from)) return false;
-      const code = node.node.getChild("CodeText"), language = node.node.getChild("CodeInfo");
-      if (code && language && code.to - code.from < 50_000) {
+      const language = node.node.getChild("CodeInfo");
+      if (language && node.to - node.from < 50_000) for (const code of node.node.getChildren("CodeText")) {
         for (const [a, b, kind] of colors(doc.sliceString(code.from, code.to), doc.sliceString(language.from, language.to).split(/[\s{,]/)[0]!)) out.push(Decoration.mark({ class: kind }).range(code.from + a, code.from + b));
       }
-      const open = touched(node.from, node.to), last = doc.lineAt(node.to);
+      const open = touched(node.from, node.to), last = doc.lineAt(node.to), closed = last.from > node.from && /^[\s>]*(`{3,}|~{3,})\s*$/.test(last.text);
+      unquote(node.node, closed && !open ? last.from : -1);
       lines(node.from, node.to, (at, end) => {
         out.push(Decoration.line({ class: "md-pre", attributes: { spellcheck: "false" } }).range(at));
-        if (!open && (at <= node.from || (at === last.from && /^\s*(`{3,}|~{3,})\s*$/.test(last.text)))) cut(Math.max(at, node.from), end);
+        if (!open && (at <= node.from || (closed && at === last.from))) cut(Math.max(at, node.from), end);
       });
       return false;
     } else if (name === "Link") {
@@ -319,10 +329,10 @@ const newItem = insertNewlineContinueMarkupCommand({ nonTightLists: false });
 /** Enter in a list goes on to the next item, and on an empty item ends the list. An empty first item has no list to end: it stays, and the next one begins under it. */
 export const enter: StateCommand = ({ state, dispatch }) => {
   const { main } = state.selection, line = state.doc.lineAt(main.head);
-  const mark = /^\s*(?:[-*+]|(\d+)[.)])(?: \[[ xX]\])?(\s*)$/.exec(line.text);
-  let item: SyntaxNode | null = mark && syntaxTree(state).resolveInner(line.from + line.text.search(/\S/), 1);
+  const mark = /^(?:\s*>)*\s*(?:[-*+]|(\d+)[.)])(?: \[[ xX]\])?(\s*)$/.exec(line.text);
+  let item: SyntaxNode | null = mark && syntaxTree(state).resolveInner(line.from + line.text.search(/[^\s>]/), 1);
   while (item && item.name !== "ListItem") item = item.parent;
-  if (!mark || !item || !main.empty || main.head !== line.to || state.selection.ranges.length > 1 || item.from < line.from || item.prevSibling || item.parent?.parent?.name !== "Document") return newItem({ state, dispatch });
+  if (!mark || !item || !main.empty || main.head !== line.to || state.selection.ranges.length > 1 || item.from < line.from || item.prevSibling || !/^(Document|Blockquote)$/.test(item.parent?.parent?.name ?? "")) return newItem({ state, dispatch });
   // A year at the start of a line isn't a list.
   if (mark[1]?.length > 3) return insertNewline({ state, dispatch });
   // The command goes on from an item that isn't empty, so it's given one that has a letter in it for the moment.
@@ -349,7 +359,7 @@ export function edit(parent: HTMLElement, text: string, label: string, hint = ""
     markdown({ base: markdownLanguage, completeHTMLTags: false, addKeymap: false, extensions: [{ remove: ["SetextHeading", "IndentedCode", "HTMLBlock"] }, math, citations] }),
     indentUnit.of("    "), EditorView.lineWrapping, formatted, attributes(label), tables(cells(from)), diagrams(),
     changed ? [
-      history(), todo, placeholder(hint), autocompletion({ override: [links(from), cites, mentions(from), commands(unwritten, make)], ...completion }),
+      history(), todo, making, placeholder(hint), autocompletion({ override: [links(from), cites, mentions(from), commands(unwritten, make)], ...completion }),
       keymap.of([...marking, { key: "Enter", run: enter }, { key: "Backspace", run: deleteMarkupBackward }, ...choosing, indentWithTab, ...historyKeymap, ...defaultKeymap]),
       EditorView.updateListener.of((u) => { if (u.docChanged) changed(u.state.doc.toString()); }),
     ] : [EditorState.readOnly.of(true), EditorView.editable.of(false)],

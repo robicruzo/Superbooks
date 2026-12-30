@@ -152,6 +152,14 @@ test("a deleted paper's key isn't given to another", async () => {
   expect((await add("Drought")).id).toBe("kebede-1999-2");
   expect((await add("Rain", { authors: [{ family: "Kebede", given: "Mary" }] })).id).toBe("kebede-1999-3");
   expect((await add("Rain")).id).toBe("kebede-1999");      // the same one again
+  // An initial may be the same author. A longer name isn't.
+  const written = async (given: string) => (await add("Floods", { year: "2001", authors: [{ family: "Kebede", given }] })).id;
+  const drop = (id: string) => fetch(`${base}/api/papers/${id}`, { method: "DELETE" });
+  await drop(await written("Ann"));
+  const anna = await written("Anna");
+  expect(anna).toBe("kebede-2001-2");
+  await drop(anna);
+  expect([await written("Ann B."), await written("A. B.")].includes("kebede-2001")).toBe(true);
 });
 
 test("a paper's note keeps what another tab wrote", async () => {
@@ -181,4 +189,7 @@ test("a copied quote cites its paper and leads back to its page", () => {
   const text = cited("kebede-1999", h, "Page 3");
   expect(text).toBe("> Rain \\*fell\\* all day\n>\n> [@kebede-1999], [Page 3](#/papers/kebede-1999/p.3/h1)\n\n");
   expect(citedIn(text)).toEqual(["kebede-1999"]);
+  expect(citedIn("> ~~~\n> > ~~~\n> [@no]\n> ~~~\n[@yes]")).toEqual(["yes"]);
+  expect(citedIn("- ~~~\n  [@no]\n- [@yes]")).toEqual(["yes"]);
+  expect(citedIn("- a\n\n  ```\n  [@no]\n\n  [@no]\n  ```\n  [@yes]")).toEqual(["yes"]);
 });

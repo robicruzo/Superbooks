@@ -29,7 +29,7 @@ type Way = "" | "held" | "unanswered" | "lost" | "refused";
 let tabs = 0;
 /** A tab. "way" says what becomes of its next requests, and "let" lets go of the first that's held. */
 function tab(room = Infinity) {
-  const said = { refused: 0, stale: 0, unsaved: false, stuck: false, kept: [] as string[] }, sizes: number[] = [], held: (() => void)[] = [];
+  const said = { refused: 0, stale: 0, unsaved: false, stuck: false, kept: [] as string[], recovered: [] as string[] }, sizes: number[] = [], held: (() => void)[] = [];
   const t = { way: "" as Way, said, sizes, held, by: `t${++tabs}`, q: null as unknown as Queue };
   t.q = new Queue({
     by: t.by, retry: 20,
@@ -44,7 +44,7 @@ function tab(room = Infinity) {
       return r;
     },
     drafts: { get: (k) => drafts.get(k) ?? null, set: (k, v) => { if (v.length > room) throw new Error("full"); drafts.set(k, v); }, remove: (k) => void drafts.delete(k), keys: () => [...drafts.keys()] },
-    on: { state: (s) => Object.assign(said, s), refused: () => { said.refused++; }, step() {}, kept: (_, path) => { said.kept.push(path); }, stale: () => { said.stale++; } },
+    on: { state: (s) => Object.assign(said, s), refused: () => { said.refused++; }, step() {}, kept: (_, path) => { said.kept.push(path); }, recovered: (path) => { said.recovered.push(path); }, stale: () => { said.stale++; } },
   });
   return t;
 }
@@ -141,7 +141,7 @@ test("a draft doesn't take the place of something newer", async () => {
   a.q.save(url, { body: "from a" }, 1e6);
   b.q.save(url, { body: "from b" }, 0); await b.q.flush();
   await b.q.recover(alive(b));
-  expect([await there(), copies(), b.said.kept, drafts.size]).toEqual(["from b", ["from a"], [`Chapter ${chapter} (other copy)`], 0]);
+  expect([await there(), copies(), b.said.recovered, drafts.size]).toEqual(["from b", ["from a"], [`Chapter ${chapter} (other copy)`], 0]);
 });
 
 test("a draft that was saved as its tab closed isn't kept twice", async () => {
@@ -184,8 +184,9 @@ test("a draft on a paper that's gone becomes a note", async () => {
   const a = tab();
   a.q.base(`${at}/note`, ""); a.q.save(`${at}/note`, { body: "on the paper" }, 1e6);
   await fetch(base + at, { method: "DELETE" });
-  await tab().q.recover(alive());
-  expect([readFileSync(join(dir, "Recovered notes.md"), "utf8"), drafts.size]).toEqual(["on the paper", 0]);
+  const b = tab();
+  await b.q.recover(alive());
+  expect([readFileSync(join(dir, "Recovered notes.md"), "utf8"), drafts.size, b.said.recovered]).toEqual(["on the paper", 0, ["Recovered notes"]]);
 });
 
 test("a refused setting is dropped, and refused writing stays", async () => {
@@ -248,4 +249,71 @@ test("a note that moves is still written from the same version", async () => {
   a.q.moved((u) => (u === "/api/vault/Before" ? "/api/vault/After" : u));
   a.q.save("/api/vault/After", { text: "one two" }, 0); await a.q.flush();
   expect([readFileSync(join(dir, "After.md"), "utf8"), existsSync(join(dir, "Before.md")), existsSync(join(dir, "After (other copy).md"))]).toEqual(["one two", false, false]);
+});
+
+const tend = async (body: object) => (await fetch(`${base}/api/vault`, { method: "PUT", body: JSON.stringify(body) })).json() as Promise<any>;
+const file = (name: string) => (existsSync(join(dir, `${name}.md`)) ? readFileSync(join(dir, `${name}.md`), "utf8") : null);
+
+test("something undone while the server was away isn't taken for an old save", async () => {
+  const a = tab(), b = tab();
+  await opened("", a);
+  for (const body of ["A", "AB"]) { a.q.save(url, { body }, 0); await a.q.flush(); }
+  a.way = "lost";
+  a.q.save(url, { body: "A" }, 1e6);
+  b.q.base(url, "AB"); b.q.save(url, { body: "C" }, 0); await b.q.flush();
+  await b.q.recover(alive(b));
+  expect([await there(), copies(), b.said.recovered.length, drafts.size]).toEqual(["C", ["A"], 1, 0]);
+});
+
+test("the same save twice doesn't put back an older text", async () => {
+  const a = tab(), b = tab();
+  await opened("", a);
+  a.way = "unanswered";
+  a.q.save(url, { body: "from a" }); a.q.left();
+  await until(async () => await there() === "from a");
+  await until(() => a.said.unsaved);
+  b.q.base(url, "from a"); b.q.save(url, { body: "from a, then b" }, 0); await b.q.flush();
+  a.way = ""; a.q.left();
+  await until(() => !a.q.writing);
+  expect([await there(), copies(), a.said.unsaved]).toEqual(["from a, then b", [], false]);
+});
+
+test("a draft doesn't fill a note that was cleared, or bring back one that's gone, and says where it is", async () => {
+  const at = "/api/vault/Cleared", a = tab(), b = tab();
+  a.q.save(at, { text: "words" }, 0); await a.q.flush();
+  b.q.base(at, "words"); b.q.save(at, { text: "" }, 0); await b.q.flush();
+  a.q.save(at, { text: "words, more" }, 1e6);
+  await b.q.recover(alive(b));
+  expect([file("Cleared"), file("Cleared (other copy)"), b.said.recovered]).toEqual(["", "words, more", ["Cleared (other copy)"]]);
+  a.q.save("/api/vault/Gone", { text: "body" }, 0); await a.q.flush();
+  a.q.save("/api/vault/Gone", { text: "body, more" }, 1e6);
+  await tend({ do: "move", what: "note", path: "Gone", to: "Newer" });
+  const c = tab();
+  await c.q.recover(alive(c));
+  expect([file("Gone"), file("Newer"), file("Gone (other copy)"), c.said.recovered.includes("Gone (other copy)")]).toEqual([null, "body", "body, more", true]);
+});
+
+test("a chapter's first notes come back where they were written", async () => {
+  const a = tab(), b = tab();
+  a.way = "lost";
+  a.q.save(url, { body: "first" }, 0); await a.q.flush();
+  await b.q.recover(alive(b));
+  expect([await there(), copies(), b.said.recovered, drafts.size]).toEqual(["first", [], [], 0]);
+  a.q.forget(() => true);      // or it would go on trying
+});
+
+test("what's typed while a note is renamed has a draft, and follows it", async () => {
+  const a = tab(), from = "/api/vault/Early", to = "/api/vault/Late";
+  a.q.save(from, { text: "one" }, 0); await a.q.flush();
+  const release = a.q.hold(), sent = a.sizes.length;
+  a.q.save(from, { text: "one two" }, 0);
+  await Bun.sleep(20);
+  a.q.left();
+  expect([a.sizes.length, drafts.size, JSON.parse([...drafts.values()][0]!).text]).toEqual([sent, 1, "one two"]);
+  await tend({ do: "move", what: "note", path: "Early", to: "Late" });
+  a.q.moved((u) => (u === from ? to : u));
+  expect([...drafts.keys()]).toEqual([`draft:${a.by}:${to}`]);
+  release();
+  expect(await a.q.flush()).toBe(true);
+  expect([file("Early"), file("Late"), file("Late (other copy)"), drafts.size]).toEqual([null, "one two", null, 0]);
 });

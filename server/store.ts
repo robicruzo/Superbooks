@@ -214,8 +214,8 @@ export class Store {
   /** The address this same paper had before it was deleted. */
   oldKey(p: Found): string | undefined {
     const say = (s = "") => s.normalize().toLowerCase().replace(/[\s.]+/g, " ").trim(), who = (x: Found) => say(x.authors[0]?.family || x.authors[0]?.given);
-    // "J." may be John. In doubt it's another paper, since a citation that leads nowhere is better than one that leads to the wrong one.
-    const near = (a: string, b: string) => a === b || !!a && !!b && (a.startsWith(b) || b.startsWith(a));
+    // "J." may be John, but Ann isn't Anna. In doubt it's another paper, since a citation that leads nowhere is better than one that leads to the wrong one.
+    const near = (a: string, b: string) => { const x = a.split(/[\s-]+/), y = b.split(/[\s-]+/); return a === b || !!a && !!b && x.every((s, i) => !y[i] || s === y[i] || (s.length === 1 || y[i].length === 1) && s[0] === y[i][0]); };
     const given = (x: Found) => say(x.authors[0]?.given), within = (x: Found) => say(x.within);
     return (this.db.query("SELECT id, body FROM retired").all() as Row[]).find((r) => {
       const old = JSON.parse(r.body) as Found;

@@ -48,6 +48,8 @@ class App {
   refused = $state(false);      // the server said no to a change, and would again
   /** Where another tab's version of a note went, when both had changed. */
   kept = $state.raw<{ url: string; path: string } | null>(null);
+  /** Where what closed tabs left behind went, until it's been seen. */
+  recovered = $state.raw<string[]>([]);
   /** Counts up when notes on the screen have to be replaced. */
   turns = $state.raw<Record<string, number>>({});
   told = $state.raw<{ url: string; step: "saving" | "saved" } | null>(null);      // what the page of a note says about it
@@ -487,6 +489,7 @@ export const queue: Queue = new Queue({
       }, Math.max(0, 600 - (Date.now() - began)));
     },
     kept: (url, path) => { app.kept = { url, path }; },
+    recovered: (path) => { app.recovered = [...new Set([...app.recovered, path])]; },
     stale: () => { setTimeout(() => dispatchEvent(new Event("stale"))); },
   },
 });
