@@ -22,6 +22,18 @@
     } catch { problem = tr`Superbooks isn’t running. Start it from your terminal, then reload.`; }
   }
   onMount(() => { void load(); });
+  /** Back from Calibre, perhaps with a new book there. If it can't be read just now, what's here stays. */
+  let looking = false;
+  async function again() {
+    if (looking) return;
+    if (!books) { if (problem) void load(); return; }
+    looking = true;
+    try {
+      const now = await fetch("/api/calibre").then((r) => r.json()) as { books?: CalibreBook[] };
+      if (now.books && JSON.stringify(now.books) !== JSON.stringify(books)) books = now.books;
+    } catch { /* the next time, then */ }
+    looking = false;
+  }
 
   const fold = (s: string) => alike(s).normalize("NFD").replace(/\p{M}/gu, "").replace(/[’‘]/g, "'").toLowerCase();
   const plain = (s: string) => s.replace(/^(The|A|An) /, "");
@@ -50,7 +62,7 @@
   }
 </script>
 
-<svelte:window onkeydown={keys} />
+<svelte:window onkeydown={keys} onfocus={again} />
 
 {#snippet pages(below: boolean)}
   {#if shelf.pages > 1}

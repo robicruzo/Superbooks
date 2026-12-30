@@ -102,7 +102,7 @@ If a paragraph came out as the wrong thing, press `C`, move to it with `↑` and
 
 ### From Calibre
 
-**From Calibre** on the shelf shows the catalogue of the [Calibre](https://calibre-ebook.com) library on this computer. A click on a book opens its EPUB as a preview, with the title, author and cover it has in Calibre. **Show all** also lists the books without an EPUB, which can't be added this way. A book that's already here says **In your library**.
+**From Calibre** on the shelf shows the catalogue of the [Calibre](https://calibre-ebook.com) library on this computer. A click on a book opens its EPUB as a preview, with the title, author and cover it has in Calibre. **Show all** also lists the books without an EPUB, which can't be added this way. A book that's already here says **In your library**. What you add or change in Calibre shows when you come back to the page.
 
 Superbooks reads Calibre's `metadata.db` and the files beside it, whether Calibre is open or not, and never changes them. It finds the library that Calibre last opened. To name another, put `{ "calibre": "path/to/library" }` in `~/.superbooks/import.json`.
 
