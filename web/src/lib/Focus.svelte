@@ -338,7 +338,9 @@
     if (e.metaKey || e.ctrlKey || e.altKey || on.closest("textarea, input, select, dialog")) return;
     if (app.recalling) { if (e.key === "Escape") wave(); return; }
     if (choosing) {
-      if (e.key === " " && on.closest("button")) return;
+      const goals = document.querySelector(".goals");
+      if (goals?.contains(on) && ["Tab", "Enter", " "].includes(e.key)) return;
+      if (e.key === "Tab") goals?.querySelector("button")?.focus();
       e.preventDefault();
       if (e.key === "Escape" || e.key === "g") choosing = false;
       else if (e.key === "0") choose(null);

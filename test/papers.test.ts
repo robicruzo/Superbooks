@@ -141,3 +141,32 @@ test("a note that cites a paper is linked from it", async () => {
   await put("/api/papers/second-1990/note", { body: "As they say [see @schotter-2014, p. 3]." });
   expect(await get("/api/linked/papers/schotter-2014")).toMatchObject([{ to: "#/papers/second-1990", line: "As they say (see Schotter et al., 2014, p. 3)." }]);
 });
+
+test("a deleted paper's key isn't given to another", async () => {
+  const add = async (title: string, more = {}) => (await (await fetch(`${base}/api/papers`, { method: "PUT", body: JSON.stringify({ ...blankPaper(), title, year: "1999", authors: [{ family: "Kebede", given: "A" }], ...more }) })).json() as any).paper as Paper;
+  const first = await add("Rain"), at = `${base}/api/papers/${first.id}`;
+  expect(first.id).toBe("kebede-1999");
+  await fetch(at, { method: "DELETE" });
+  expect((await fetch(`${at}/note`, { method: "PUT", body: JSON.stringify({ body: "late" }) })).status).toBe(404);
+  expect((await add("Drought")).id).toBe("kebede-1999-2");
+  expect((await add("Rain")).id).toBe("kebede-1999");      // the same one again
+});
+
+test("a paper's note keeps what another tab wrote", async () => {
+  const put = async (body: object) => (await fetch(`${base}/api/papers/kebede-1999/note`, { method: "PUT", body: JSON.stringify(body) })).json() as Promise<{ kept?: string }>;
+  await put({ body: "one", was: "", by: "A" });
+  expect((await put({ body: "two", was: "", by: "B" })).kept).toBe("Rain (other copy)");
+});
+
+test("a citation in a code block isn't a link", async () => {
+  const linked = async (text: string) => { await fetch(`${base}/api/vault/Fenced`, { method: "PUT", body: JSON.stringify({ text, was: "", by: "A" }) }); return (await (await fetch(`${base}/api/linked/papers/kebede-1999`)).json() as any[]).map((l) => l.line); };
+  expect(await linked("```\n[@kebede-1999]\n```")).toEqual([]);
+  expect(await linked("```\ncode\n```\nSo [@kebede-1999].")).toEqual(["So (Kebede, 1999)."]);
+});
+
+test("a paper is in up to 30 groups", async () => {
+  const groups = Array.from({ length: 30 }, (_, i) => `g${i}`), put = async (path: string, body: object) => (await fetch(`${base}/api/${path}`, { method: "PUT", body: JSON.stringify(body) })).status;
+  expect(await put("papers/kebede-1999/groups", { groups })).toBe(200);
+  expect(await put("groups", { do: "set", tag: "g3", books: ["kebede-1999"] })).toBe(200);
+  expect(await put("groups", { do: "set", tag: "more", books: ["kebede-1999"] })).toBe(422);
+});

@@ -2,6 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fetchPage } from "../server/articles";
 import { serve } from "../server/index";
 import { blank } from "../server/words";
 import { address, dated, junk, paywalled } from "../web/src/lib/clip";
@@ -61,4 +62,21 @@ test("reads dates, and tells buttons from sentences", () => {
   expect(dated("May they 2026")).toBe("");
   expect(["Advertisement", "SKIP ADVERTISEMENT", "5 min read", "Listen to this article", "Share this article", "Share full article 312", "Ann B. Lee/AP", "Ann Lee/Getty Images"].map(junk)).toEqual(Array(8).fill(true));
   expect(["Listen to them, he said, and you will learn.", "Share prices fell.", "Image is everything in politics.", "He used the and/or rule."].map(junk)).toEqual(Array(4).fill(false));
+});
+
+test("stays out on the web, wherever a page sends it", async () => {
+  const real = globalThis.fetch, asked: string[] = [];
+  globalThis.fetch = (async (u: any) => {
+    asked.push(String(u));
+    if (String(u).endsWith("/in")) return new Response("", { status: 302, headers: { location: "http://127.0.0.1:4321/api/words" } });
+    if (String(u).endsWith("/on")) return new Response("", { status: 301, headers: { location: "/there" } });
+    return new Response(String(u).endsWith("/big") ? new Uint8Array(15_000_001) : "<p>Here", { headers: { "content-type": "text/html" } });
+  }) as any;
+  try {
+    for (const at of ["http://localhost./x", "http://127.0.0.1/x", "http://a.localhost./x"]) expect(await fetchPage(at)).toEqual({ problem: "address" });
+    expect(await fetchPage("https://example.com/in")).toEqual({ problem: "refused" });
+    expect(await fetchPage("https://example.com/on")).toEqual({ url: "https://example.com/there", html: "<p>Here" });
+    expect(await fetchPage("https://example.com/big")).toEqual({ problem: "kind" });
+    expect(asked).toEqual(["https://example.com/in", "https://example.com/on", "https://example.com/there", "https://example.com/big"]);
+  } finally { globalThis.fetch = real; }
 });

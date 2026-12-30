@@ -52,10 +52,11 @@ export function doisIn(text: string): string[] {
   const all = text.replace(/\/[ \t]*\n[ \t]*(?=\S)/g, "/").matchAll(/10\.\d{4,9}(?:\.\d+)*\/[^\s"“”]+|arxiv:\s*(?:\d{4}\.\d{4,5}|[\w.-]+\/\d{7})|jstor\.org\/stable\/\d+/gi);
   return [...new Set([...all].flatMap((m) => doiIn(m[0]) ?? []))];
 }
-/** Whether a title is the one on these pages, going by its longer words. */
+/** Whether a title is the one on these pages, going by its longer words. With fewer than two of those, all of it has to be there. */
 export function titled(title: string, page: string): boolean {
-  const words = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [];
+  const all = (s: string): string[] => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [], words = (s: string) => all(s).filter((w) => w.length > 3);
   const want = words(title), there = new Set(words(page));
+  if (want.length < 2) { const whole = all(title).join(" "); return !!whole && ` ${all(page).join(" ")} `.includes(` ${whole} `); }
   return want.filter((w) => there.has(w)).length >= want.length * 0.6;
 }
 export const doiLink = (doi: string) => `https://doi.org/${doi.split("/").map(encodeURIComponent).join("/")}`;
@@ -226,11 +227,12 @@ export function readCitation(text: string): Cited[] | null {
   });
   return all.every((c) => c) ? all as Cited[] : null;
 }
+/** A note without its code and equations. It keeps its lines, so that they can still be counted. */
+export const uncoded = (note: string) => note.replace(/^ *(`{3,}|~{3,}|\$\$ *$)[^]*?(?:^ *\1`*~* *$|$(?![^]))/gm, (m) => m.replace(/[^\n]+/g, "")).replace(/(`+)[^`\n]+\1/g, "");
 /** The keys of the papers a note cites, each once. */
 export function citedIn(note: string): string[] {
   if (!note.includes("@")) return [];
-  const words = note.replace(/^ *(`{3,}|~{3,}|\$\$ *$)[^]*?(?:^ *\1`*~* *$|$(?![^]))/gm, "").replace(/(`+)[^`\n]+\1/g, "");
-  return [...new Set([...words.matchAll(/(?<!\\)\[[^[\]\n]*@[^[\]\n]*\](?![([])/g)].flatMap((m) => readCitation(m[0]) ?? []).map((c) => c.key))];
+  return [...new Set([...uncoded(note).matchAll(/(?<!\\)\[[^[\]\n]*@[^[\]\n]*\](?![([])/g)].flatMap((m) => readCitation(m[0]) ?? []).map((c) => c.key))];
 }
 /** A paper as it's named in a sentence: "Schotter et al., 2014". */
 export function inText(p: Pick<Paper, "authors" | "year" | "title">, how: Partial<Cited> = {}): string {

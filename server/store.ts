@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Graph, Highlight, Mark, Saved, Spent } from "./types";
 import { nothing } from "./pace";
-import type { Paper } from "./papers";
+import type { Found, Paper } from "./papers";
 import type { Word } from "./words";
 
 type Row = Record<string, any>;
@@ -39,6 +39,7 @@ export class Store {
         book TEXT, id TEXT, day INTEGER, seconds REAL, words INTEGER, paced REAL, PRIMARY KEY (book, id));
       CREATE TABLE IF NOT EXISTS words (id TEXT PRIMARY KEY, body TEXT, created INTEGER);
       CREATE TABLE IF NOT EXISTS papers (id TEXT PRIMARY KEY, body TEXT, note TEXT, added INTEGER);
+      CREATE TABLE IF NOT EXISTS retired (id TEXT PRIMARY KEY, body TEXT); -- papers that were deleted. Notes may still cite them
     `);
     // Where in the section you were, and when. Before this was kept, the last thing written in a book tells when it was read.
     if (!(this.db.query("PRAGMA table_info(last)").all() as Row[]).some((c) => c.name === "at")) this.db.transaction(() => {
@@ -197,11 +198,24 @@ export class Store {
   /** Saves what's known about a paper. Its note is kept apart, so that neither undoes the other. */
   putPaper({ id, note, added, pdf, groups, ...body }: Paper) {
     this.db.query("INSERT INTO papers VALUES (?1, ?2, ?3, ?4) ON CONFLICT (id) DO UPDATE SET body = ?2").run(id, JSON.stringify(body), note, added);
+    this.db.query("DELETE FROM retired WHERE id = ?").run(id);
   }
   notePaper(id: string, note: string) { this.db.query("UPDATE papers SET note = ? WHERE id = ?").run(note, id); }
-  /** A new paper can get the address of one that was deleted, but not what was written on that one, or its groups. */
+  /** A paper that's added again gets its old address, but not what was written on it before, or its groups. */
   newPaper(p: Paper) { this.forget(`papers/${p.id}`); this.setTags(p.id, [], "paper_groups"); this.putPaper(p); }
-  dropPaper(id: string) { this.db.query("DELETE FROM papers WHERE id = ?").run(id); }
+  dropPaper(id: string) {
+    this.db.transaction(() => {
+      this.db.query("INSERT OR REPLACE INTO retired SELECT id, body FROM papers WHERE id = ?").run(id);
+      this.db.query("DELETE FROM papers WHERE id = ?").run(id);
+    })();
+  }
+  /** Whether a deleted paper had this address. Another can't have it, or notes that cite the first would mean the second. */
+  retired(id: string): boolean { return !!this.db.query("SELECT 1 FROM retired WHERE id = ?").get(id); }
+  /** The address this same paper had before it was deleted. */
+  oldKey(p: Found): string | undefined {
+    const say = (x: Found) => [x.title, x.year, x.authors[0]?.family || x.authors[0]?.given || ""].join("\n").normalize().toLowerCase();
+    return (this.db.query("SELECT id, body FROM retired").all() as Row[]).find((r) => { const old = JSON.parse(r.body) as Found; return p.doi && old.doi ? p.doi === old.doi : say(old) === say(p); })?.id;
+  }
   /** Everything written in a book or article. Words saved from it stay, without the way back. */
   forget(book: string) {
     this.db.transaction(() => {

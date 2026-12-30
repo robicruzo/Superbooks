@@ -86,7 +86,7 @@ export interface Book {
   /** A programming tutorial, kept under Programming in the same way: the language or library it's about. */
   programming?: { about: string };
   /** The folder of the library it's kept in. "Fiction/Russian Literature" is a folder inside another. */
-  folder?: string;
+  folder?: string | null;
   /** The section to open first. */
   start?: string;
   /** A paper read as a PDF, with a section for each page. Only the search and the notes see it this way. */

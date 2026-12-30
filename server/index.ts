@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, normalize } from "node:path";
+import { TAGS } from "./address";
 import { Articles, fetchPage } from "./articles";
 import { define } from "./dictionary";
 import { lineText, validDraft } from "./draft";
@@ -9,7 +10,7 @@ import { equation } from "./math";
 import { Notes, relink } from "./notes";
 import { outline, type Outline } from "./outline";
 import { left, nothing } from "./pace";
-import { bibtex, doiIn, titled, FIELDS, keyFor, KINDS, lookUp, plainCite, type Found, type Paper } from "./papers";
+import { bibtex, doiIn, titled, FIELDS, keyFor, KINDS, lookUp, plainCite, type Found, type Pages, type Paper } from "./papers";
 import { Pdfs, validPages } from "./pdfs";
 import { Finder } from "./search";
 import { sameTag, Store } from "./store";
@@ -154,7 +155,10 @@ export function serve(port: number, home = defaultHome()) {
     const books = (await all()).map((b) => ({ id: b.id, tags: ("groups" in b ? b.groups : (b as BookSummary).tags) ?? [] })), has = (t: string) => books.filter((b) => b.tags.some((x) => sameTag(x, t))).map((b) => b.id);
     const tag = body?.tag;
     if (!validTag(tag)) return json({ error: "Bad request" }, 400);
-    if (body.do === "set" && Array.isArray(body.books) && body.books.every((id: unknown) => books.some((b) => b.id === id))) store.setTagged(tag, body.books, of);
+    if (body.do === "set" && Array.isArray(body.books) && body.books.every((id: unknown) => books.some((b) => b.id === id))) {
+      if (books.some((b) => body.books.includes(b.id) && b.tags.length >= TAGS && !b.tags.some((x) => sameTag(x, tag)))) return json({ error: "Too many" }, 422);
+      store.setTagged(tag, body.books, of);
+    }
     else if (body.do === "delete" && has(tag).length) store.setTagged(tag, [], of);
     else if (body.do === "rename" && validTag(body.name) && has(tag).length) {
       if (!sameTag(tag, body.name) && has(body.name).length) return json({ error: "Taken" }, 409);
@@ -298,7 +302,7 @@ export function serve(port: number, home = defaultHome()) {
     else return json({ error: "Bad request" }, 400);
     const all = store.papers(), had = found.doi && all.find((p) => p.doi === found.doi);
     if (had) return json({ had: had.id });
-    const paper: Paper = { ...found, id: keyFor(found, (id) => all.some((p) => p.id === id)), added: Date.now(), note: "" };
+    const paper: Paper = { ...found, id: store.oldKey(found) ?? keyFor(found, (id) => all.some((p) => p.id === id) || store.retired(id)), added: Date.now(), note: "" };
     store.newPaper(paper);
     return json({ paper });
   }
@@ -314,9 +318,15 @@ export function serve(port: number, home = defaultHome()) {
     }
     if (item === "highlights" && req.method === "DELETE") { store.deleteHighlight(own, mark); return json({ ok: true }); }
     if (item === "pdf" && put) {
-      const bytes = new Uint8Array(await req.arrayBuffer());
+      // With its text, when they come together.
+      const form = req.headers.get("content-type")?.startsWith("multipart/form-data") ? await req.formData().catch(() => null) : undefined, file = form?.get("pdf"), said = form?.get("text");
+      if (form === null || form && !(file instanceof Blob && typeof said === "string")) return json({ error: "Bad request" }, 400);
+      let pages: unknown;
+      try { pages = form && JSON.parse(said as string); } catch { /* it isn't valid then */ }
+      if (form && !validPages(pages)) return json({ error: "Bad request" }, 400);
+      const bytes = new Uint8Array(await (form ? file as Blob : req).arrayBuffer());
       if (!Buffer.from(bytes.subarray(0, 1024)).includes("%PDF-")) return json({ error: "Not a PDF" }, 400);
-      await pdfs.put(id, bytes);
+      await pdfs.put(id, bytes, pages as Pages | undefined);
       return json({ pdf: pdfs.at(id) });
     }
     const body = put && await req.json().catch(() => null) as any;
@@ -415,8 +425,14 @@ export function serve(port: number, home = defaultHome()) {
       if (req.method !== "PUT") return json({ error: "Not found" }, 404);
       const body = await req.json().catch(() => null) as any;
       if (!id) return addPaper(body);
-      if (item === "note" && isText(body?.body)) { store.notePaper(id, body.body); return json({ ok: true }); }
-      if (item === "groups" && Array.isArray(body?.groups) && body.groups.length <= 30 && body.groups.every(validTag) && store.papers().some((p) => p.id === id)) { store.setTags(id, body.groups, "paper_groups"); return json({ ok: true }); }
+      if (item === "note" && isText(body?.body)) {
+        const p = store.papers().find((p) => p.id === id);
+        if (!p) return json({ error: "Not found" }, 404);
+        const kept = keepOther(`papers/${id}`, p.title, p.note, body);
+        store.notePaper(id, body.body);
+        return json({ ok: true, kept });
+      }
+      if (item === "groups" && Array.isArray(body?.groups) && body.groups.length <= TAGS && body.groups.every(validTag) && store.papers().some((p) => p.id === id)) { store.setTags(id, body.groups, "paper_groups"); return json({ ok: true }); }
       // Also how one that was deleted comes back.
       if (item || !/^[a-z0-9-]{1,200}$/.test(id) || !validPaper(body) || !isText((body as Paper).note) || !Number.isInteger((body as Paper).added)) return json({ error: "Bad request" }, 400);
       if (!store.papers().some((p) => p.id === id)) pdfs.restore(id);
@@ -443,7 +459,7 @@ export function serve(port: number, home = defaultHome()) {
       if (kind === "books") return json({ ...await load(id), folder: folderOf(book) });
       if (kind === "linked") return json(await finder.linked(id, item));
       if (kind === "saved") return json(store.saved(id));
-      if (kind === "fig" && /^[\w-]+\.(png|gif)$/.test(item)) {
+      if (kind === "fig" && /^[\w-]+(\.[\w-]+)*\.(png|gif)$/.test(item)) {
         const f = Bun.file(join(shelf, id, "fig", item));
         if (await f.exists()) return new Response(f);
       }
@@ -462,7 +478,7 @@ export function serve(port: number, home = defaultHome()) {
     if (req.method === "PUT" && !item && (kind === "star" || kind === "tags")) {
       const body = await req.json().catch(() => null) as any;
       if (kind === "star" && typeof body?.on === "boolean") store.setStar(id, body.on);
-      else if (kind === "tags" && Array.isArray(body?.tags) && body.tags.length <= 30 && body.tags.every(validTag)) store.setTags(id, body.tags);
+      else if (kind === "tags" && Array.isArray(body?.tags) && body.tags.length <= TAGS && body.tags.every(validTag)) store.setTags(id, body.tags);
       else return json({ error: "Bad request" }, 400);
       return json({ ok: true });
     }

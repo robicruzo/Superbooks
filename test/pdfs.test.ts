@@ -82,13 +82,30 @@ test("keeps a PDF with what's marked in it", async () => {
   expect((await get(`${at}/marks`)).highlights).toEqual([mark]);
   expect((await get("/api/find?q=rainfall")).books).toHaveLength(1);
 
-  // A new paper with the same address starts with nothing of it.
+  // Another paper gets an address of its own. The same one, added again, gets the old one, with nothing on it.
   await send(at, undefined, "DELETE");
   await send("/api/papers", { ...blankPaper(), title: "Another", authors: [{ family: "Abebe", given: "" }], year: "2020" });
-  expect((await get("/api/papers"))[0]).toMatchObject({ id: "abebe-2020", title: "Another", pdf: 0 });
+  await send("/api/papers", { dois: ["10.1234/own"], page });
+  expect((await get("/api/papers")).map((p: any) => [p.id, p.title, p.pdf])).toEqual([["abebe-2020", "Memory for Zebras", 0], ["abebe-2020-2", "Another", 0]]);
   expect((await get(`${at}/marks`)).highlights).toEqual([]);
 
   await Bun.write(join(home, "other.pdf"), "%PDF-");
   await send("/api/papers/..%2Fother", undefined, "DELETE");
   expect(existsSync(join(home, "other.pdf"))).toBe(true);
+});
+
+test("a PDF comes with its text, or not at all", async () => {
+  const { paper } = await (await send("/api/papers", { ...blankPaper(), title: "Whole", year: "2001" })).json() as any, at = `/api/papers/${paper.id}`;
+  const both = (pdf: string, text: unknown) => { const f = new FormData(); f.set("pdf", new Blob([pdf])); f.set("text", JSON.stringify(text)); return real(`${base}${at}/pdf`, { method: "PUT", body: f }).then((r) => r.status); };
+  expect(await both("%PDF-1 first", [[[700, "First words"]]])).toBe(200);
+  expect([await both("%PDF-1 second", "no pages"), await both("not one", [[[700, "x"]]])]).toEqual([400, 400]);
+  expect([await (await fetch(`${base}${at}/pdf`)).text(), (await get(`${at}/marks`)).letters]).toEqual(["%PDF-1 first", 11]);
+  expect(await both("%PDF-1 second", [[[700, "Second"]]])).toBe(200);
+  expect([await (await fetch(`${base}${at}/pdf`)).text(), (await get(`${at}/marks`)).letters]).toEqual(["%PDF-1 second", 6]);
+});
+
+test("a title of short words has to be there whole", () => {
+  expect(titled("The Art of War", "Nothing of the sort in common here")).toBe(false);
+  expect(titled("The Art of War", "SUN TZU\nThe Art\nof War")).toBe(true);
+  expect(titled("ሰው", "ስለ ሰው ልጅ")).toBe(true);
 });

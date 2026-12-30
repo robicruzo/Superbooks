@@ -577,6 +577,8 @@ export const AMHARIC: Record<string, string> = {
   "“{0}” is in the trash.": "“{0}” ወደ መጣያ ተዛውሯል።",
   "These notes were also changed in another tab. That version is now “{0}”.": "እነዚህ ማስታወሻዎች በሌላ ትርም ተለውጠዋል። ያኛው ቅጂ አሁን “{0}” ይባላል።",
   "Your last change couldn’t be saved. Reload the page to see what was kept.": "የመጨረሻው ለውጥዎ ሊቀመጥ አልቻለም። የተቀመጠውን ለማየት ገጹን እንደገና ይጫኑ።",
+  "A paper can be in up to {0} groups.": "አንድ ጥናት እስከ {0} ቡድኖች ውስጥ ሊሆን ይችላል።",
+  "A book can have up to {0} tags.": "አንድ መጽሐፍ እስከ {0} መለያዎች ሊኖሩት ይችላሉ።",
   "This note was also changed in another app. That version is now “{0}”.": "ይህ ማስታወሻ በሌላ መተግበሪያም ተለውጧል። ያኛው ቅጂ አሁን “{0}” ይባላል።",
   "Open it": "ይክፈቱት",
   "Write here. Type @ to refer to a book or paper, [@ to cite a paper, [[ to link to another note, or / to add a table, a diagram or an equation.": "እዚህ ይጻፉ። መጽሐፍ ወይም ጥናት ለመጥቀስ @፣ ጥናትን በማጣቀሻ ለማስገባት [@፣ ከሌላ ማስታወሻ ጋር ለማገናኘት [[፣ ሠንጠረዥ፣ ሥዕላዊ መግለጫ ወይም ቀመር ለመጨመር / ይጻፉ።",

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { address } from "./address";
 import { linksIn, type Notes } from "./notes";
 import type { Outline } from "./outline";
-import { byline, citedIn, everyone, inText, readCitation, type Paper } from "./papers";
+import { byline, citedIn, everyone, inText, readCitation, uncoded, type Paper } from "./papers";
 import type { Store } from "./store";
 import { cellsOf, isRules } from "./table";
 import { alike, plain, texts } from "./texts";
@@ -300,7 +300,7 @@ export class Finder {
     const clean = (line: string) => bare(spelt(line).replace(/^[\s>#*+-]*(\d+\. )?(\[[ xX]\] )?/, "")).slice(0, 300);
     /** The line with the link. Under a quote, where the link is only its source, the quote. */
     const first = (body: string) => {
-      const lines = body.split("\n"), i = lines.findIndex(here);
+      const lines = body.split("\n"), i = uncoded(body).split("\n").findIndex(here);
       if (i < 0) return undefined;
       const quote = /^>\s*\[(?:\\.|[^\]\\])*\]\([^)\s]*\)\s*$/.test(lines[i]!) && lines.slice(Math.max(0, i - 2), i).findLast((l) => /^>\s*\S/.test(l));
       return clean(quote || lines[i]!);

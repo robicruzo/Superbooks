@@ -10,7 +10,7 @@
     "start": "bun bin/superbooks.ts",
     "dev": "bun --watch bin/superbooks.ts --port 4400 & vite web",
     "build": "vite build web",
-    "check": "svelte-check --workspace web --tsconfig ./tsconfig.json",
+    "check": "svelte-check --workspace web --tsconfig ./tsconfig.json && tsc -p server",
     "test": "bun test"
   },
   "devDependencies": {

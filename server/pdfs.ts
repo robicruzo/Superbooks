@@ -1,5 +1,5 @@
 /** The PDFs of papers, each with the text that was read from it: papers/schotter-2014.pdf and .json. */
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { byline, type Pages, type Paper } from "./papers";
 import type { Book } from "./types";
@@ -16,12 +16,17 @@ export class Pdfs {
   /** When it was put here, or 0 without one. */
   at(id: string): number { try { return Math.floor(statSync(this.file(id)).mtimeMs); } catch { return 0; } }
 
-  /** One that was already there goes to the trash. */
-  async put(id: string, bytes: Uint8Array) {
-    this.drop(id);
+  /** One that was already there goes to the trash, once this one is on the disk. */
+  async put(id: string, bytes: Uint8Array, pages?: Pages) {
     mkdirSync(this.dir, { recursive: true });
-    await Bun.write(`${this.file(id)}.part`, bytes);
-    renameSync(`${this.file(id)}.part`, this.file(id));
+    const pdf = this.file(id), text = this.text(id);
+    try {
+      await Bun.write(`${pdf}.part`, bytes);
+      if (pages) await Bun.write(`${text}.part`, JSON.stringify(pages));
+    } catch (e) { for (const f of [pdf, text]) rmSync(`${f}.part`, { force: true }); throw e; }
+    this.drop(id);
+    if (pages) renameSync(`${text}.part`, text);
+    renameSync(`${pdf}.part`, pdf);
   }
   async putText(id: string, pages: Pages) { await Bun.write(this.text(id), JSON.stringify(pages)); }
 

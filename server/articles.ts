@@ -27,21 +27,43 @@ export class Articles {
   remove(id: string) { if (this.ids().includes(id)) unlinkSync(this.file(id)); }
 }
 
+const BIGGEST = 15_000_000;
+/** Whether an address is out on the web, and not this computer or one beside it. */
+export const outside = (url: URL | null): url is URL => {
+  const host = url?.hostname.replace(/\.$/, "") ?? "";
+  return !!url && /^https?:$/.test(url.protocol) && host.includes(".") && !/^(127|10|0|169\.254|192\.168|172\.(1[6-9]|2\d|3[01]))\.|\.(local|localhost|internal)$/.test(host);
+};
+/** The whole answer, or null when it's too big. */
+async function read(r: Response): Promise<Uint8Array | null> {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const part of r.body ?? []) { if ((size += part.byteLength) > BIGGEST) return null; parts.push(part); }
+  return Buffer.concat(parts);
+}
+
 /** Fetches a page as anyone would see it, without the reader's sign-ins. */
 export async function fetchPage(address: string): Promise<{ url: string; html: string } | { problem: "address" | "refused" | "missing" | "unreachable" | "kind" }> {
-  const url = URL.parse(address);
-  if (!url || !/^https?:$/.test(url.protocol) || !url.hostname.includes(".") || /^(127|10|0|169\.254|192\.168|172\.(1[6-9]|2\d|3[01]))\.|\.(local|localhost|internal)$/.test(url.hostname)) return { problem: "address" };
+  let url = URL.parse(address);
+  if (!outside(url)) return { problem: "address" };
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(20_000), headers: { "user-agent": "Mozilla/5.0 (compatible; personal reader)", accept: "text/html,application/xhtml+xml" } });
+    const signal = AbortSignal.timeout(20_000), ask = (to: URL) => fetch(to.href, { signal, redirect: "manual", headers: { "user-agent": "Mozilla/5.0 (compatible; personal reader)", accept: "text/html,application/xhtml+xml" } });
+    let r = await ask(url);
+    // Each address it's sent on to is looked at as well.
+    for (let n = 0; [301, 302, 303, 307, 308].includes(r.status) && r.headers.has("location"); n++) {
+      await r.body?.cancel();
+      const to = URL.parse(r.headers.get("location")!, url.href);
+      if (n > 9 || !outside(to)) return { problem: "refused" };
+      r = await ask(url = to);
+    }
     if (r.status === 404 || r.status === 410) return { problem: "missing" };
     if (!r.ok) return { problem: r.status >= 500 ? "unreachable" : "refused" };
     const type = r.headers.get("content-type") ?? "";
     if (!/html/.test(type)) return { problem: "kind" };
-    const data = await r.arrayBuffer();
-    if (data.byteLength > 15_000_000) return { problem: "kind" };
+    const data = await read(r);
+    if (!data) return { problem: "kind" };
     const named = type.match(/charset=["']?([\w-]+)/i)?.[1] ?? new TextDecoder("latin1").decode(data.slice(0, 3000)).match(/<meta[^>]+charset=["']?([\w-]+)/i)?.[1] ?? "utf-8";
     let decoder: TextDecoder;
     try { decoder = new TextDecoder(named as any); } catch { decoder = new TextDecoder(); }
-    return { url: r.url || url.href, html: decoder.decode(data) };
+    return { url: url.href, html: decoder.decode(data) };
   } catch { return { problem: "unreachable" }; }
 }

@@ -29,7 +29,7 @@ export function entry(word: string): string | null {
   const { cf, dcs } = lib;
   const asked = cf.CFStringCreateWithCString(null, ptr(Buffer.from(`${word}\0`)), UTF8);
   if (!asked) return null;
-  let found: Pointer | null = null;
+  let found: ReturnType<typeof dcs.DCSCopyTextDefinition> = null;
   try {
     found = dcs.DCSCopyTextDefinition(null, asked, 0, word.length);
     if (!found) return null;

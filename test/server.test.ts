@@ -117,6 +117,9 @@ test("refuses bad input, other sites and paths outside the library", async () =>
   expect((await fetch(`${base}/api/books`, { headers: { host: "evil.example" } })).status).toBe(403);
   expect((await fetch(`${base}/api/books/..%2F..`)).status).toBe(404);
   expect((await fetch(`${base}/api/fig/demo/..%2Fbook.json`)).status).toBe(404);
+  await Bun.write(join(home, "books", "demo", "fig", "Figure_2.7_rev2.png"), "x");
+  expect((await fetch(`${base}/api/fig/demo/Figure_2.7_rev2.png`)).status).toBe(200);
+  expect((await fetch(`${base}/api/fig/demo/..png`)).status).toBe(404);
   expect((await put("/api/notes/missing/one", { body: "x" })).status).toBe(404);
 });
 

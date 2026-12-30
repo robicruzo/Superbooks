@@ -3,6 +3,7 @@ import { tr } from "./lang";
 import type { Found, Pages, Paper } from "../../../server/papers";
 import type { ArticleSummary, Book, BookSummary, Chapter, Graph, Highlight, Mark, Reading, Saved, Section, Span, Spent } from "../../../server/types";
 import type { Word } from "../../../server/words";
+import { TAGS } from "../../../server/address";
 import { left, nothing, pace } from "../../../server/pace";
 import { Clock } from "./clock";
 import { recallKey } from "./recall";
@@ -197,6 +198,7 @@ class App {
     try {
       await flush();
       const r = await fetch(papers ? "/api/groups" : "/api/tags", { method: "PUT", body: JSON.stringify(change) });
+      if (r.status === 422) return papers ? tr`A paper can be in up to ${TAGS} groups.` : tr`A book can have up to ${TAGS} tags.`;
       if (r.status === 409) return papers ? tr`There’s already a group with this name.` : tr`There’s already a tag with this name.`;
       if (!r.ok) throw new Error();
       if (papers) this.papers = await r.json(); else this.shelf = await r.json();
@@ -285,14 +287,15 @@ class App {
     this.papers = at < 0 ? [p, ...this.papers!] : this.papers!.with(at, p);
     save(`/api/papers/${p.id}`, p, 0);
   }
-  /** Keeps a PDF with a paper, and its text for the search. False if it couldn't be saved. */
+  /** Keeps a PDF with a paper, and its text for the search: both, or neither. False if they couldn't be saved. */
   async attachPdf(id: string, file: File, text: Pages): Promise<boolean> {
     try {
       await flush();
-      const r = await fetch(`/api/papers/${id}/pdf`, { method: "PUT", body: file });
+      const both = new FormData();
+      both.set("pdf", file); both.set("text", JSON.stringify(text));
+      const r = await fetch(`/api/papers/${id}/pdf`, { method: "PUT", body: both });
       if (!r.ok) return false;
       const { pdf } = await r.json();
-      await fetch(`/api/papers/${id}/text`, { method: "PUT", body: JSON.stringify(text) });
       this.papers = this.papers!.map((p) => (p.id === id ? { ...p, pdf } : p));
       return true;
     } catch { return false; }
