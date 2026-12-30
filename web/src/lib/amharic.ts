@@ -831,6 +831,8 @@ export const AMHARIC: Record<string, string> = {
   "To be joined, sections have to follow each other.": "ለመዋሃድ ክፍሎቹ ተከታታይ መሆን አለባቸው።",
   "Join": "ያዋህዱ",
   "Try again": "እንደገና ይሞክሩ",
+  "Something here couldn’t be shown. The rest of Superbooks still works.": "እዚህ ያለ ነገር ሊታይ አልቻለም። የተቀረው Superbooks ይሠራል።",
+  "The options for adding this book couldn’t be shown. It isn’t in your library yet.": "ይህን መጽሐፍ ለመጨመር የሚያስፈልጉት አማራጮች ሊታዩ አልቻሉም። መጽሐፉ ገና በቤተ መጻሕፍትዎ ውስጥ አልገባም።",
   "From Calibre": "ከCalibre",
   "From Calibre · Superbooks": "ከCalibre · Superbooks",
   "There’s no Calibre library on this computer.": "በዚህ ኮምፒውተር ላይ የCalibre ቤተ መጻሕፍት የለም።",

@@ -56,6 +56,8 @@ button { cursor: pointer; }
 .found a { color: var(--blue); margin-right: 10px; }
 .found button { padding: 0; border: 0; background: none; color: var(--soft); font: inherit; text-decoration: underline; cursor: pointer; }
 .message { max-width: 460px; margin: 18vh auto; padding: 0 24px; }
+:is(.message, .adding) [role="alert"] + p { margin-top: 14px; }
+:is(.message, .adding) a.quiet { margin-left: 8px; text-decoration: none; }
 
 /* Library */
 .library { max-width: 1240px; margin: 0 auto; padding: 56px 40px; }

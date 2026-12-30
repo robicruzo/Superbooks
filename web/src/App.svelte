@@ -6,6 +6,7 @@
   import Articles from "./lib/Articles.svelte";
   import Calibre from "./lib/Calibre.svelte";
   import Courses from "./lib/Courses.svelte";
+  import Guard from "./lib/Guard.svelte";
   import Library from "./lib/Library.svelte";
   import Missed from "./lib/Missed.svelte";
   import Notes from "./lib/Notes.svelte";
@@ -97,6 +98,7 @@
     <button onclick={() => (app.recovered = [])}>{tr`Close`}</button></p>
 {/if}
 
+<Guard onfail={() => app.present(false)}>
 {#if app.error}
   <main class="message"><p>{app.error}</p><a href="#/">{tr`Go to your library`}</a></main>
 {:else if articles}
@@ -120,12 +122,13 @@
 {:else if !bookId}
   {#key folder}<Library {folder} />{/key}
 {:else if ready}
-  {#if app.preview}{#key bookId}<Preview bind:height={over} />{/key}{/if}
+  {#if app.preview}{#key bookId}<Guard bar bind:height={over}><Preview bind:height={over} /></Guard>{/key}{/if}
   <div style:--strip={app.preview ? `${(tabs.list.length ? 41 : 0) + over}px` : undefined} class={["shell", { menu, unshelved: app.preview, focusing: app.focusing && section, dim: app.focusing && section && !app.clear, big: app.big, slides: app.slides && section, whole: app.full && section, redacted: (app.slides || app.full) && app.redacted, bare: app.cover !== "bars", ends: app.endMark === "last" || app.endMark === "always", ahead: app.endMark === "always", counted: app.endMark === "count", framed: app.framed, recalling: app.recalling, trail: app.trail }]}>
     <Sidebar current={page ?? ""} onsearch={() => (searching = true)} onfocus={section && !app.preview ? () => { menu = false; app.focusing = true; } : undefined} onpresent={section && !app.preview ? (full) => { menu = false; app.present(true, full); } : undefined} />
     <button class="scrim" aria-label={tr`Close contents`} onclick={() => (menu = false)}></button>
     <main>
       <button class="contents" onclick={() => (menu = true)}>{tr`Contents`}</button>
+      <Guard onfail={() => app.present(false)}>
       {#if section}
         {#key section.id}<SectionPage {section} {block} />{/key}
       {:else if page === "missed"}
@@ -133,8 +136,10 @@
       {:else if page === "notes" || chapter}
         {#key page}<Notes {chapter} />{/key}
       {/if}
+      </Guard>
     </main>
   </div>
   {#if app.book!.terms}<Term />{/if}
   {#if searching}<Search onclose={() => (searching = false)} />{/if}
 {/if}
+</Guard>

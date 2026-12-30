@@ -33,11 +33,13 @@ export function paragraphs(section: Section): [id: string, words: number][] {
 }
 
 export interface Size { sections: Map<string, [id: string, words: number][]>; words: number; /** Words in a paragraph, on average. */ paragraph: number }
+/** A section that's damaged counts as empty, so that the rest of its book can still be read. */
+const counted = (s: Section) => { try { return paragraphs(s); } catch { return []; } };
 const sizes = new WeakMap<Book, Size>();
 export function size(book: Book): Size {
   let s = sizes.get(book);
   if (s) return s;
-  const sections = new Map(book.chapters.flatMap((c) => c.sections.filter((x) => !x.extra).map((x) => [x.id, paragraphs(x)] as const)));
+  const sections = new Map(book.chapters.flatMap((c) => c.sections.filter((x) => !x.extra).map((x) => [x.id, counted(x)] as const)));
   const prose = book.chapters.flatMap((c) => c.sections.filter((x) => !x.extra).flatMap((x) => { const ps = new Set(x.blocks.filter((b) => b.t === "p").map((b) => b.id)); return sections.get(x.id)!.filter(([id, n]) => n && ps.has(id)); }));
   const sum = (ps: [string, number][]) => ps.reduce((n, [, w]) => n + w, 0);
   s = { sections, words: [...sections.values()].reduce((n, ps) => n + sum(ps), 0), paragraph: prose.length ? sum(prose) / prose.length : 0 };

@@ -37,6 +37,10 @@
     return { name: nameOf(now.path), to: address(now.path), open: () => { mine.fresh = now.path; location.hash = address(now.path); } };
   }
 
+  // What goes wrong while the editor is loading is passed on to the guard around the page.
+  let broken = $state.raw<{ e: unknown } | null>(null);
+  $effect(() => { if (broken) throw broken.e; });
+
   function mount(el: HTMLElement) {
     let view: { destroy(): void } | undefined, gone = false;
     untrack(() => import("./markdown").then(({ edit, goTo, headings, topOf }) => {
@@ -48,7 +52,7 @@
       // A long note may take more than one go to read.
       list = () => { const now = headings(v.state); if (now) found = now; else setTimeout(() => { if (!gone) list(); }, 200); };
       list();
-    }));
+    }).catch((e) => { if (!gone) broken = { e }; }));
     return () => { gone = true; view?.destroy(); };
   }
 </script>

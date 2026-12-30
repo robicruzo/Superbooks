@@ -3,6 +3,7 @@
   import { address, goodName } from "../../../server/address";
   import type { Backlink, Passage } from "../../../server/types";
   import { tr } from "./lang";
+  import Guard from "./Guard.svelte";
   import Markdown from "./Markdown.svelte";
   import { at, folderOf, mine, nameOf, type What } from "./mine.svelte";
   import Status from "./Status.svelte";
@@ -219,6 +220,7 @@
     <button class="contents" onclick={() => (menu = true)}>{tr`Notes`}</button>
     {#if problem}<p class="told" role="alert">{problem}</p>{/if}
     {#if gone}<p class="told" role="status">{tr`“${nameOf(gone.path)}” is in the trash.`} <button class="quiet" onclick={undo}>{tr`Undo`}</button></p>{/if}
+    <Guard onfail={() => (links = [])}>
     {#if note}
       <article class="notes own">
         <header>
@@ -241,6 +243,7 @@
         <button class="button" onclick={() => make("note", "")}>{tr`New note`}</button>
       </article>
     {/if}
+    </Guard>
   </main>
 </div>
 
