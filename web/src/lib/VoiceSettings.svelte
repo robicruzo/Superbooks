@@ -9,6 +9,7 @@
   import { alike, VOICES, type Said } from "../../../server/listen";
   import { tr } from "./lang";
   import { listener } from "./listen.svelte";
+  import { app } from "./state.svelte";
 
   const FROM = { b: tr`British`, a: tr`American` };
   const voice = $derived(listener.voice!);
@@ -60,6 +61,11 @@
     <label class="voice"><input type="radio" name="voice" value={is} checked={voice.voice === is} onchange={async () => { trouble = await listener.choose({ voice: is }) ? "" : FAILED; if (!trouble) void hear(is); }} />{name}<small>{FROM[is[0] as "a" | "b"]}</small></label>
   {/each}
   <button class="quiet" onclick={() => hear(voice.voice)}>{tr`Play a sample`}</button>
+</fieldset>
+<fieldset class="choice">
+  <legend>{tr`Color on the sentence being read`} <kbd>H</kbd></legend>
+  {#each [[false, tr`Off`], [true, tr`On`]] as const as [is, name] (is)}<label><input type="radio" name="tint" value={is} checked={app.tint === is} onchange={() => app.setTint(is)} />{name}</label>{/each}
+  <p>{tr`By sentence, on slides and full screen. The page itself always has it.`}</p>
 </fieldset>
 <fieldset class="choice said">
   <legend>{tr`How words are said`}</legend>

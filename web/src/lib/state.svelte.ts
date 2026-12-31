@@ -84,6 +84,7 @@ class App {
   endMark = $state<EndMark>(endMark());
   countRests = $state(localStorage.getItem("count") === "moving");      // the 1/2 shows only while the mouse moves
   trail = $state(localStorage.getItem("trail") === "on");      // hiding only the sentences still to come
+  tint = $state(localStorage.getItem("tint") === "on");      // a color behind the sentence that's read aloud
   slide = $state.raw<{ id: string; s: number; e: number } | null>(null);      // the part of a long paragraph that's on the screen
   goal = $state<Goal | null>(goal());
   recall = $state(false);      // asks what each section of this book was about
@@ -95,6 +96,7 @@ class App {
   setBig(on: boolean) { this.big = on; if (on) localStorage.removeItem("big"); else localStorage.setItem("big", "off"); }
   setRedacted(on: boolean) { this.redacted = on; if (on) localStorage.setItem("redacted", "on"); else localStorage.removeItem("redacted"); }
   setTrail(on: boolean) { this.trail = on; if (on) localStorage.setItem("trail", "on"); else localStorage.removeItem("trail"); }
+  setTint(on: boolean) { this.tint = on; if (on) localStorage.setItem("tint", "on"); else localStorage.removeItem("tint"); }
   setCover(to: Cover) { this.cover = to; localStorage.setItem("cover", to); }
   setReveal(to: Reveal) { this.reveal = to; localStorage.setItem("reveal", to); }
   setFramed(on: boolean) { this.framed = on; localStorage.setItem("framed", on ? "on" : "off"); }

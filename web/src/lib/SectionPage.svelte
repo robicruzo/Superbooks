@@ -92,6 +92,16 @@
     picked = { spans, ...at(rects[rects.length - 1] ?? getSelection()!.getRangeAt(0).getBoundingClientRect()) };
   }
 
+  /** A word chosen with the keys. The voice waits until you're done with it. */
+  function choose(word: Range) {
+    const all = getSelection()!;
+    all.removeAllRanges();
+    all.addRange(word);
+    pick();
+    if (picked) listener.hold();
+  }
+  $effect(() => { if (listener.held && !picked && !adding && !saying && !app.editing) untrack(() => { getSelection()?.removeAllRanges(); listener.release(); }); });
+
   function highlight(color: string, withNote = false) {
     if (!picked) return;
     const h = app.addHighlight(section.id, $state.snapshot(picked.spans), color);
@@ -257,8 +267,8 @@
     <div class="pop bar" role="toolbar" aria-label={tr`Highlight`} style:left="{picked.x}px" style:top="{picked.y}px">
       {#each COLORS as c}<button class="swatch {c}" aria-label={tr`Highlight in ${named(c)}`} title={tr`Highlight in ${named(c)}`} onpointerdown={(e) => e.preventDefault()} onclick={() => highlight(c)}></button>{/each}
       <button class="quiet" onpointerdown={(e) => e.preventDefault()} onclick={() => highlight("yellow", true)}>{tr`Add note`}</button>
-      {#if word}<button class="quiet" onpointerdown={(e) => e.preventDefault()} onclick={addWord}>{tr`Add to vocab`}</button>{/if}
-      {#if word && listener.can(section.id)}<button class="quiet" onpointerdown={(e) => e.preventDefault()} onclick={sayWord}>{tr`Fix how it sounds`}</button>{/if}
+      {#if word}<button class="quiet" aria-keyshortcuts={listener.held ? "v" : undefined} onpointerdown={(e) => e.preventDefault()} onclick={addWord}>{#if listener.held}<kbd>V</kbd> {/if}{tr`Add to vocab`}</button>{/if}
+      {#if word && listener.can(section.id)}<button class="quiet" aria-keyshortcuts={listener.held ? "s" : undefined} onpointerdown={(e) => e.preventDefault()} onclick={sayWord}>{#if listener.held}<kbd>S</kbd> {/if}{tr`Fix how it sounds`}</button>{/if}
     </div>
   {:else if adding}
     <AddWord {...adding} onclose={() => (adding = null)} />
@@ -276,4 +286,4 @@
     </div>
   {/if}
 </article>
-{#if app.focusing}{#key app.slides ? "slides" : app.full}<Focus {article} {section} {block} {arriving} last={!next} {asks} bind:gist onend={finish} />{/key}{/if}
+{#if app.focusing}{#key app.slides ? "slides" : app.full}<Focus {article} {section} {block} {arriving} last={!next} {asks} bind:gist picking={!!picked} onword={choose} onend={finish} />{/key}{/if}

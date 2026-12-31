@@ -140,7 +140,7 @@
   {#key folder}<Library {folder} />{/key}
 {:else if ready}
   {#if app.preview}{#key bookId}<Guard bar bind:height={over}><Preview bind:height={over} /></Guard>{/key}{/if}
-  <div style:--strip={app.preview ? `${(stripped ? 41 : 0) + over}px` : undefined} class={["shell", { menu, unshelved: app.preview, focusing: app.focusing && section, dim: app.focusing && section && !app.clear, big: app.big, slides: app.slides && section, whole: app.full && section, redacted: (app.slides || app.full) && app.redacted, bare: app.cover !== "bars", ends: app.endMark === "last" || app.endMark === "always", ahead: app.endMark === "always", counted: app.endMark === "count", framed: app.framed, recalling: app.recalling, trail: app.trail }]}>
+  <div style:--strip={app.preview ? `${(stripped ? 41 : 0) + over}px` : undefined} class={["shell", { menu, unshelved: app.preview, focusing: app.focusing && section, dim: app.focusing && section && !app.clear, big: app.big, slides: app.slides && section, whole: app.full && section, redacted: (app.slides || app.full) && app.redacted, bare: app.cover !== "bars", ends: app.endMark === "last" || app.endMark === "always", ahead: app.endMark === "always", counted: app.endMark === "count", framed: app.framed, recalling: app.recalling, trail: app.trail, wording: listener.held }]}>
     <Sidebar current={page ?? ""} onsearch={() => (searching = true)} onfocus={section && !app.preview ? () => { menu = false; app.focusing = true; } : undefined} onpresent={section && !app.preview ? (full) => { menu = false; app.present(true, full); } : undefined} onlisten={hears ? listen : undefined} />
     <button class="scrim" aria-label={tr`Close contents`} onclick={() => (menu = false)}></button>
     <main>

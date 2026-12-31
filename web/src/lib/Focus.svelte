@@ -9,7 +9,7 @@
   import { app } from "./state.svelte";
   import { caret, lines, masked, nodes, stretch } from "./text";
 
-  let { article, section, block, arriving, last, asks, gist = $bindable(), onend }: { article: HTMLElement; section: Section; block?: string; arriving: boolean; last: boolean; asks: boolean; gist: string; onend: () => void } = $props();
+  let { article, section, block, arriving, last, asks, gist = $bindable(), picking, onword, onend }: { article: HTMLElement; section: Section; block?: string; arriving: boolean; last: boolean; asks: boolean; gist: string; picking: boolean; onword: (word: Range) => void; onend: () => void } = $props();
 
   /** One press of the key: a sentence, something seen whole, a paragraph looked back on, or the section's end. */
   interface Step { kind: "sentence" | "whole" | "back" | "end"; id: string; s: number; e: number; els: HTMLElement[]; left: number; p: HTMLElement; slide?: Slide }
@@ -43,7 +43,7 @@
   let asked = false;      // once is enough, if it was waved away
   let choosing = $state(false);      // a goal
   let shown = $state(false);      // the keys, until ? is pressed again
-  const quiet = $derived(!stirred && !shown && !writing && !choosing && !app.recalling);
+  const quiet = $derived(!stirred && !shown && !writing && !choosing && !app.recalling && !listener.held);
   const GOALS = [{ of: 5, unit: "paragraphs" }, { of: 10, unit: "paragraphs" }, { of: 5, unit: "minutes" }, { of: 15, unit: "minutes" }] as const;
   const left = $derived(app.goal?.unit === "minutes" ? Math.ceil((app.goal.of * 60 - app.goal.done) / 60) : 0);
   function choose(goal: (typeof GOALS)[number] | null) {
@@ -137,6 +137,7 @@
   function dark() {
     CSS.highlights?.delete("now");
     CSS.highlights?.delete("read");
+    CSS.highlights?.delete("voice");
     for (const el of article.querySelectorAll(".read")) el.classList.remove("read");
     for (const el of article.querySelectorAll(".now")) el.classList.remove("now");
     for (const el of article.querySelectorAll(".said")) el.classList.remove("said", "ended", "closing", "split");
@@ -166,6 +167,7 @@
     } else for (const el of step.els) el.classList.add("now");
     if (screen && (step.kind === "sentence" || step.kind === "back")) { step.p.classList.add("said"); step.p.classList.toggle("ended", step.kind === "back" || closes(step)); step.p.classList.toggle("closing", step.slide?.n === step.slide?.of); step.p.classList.toggle("split", (step.slide?.of ?? 1) > 1); }
     for (const el of step.slide?.els ?? []) if (el !== step.p) el.classList.add("now");
+    if (app.tint && voiced()) CSS.highlights?.set("voice", new Highlight(r));
     return r;
   }
 
@@ -254,7 +256,7 @@
   /** Read aloud, the light goes where the voice is, and the voice where you put the light. */
   const said = $derived(script(app.book!, section.id));
   const hears = $derived(listener.can(section.id));
-  const voiced = () => listener.playing && listener.at(section.id);
+  const voiced = () => (listener.playing || listener.held && listener.going) && listener.at(section.id);
   /** The voice's line for a step, or -1 if it says nothing there, as at a picture. */
   const lineOf = (x: Step) => (x.kind === "sentence" ? said.findLastIndex((l) => l.b === x.id && l.s <= x.s) : x.kind !== "whole" ? -1 : x.id === "title" ? 0 : said.findIndex((l) => l.b === x.id));
   /** The step for a line. A title that isn't one goes with what comes after it. */
@@ -325,6 +327,38 @@
     lead();
     if (by > 0 && to?.kind === "end" && asks && app.recall && !asked) app.recalling = true;
   }
+  /** A word at a time through the paragraph you're on, from its first, while the voice waits. "far" goes by sentence. */
+  let on: { el: HTMLElement; s: number } | undefined;
+  function word(by: -1 | 0 | 1, far = false) {
+    const step = full && (app.clear || away()) ? inView(steps()) : now;
+    const el = by ? on?.el : step?.els.map((x) => (x.matches(".text") ? x : x.querySelector<HTMLElement>(":scope > .text[data-b]"))).find((x) => x);
+    if (!el?.isConnected) return;
+    const text = masked(el), slide = app.slide, part = slide && slide.id === el.dataset.b ? slide : { s: 0, e: Infinity };
+    const all = [...text.matchAll(/(?=[\p{M}\p{N}]*\p{L})[\p{L}\p{M}\p{N}]+(?:[’'‐-][\p{L}\p{M}\p{N}]+)*/gu)].map((m) => ({ s: m.index, r: stretch(el, m.index, m.index + m[0].length) }))
+      .filter(({ s, r }) => s >= part.s && s < part.e && !r.startContainer.parentElement!.closest("math, .pic"));
+    let i = by ? all.findIndex((w) => w.s === on!.s) + by : 0;
+    if (far) {
+      const firsts = sentences(text).map(([s, e]) => all.findIndex((w) => w.s >= s && w.s < e)).filter((n) => n >= 0), was = i - by;
+      i = (by > 0 ? firsts.find((n) => n > was) : firsts.findLast((n) => n < was)) ?? -1;
+    }
+    const to = all[i];
+    if (!to) return;
+    on = { el, s: to.s };
+    const box = to.r.getBoundingClientRect();
+    if (box.top < 60 || box.bottom > innerHeight - 130) scrollBy({ top: box.top - innerHeight * 0.35, behavior: "instant" });
+    onword(to.r);
+  }
+  function wording(e: KeyboardEvent) {
+    const at = e.target as HTMLElement;
+    if (!picking || at.closest("button, a") && ["Enter", " "].includes(e.key)) return;      // the word's box is open, or it does what the button says
+    if (e.key === "Tab") { if (!at.closest(".pop")) { e.preventDefault(); article.querySelector<HTMLElement>(".pop button")?.focus(); } return; }
+    const act = e.key === "ArrowRight" || e.key === " " && !e.shiftKey ? () => word(1) : e.key === "ArrowLeft" || e.key === " " ? () => word(-1) : e.key === "ArrowDown" ? () => word(1, true) : e.key === "ArrowUp" ? () => word(-1, true)
+      : e.key === "v" || e.key === "s" ? () => article.querySelector<HTMLElement>(`.pop [aria-keyshortcuts="${e.key}"]`)?.click() : e.key === "w" ? () => getSelection()?.removeAllRanges() : undefined;
+    if (act) { e.preventDefault(); act(); }
+  }
+  // Back to the sentence, if the word was far from it.
+  $effect(() => { if (listener.held) return () => untrack(() => { if (app.focusing && article.isConnected && now && !slides && !app.clear && away()) show(now, true, at); }); });
+
   /** To the start of this paragraph, or from there to the start of the one before. */
   function again() {
     const all = steps(), i = now ? all.findIndex((x) => same(x, now!)) : -1;
@@ -363,6 +397,11 @@
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
+  function turnTint() {
+    app.setTint(!app.tint);
+    (document.activeElement as HTMLElement | null)?.blur();
+  }
+
   function turnKeys() {
     shown = !shown && (screen || moves >= 4);
     if (!shown) moves = Math.max(moves, 4);      // by sentence, they're up for the first few steps too
@@ -395,6 +434,7 @@
     const on = e.target as HTMLElement;
     if (e.metaKey || e.ctrlKey || e.altKey || on.closest("textarea, input, select, dialog")) return;
     if (app.recalling) { if (e.key === "Escape") wave(); return; }
+    if (listener.held) { wording(e); return; }
     if (choosing) {
       const goals = document.querySelector(".goals");
       if (goals?.contains(on) && ["Tab", "Enter", " "].includes(e.key)) return;
@@ -414,13 +454,15 @@
     if (app.clear && /^(ArrowUp|n|a)$/.test(e.key)) return;
     const act = e.key === "ArrowRight" || e.key === " " && !e.shiftKey ? () => move(1) : e.key === "ArrowLeft" || e.key === " " ? () => move(-1) : e.key === "ArrowUp" ? again
       : e.key === "n" && (now?.kind === "back" || !app.stops && now?.kind === "sentence" && closes(now)) ? () => { writing = true; }
-      : e.key === "a" && asks && now?.kind === "end" ? turnRecall : e.key === "g" ? () => { choosing = true; } : e.key === "p" ? turnStops : e.key === "l" && hears ? aloud : e.key === "?" ? turnKeys : e.key === "s" ? () => app.present(!slides) : e.key === "d" ? () => app.present(!full, true)
+      : e.key === "a" && asks && now?.kind === "end" ? turnRecall : e.key === "g" ? () => { choosing = true; } : e.key === "p" ? turnStops : e.key === "l" && hears ? aloud : e.key === "h" && hears ? turnTint : e.key === "w" ? () => word(0) : e.key === "?" ? turnKeys : e.key === "s" ? () => app.present(!slides) : e.key === "d" ? () => app.present(!full, true)
       : screen ? (e.key === "r" ? redact : e.key === "t" && app.redacted ? turnTrail : e.key === "+" || e.key === "=" ? () => resize(0.05) : e.key === "-" ? () => resize(-0.05) : undefined) : e.key === "b" ? turnBig : undefined;
     if (act) { e.preventDefault(); if (now || e.key === "s" || e.key === "d") act(); }      // not before the place has been found
   }
 
-  /** Clicking a sentence goes to it. */
+  /** Clicking a sentence goes to it, unless the click was to be done with a word. */
+  let held = false;
   function click(e: MouseEvent) {
+    if (held) return;
     const on = e.target as HTMLElement;
     if (app.recalling || app.clear || !article.contains(on) || on.closest("a, button, textarea, input, [data-term], [data-h], .pop") || !getSelection()?.isCollapsed) return;
     const all = steps(), spot = caret(e);
@@ -455,7 +497,7 @@
     const watch = new ResizeObserver(fit);
     if (slides) watch.observe(article);
     return () => {
-      cancelAnimationFrame(frame); clearInterval(clock); app.recalling = false; clearTimeout(rest); watch.disconnect(); dark();
+      listener.release(); cancelAnimationFrame(frame); clearInterval(clock); app.recalling = false; clearTimeout(rest); watch.disconnect(); dark();
       if (!screen) return;
       const here = app.from, was = here ? steps().find((x) => x.id === here) : now;
       for (const el of article.querySelectorAll(".slide")) el.classList.remove("slide");
@@ -468,7 +510,7 @@
   $effect(() => {
     for (const h of app.saved.highlights) void h.color;
     void app.editing;
-    void [app.redacted, app.reveal, app.trail, listener.playing];
+    void [app.redacted, app.reveal, app.trail, app.tint, listener.playing];
     void tick().then(() => {
       if (!now) return;
       const step = steps().find((x) => same(x, now!));
@@ -478,13 +520,13 @@
   const attend = (el: HTMLElement) => el.focus({ preventScroll: true });
 </script>
 
-<svelte:window onkeydown={keys} onclick={click} onresize={fit} onmousemove={stir} onscroll={scrolled} onwheel={() => (byHand = true)} ontouchmove={() => (byHand = true)} />
+<svelte:window onkeydown={keys} onpointerdowncapture={() => (held = listener.held)} onclick={click} onresize={fit} onmousemove={stir} onscroll={scrolled} onwheel={() => (byHand = true)} ontouchmove={() => (byHand = true)} />
 
 {#snippet choice()}<button onclick={turnStops}><kbd>P</kbd> {app.stops ? tr`don’t stop after paragraphs` : tr`stop after paragraphs`}</button>{/snippet}
 
 {#snippet help()}<button onclick={turnKeys}><kbd>?</kbd> {shown || !screen ? tr`hide the keys` : tr`keep the keys here`}</button>{/snippet}
 
-{#snippet ear()}{#if hears}<button onclick={aloud}><kbd>L</kbd> {listener.playing && listener.at(section.id) ? tr`pause the voice` : tr`listen`}</button>{/if}{/snippet}
+{#snippet ear()}{#if hears}<button onclick={aloud}><kbd>L</kbd> {listener.playing && listener.at(section.id) ? tr`pause the voice` : tr`listen`}</button> <button onclick={turnTint}><kbd>H</kbd> {app.tint ? tr`no color on what’s read` : tr`color what’s read`}</button>{/if} <button onclick={() => word(0)}><kbd>W</kbd> {tr`pick a word`}</button>{/snippet}
 
 {#snippet aim()}<button onclick={() => (choosing = true)}><kbd>G</kbd> {app.goal ? tr`change the goal` : tr`set a goal`}</button>{/snippet}
 
@@ -498,7 +540,9 @@
 
 <div class={["pace", { still: screen && quiet }]}>
   {#if listener.at(section.id) && (listener.problem || listener.waiting)}<p role="status"><strong>{listener.problem || tr`Getting the voice ready…`}</strong></p>{/if}
-  {#if app.recalling}
+  {#if listener.held}
+    {#if picking}<p class="keys-list"><kbd>←</kbd><kbd>→</kbd> {tr`another word`} <kbd>↑</kbd><kbd>↓</kbd> {tr`another sentence`} <kbd>Esc</kbd> {listener.going ? tr`go on listening` : tr`back to the text`}</p>{/if}
+  {:else if app.recalling}
     <form onsubmit={(e) => { e.preventDefault(); answer(); }}>
       <label for="recall">{app.book!.article ? tr`What was this article about?` : tr`What was this section about?`}</label>
       <textarea id="recall" rows="4" bind:value={gist} {@attach attend} placeholder={tr`From memory, in a sentence or two`}

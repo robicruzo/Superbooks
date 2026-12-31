@@ -20,6 +20,9 @@ class Listener {
   playing = $state(false);
   waiting = $state(false);      // for a sentence that isn't made yet
   problem = $state("");
+  held = $state(false);      // while you look at a word
+  /** It was reading then, and goes on after. */
+  going = false;
   speed = $state(SPEEDS.find((s) => s === Number(localStorage.getItem("speed"))) ?? 1);
   /** When to stop: at a time, or at the section's end. */
   sleep = $state.raw<number | "section" | null>(null);
@@ -43,8 +46,9 @@ class Listener {
     const r = await fetch("/api/voice", { method: "PUT", body: JSON.stringify(to), keepalive: true }).catch(() => null);
     if (!r?.ok) return false;
     this.voice = await r.json();
+    if (this.held && this.going) this.sounds.delete(this.on);      // it goes on from where it stopped, and is said anew the next time
     this.forget();
-    this.on = "";      // going on after a pause, the sentence is said anew
+    if (!(this.held && this.going)) this.on = "";      // going on after a pause, the sentence is said anew
     return true;
   }
   /** There's something in it to read. */
@@ -96,9 +100,18 @@ class Listener {
     if (a && a.src.startsWith("blob:") && !a.ended && !this.problem && this.on === this.key(this.section, this.n)) { this.claim(); this.playing = true; void a.play().catch(() => this.pause()); }
     else void this.play();
   }
+  /** Waits where it is, even in the middle of a sentence. */
+  hold() { if (this.held) return; this.going = this.playing; this.held = true; this.pause(); }
+  release() {
+    if (!this.held) return;
+    this.held = false;
+    if (this.going && this.book && !this.playing) this.toggle();
+    this.going = false;
+  }
   pause() { this.turn++; this.playing = this.waiting = false; this.audio?.pause(); }
   close() {
     this.pause();
+    this.going = false;
     this.quiet();
     this.audio?.removeAttribute("src");
     this.audio = undefined;
