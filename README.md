@@ -12,10 +12,40 @@ Open the link it prints. Press Ctrl+C in the terminal to stop.
 
 ## Set it up on a new machine
 
-You need [Bun](https://bun.sh), and [uv](https://docs.astral.sh/uv/) to import a book.
+You need a Mac with [Git](https://git-scm.com) and [Bun](https://bun.sh).
 
 ```bash
+git clone https://github.com/robicruzo/Superbooks.git
+cd Superbooks
 bun install && bun link
+superbooks
+```
+
+The first start builds the app, then prints its link. The library is empty until you add something. Books, notes and papers aren't in this repository: to bring a library from another Mac, stop Superbooks there and copy its `~/.superbooks` folder.
+
+To add EPUBs from the shelf, you also need a Python with lxml and Pillow:
+
+```bash
+python3 -m pip install lxml pillow
+```
+
+Some Pythons, such as Homebrew's, only allow this in a virtual environment. [What it needs](#what-it-needs) says how to point Superbooks to one.
+
+### Update it
+
+In the same folder:
+
+```bash
+git pull && bun install && bun run build
+```
+
+Then restart Superbooks. If it runs in the background, `superbooks autostart on` restarts it.
+
+### Books with their own importer
+
+These need [uv](https://docs.astral.sh/uv/):
+
+```bash
 superbooks import "path/to/book.pdf"
 ```
 
