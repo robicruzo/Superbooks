@@ -1,7 +1,7 @@
 /** Calibre's library is read and never changed, and an EPUB in it can be brought in. */
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serve } from "../server/index";
@@ -30,12 +30,12 @@ const COVER = Buffer.from("424d4e00000000000000360000002800000002000000030000000
 beforeAll(async () => {
   mkdirSync(library, { recursive: true });
   const db = new Database(join(library, "metadata.db"));
-  db.run(`CREATE TABLE books (id INTEGER PRIMARY KEY, uuid TEXT, title TEXT, path TEXT, has_cover BOOL, timestamp TEXT, last_modified TEXT, series_index REAL DEFAULT 1.0)`);
+  db.run(`CREATE TABLE books (id INTEGER PRIMARY KEY, uuid TEXT, title TEXT, path TEXT, has_cover BOOL, timestamp TEXT, last_modified TEXT, series_index REAL DEFAULT 1.0, pubdate TEXT)`);
   for (const t of ["authors", "series", "tags"]) db.run(`CREATE TABLE ${t} (id INTEGER PRIMARY KEY, name TEXT)`);
   for (const [t, c] of [["authors", "author"], ["series", "series"], ["tags", "tag"]]) db.run(`CREATE TABLE books_${t}_link (id INTEGER PRIMARY KEY, book INTEGER, ${c} INTEGER)`);
   db.run(`CREATE TABLE data (id INTEGER PRIMARY KEY, book INTEGER, format TEXT, name TEXT)`);
   const add = (id: number, title: string, path: string, formats: string[], cover = 0) => {
-    db.run("INSERT INTO books VALUES (?, ?, ?, ?, ?, '2025-12-07 20:32:37.235793+00:00', '2026-02-06 16:05:08+00:00', 2.0)", [id, `uuid-${id}`, title, path, cover]);
+    db.run("INSERT INTO books VALUES (?, ?, ?, ?, ?, '2025-12-07 20:32:37.235793+00:00', '2026-02-06 16:05:08+00:00', 2.0, ?)", [id, `uuid-${id}`, title, path, cover, id === 6 ? "2011-06-15 12:00:00+00:00" : "0101-01-01 00:00:00+00:00"]);
     for (const f of formats) db.run("INSERT INTO data (book, format, name) VALUES (?, ?, 'file')", [id, f]);
   };
   add(1, "A Good Title: And More", "Ann/Good (1)", ["PDF", "EPUB"], 1);
@@ -43,16 +43,22 @@ beforeAll(async () => {
   add(3, "Gone", "Ann/Gone (3)", ["EPUB"]);
   add(4, "Outside", "../outside", ["EPUB"], 1);
   add(5, "Linked", "Ann/Linked (5)", ["EPUB"]);
-  for (const [i, n] of [[1, "Reader| Ann"], [2, "Bo Writer"], [3, "Unknown"], [4, "King| Jr."]] as const) db.run("INSERT INTO authors VALUES (?, ?)", [i, n]);
-  for (const [b, a] of [[1, 1], [1, 2], [2, 3], [3, 4]] as const) db.run("INSERT INTO books_authors_link (book, author) VALUES (?, ?)", [b, a]);
+  add(6, "A Report", "Ann/Report (6)", ["PDF"]);
+  add(7, "Linked Report", "Ann/Linked (7)", ["PDF"]);
+  add(8, "Not One", "Ann/Not (8)", ["PDF"]);
+  for (const [i, n] of [[5, "Alexis de Tocqueville"], [6, "World Bank"], [1, "Reader| Ann"], [2, "Bo Writer"], [3, "Unknown"], [4, "King| Jr."]] as const) db.run("INSERT INTO authors VALUES (?, ?)", [i, n]);
+  for (const [b, a] of [[1, 1], [1, 2], [2, 3], [3, 4], [6, 5], [6, 6], [6, 1]] as const) db.run("INSERT INTO books_authors_link (book, author) VALUES (?, ?)", [b, a]);
   db.run("INSERT INTO series VALUES (1, 'Good Books')"); db.run("INSERT INTO books_series_link (book, series) VALUES (1, 1)");
   db.run("INSERT INTO tags VALUES (1, 'History'), (2, 'Art')"); db.run("INSERT INTO books_tags_link (book, tag) VALUES (1, 1), (1, 2)");
   db.close();
   const bytes = await epub("a_bad_title_v2");
-  for (const d of ["Ann/Good (1)", "Ann/Linked (5)", "../outside"]) mkdirSync(join(library, d), { recursive: true });
+  for (const d of ["Ann/Report (6)", "Ann/Linked (7)", "Ann/Not (8)", "Ann/Good (1)", "Ann/Linked (5)", "../outside"]) mkdirSync(join(library, d), { recursive: true });
   writeFileSync(join(library, "Ann/Good (1)/file.epub"), bytes); writeFileSync(join(library, "Ann/Good (1)/cover.jpg"), COVER);
   writeFileSync(join(home, "outside/file.epub"), bytes); writeFileSync(join(home, "outside/cover.jpg"), COVER);
   symlinkSync(join(home, "outside/file.epub"), join(library, "Ann/Linked (5)/file.epub"));
+  writeFileSync(join(library, "Ann/Good (1)/file.pdf"), "%PDF-1.4 good"); writeFileSync(join(library, "Ann/Report (6)/file.pdf"), "%PDF-1.4 report"); writeFileSync(join(library, "Ann/Not (8)/file.pdf"), "words");
+  writeFileSync(join(home, "outside/file.pdf"), "%PDF-1.4 secret"); symlinkSync(join(home, "outside/file.pdf"), join(library, "Ann/Linked (7)/file.pdf"));
+  utimesSync(join(library, "Ann/Report (6)/file.pdf"), 1000, 1000);
   point(library);
   app = serve(0, home); base = `http://127.0.0.1:${app.server.port}`;
 });
@@ -86,6 +92,29 @@ test("brings a book in with Calibre's title, authors and cover, and changes noth
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([2, 3]);
   expect(await get(`/api/books/${to}`) as Book).toMatchObject({ title: "Another Name", calibre: "uuid-1" });
   expect((await named("A Good Title: And More")).here).toBe(to);      // though it's called something else here
+  expect(state()).toEqual(before);
+});
+
+test("a PDF without an EPUB goes to the documents, and changes nothing there", async () => {
+  const before = state(), pages = [[[700, "Rivers rise in spring."]]], put = (id: number, body: any = pages) => fetch(`${base}/api/calibre/${id}/pdf`, { method: "PUT", body: JSON.stringify(body) });
+  // One with an EPUB belongs on the shelf, and a file that's gone or leads elsewhere isn't offered.
+  expect((await list()).filter((b) => b.pdf).map((b) => b.title).sort()).toEqual(["A Report", "Not One"]);
+  for (const id of [1, 2, 7]) { expect((await put(id)).status).toBe(404); expect((await fetch(`${base}/api/calibre/${id}/pdf`)).status).toBe(404); }
+  expect([(await put(6, "x")).status, (await put(8)).status, await get("/api/papers")]).toEqual([400, 422, []]);
+  expect(await (await fetch(`${base}/api/calibre/6/pdf`)).text()).toBe("%PDF-1.4 report");
+
+  const { paper } = await (await put(6)).json() as any;
+  expect(paper).toMatchObject({ title: "A Report", year: "2011", doc: true, calibre: "uuid-6", authors: [{ family: "de Tocqueville", given: "Alexis" }, { family: "World Bank", given: "" }, { family: "Reader", given: "Ann" }] });
+  expect(paper.pdf).toBeGreaterThan(Date.now() - 60_000);      // when it came here, not the file's own date
+  expect(await (await fetch(`${base}/api/papers/${paper.id}/pdf`)).text()).toBe("%PDF-1.4 report");
+  expect((await get("/api/find?q=rivers")).books).toMatchObject([{ id: `papers/${paper.id}` }]);
+  expect(await (await put(6)).json()).toEqual({ had: paper.id });
+
+  // It's still that one under another name, and in the papers.
+  await fetch(`${base}/api/papers/${paper.id}`, { method: "PUT", body: JSON.stringify({ ...paper, title: "Renamed", doc: false }) });
+  expect((await named("A Report")).here).toBe(`papers/${paper.id}`);
+  await fetch(`${base}/api/papers/${paper.id}`, { method: "DELETE" });
+  expect((await named("A Report")).here).toBeUndefined();
   expect(state()).toEqual(before);
 });
 

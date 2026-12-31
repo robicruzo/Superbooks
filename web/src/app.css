@@ -142,7 +142,6 @@ button { cursor: pointer; }
 .library .card { display: flex; flex-direction: column; width: 100%; padding: 0; border: 0; background: none; color: var(--soft); font: 14px/1.45 var(--sans); text-align: left; }
 .library button.card:hover strong { text-decoration: underline; text-underline-offset: 3px; }
 .library .card { position: relative; }
-.library li.shut img { opacity: .45; }
 .library li > a.here { display: inline-block; margin-top: 2px; color: var(--blue); }
 .library li > a.here:hover { text-decoration: underline; text-underline-offset: 3px; }
 .catalogue .importing { position: sticky; top: 52px; z-index: 5; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); }

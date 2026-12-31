@@ -51,7 +51,7 @@ class App {
   /** What Calibre's catalogue is showing. */
   /** What the highlights page shows, kept while one of them is looked at. */
   marked = $state({ query: "", by: "newest", book: "", colors: [] as string[], tags: [] as string[], room: 50, y: 0 });
-  catalogue = $state({ query: "", all: false, fresh: false, by: "added", page: 1, y: 0 });
+  catalogue = $state({ epub: { query: "", fresh: false, by: "added", page: 1, y: 0 }, pdf: { query: "", fresh: false, by: "added", page: 1, y: 0 } });
   error = $state("");
   unsaved = $state(false);
   stuck = $state(false);      // the server won't take something you wrote
@@ -323,6 +323,16 @@ class App {
       this.papers = [now.paper, ...this.papers!];
       return now;
     } catch { return tr`This couldn’t be saved. Check that Superbooks is running, then try again.`; }
+  }
+  /** Puts a PDF of Calibre's in your documents, with the text that was read from it. Its address, or null. */
+  async bringPdf(book: number, text: Pages): Promise<string | null> {
+    try {
+      const r = await fetch(`/api/calibre/${book}/pdf`, { method: "PUT", body: JSON.stringify(text) });
+      if (!r.ok) return null;
+      const now = await r.json();
+      await this.loadPapers();
+      return now.had ?? now.paper.id;
+    } catch { return null; }
   }
   /** The details that go with a DOI, or why there are none. */
   async findPaper(doi: string): Promise<Found | string> {

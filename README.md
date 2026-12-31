@@ -132,7 +132,7 @@ If a paragraph came out as the wrong thing, press `C`, move to it with `↑` and
 
 ### From Calibre
 
-**From Calibre** on the shelf shows the catalogue of the [Calibre](https://calibre-ebook.com) library on this computer. A click on a book opens its EPUB as a preview, with the title, author and cover it has in Calibre. **Show all** also lists the books without an EPUB, which can't be added this way. A book that's already here says **In your library**, and **Hide books you have** leaves those out. What you add or change in Calibre shows when you come back to the page.
+**From Calibre** on the shelf shows the EPUBs in the [Calibre](https://calibre-ebook.com) library on this computer. A click on a book opens its EPUB as a preview, with the title, author and cover it has in Calibre. Books with only a PDF are on a page of their own, in [Documents](#documents). A book that's already here says **In your library**, and **Hide books you have** leaves those out. What you add or change in Calibre shows when you come back to the page.
 
 Superbooks reads Calibre's `metadata.db` and the files beside it, whether Calibre is open or not, and never changes them. It finds the library that Calibre last opened. To name another, put `{ "calibre": "path/to/library" }` in `~/.superbooks/import.json`.
 
@@ -348,6 +348,7 @@ The PDF opens as its real pages, in a tab, at the place you left it:
 **Documents**, the second tab on the Papers page, is for PDFs you read but don't cite, such as reports, manuals and handouts. They open in the same reader and have the same notes, highlights and groups.
 
 - A PDF goes to the tab you add it from. Superbooks doesn't look up a document, so nothing is sent to doi.org.
+- **From Calibre** lists the books in Calibre that have a PDF and no EPUB. A click copies the PDF into Documents, with its title, authors and year, and opens it.
 - A document has a title, authors and a year. It has no citation, isn't offered after `[@`, and isn't in **Export BibTeX**. `@` and `[[` still link to it.
 - **Move to Documents** and **Move to Papers**, in **Details**, keep its notes, highlights and links. A paper's journal and other details are kept too, for if you move it back.
 

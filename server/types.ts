@@ -128,12 +128,12 @@ export interface Imported {
   twin?: { id: string; title: string; author: string; same: boolean } | null;
 }
 
-/** A book in Calibre's catalogue. Only one with an EPUB can be brought in. */
+/** A book in Calibre's catalogue. One with an EPUB can go on the shelf, and one with only a PDF in your documents. */
 export interface CalibreBook {
-  id: number; title: string; author: string; series: string; tags: string[]; formats: string[]; epub: boolean; added: number;
+  id: number; title: string; author: string; series: string; tags: string[]; formats: string[]; epub: boolean; pdf: boolean; added: number;
   /** When its cover last changed, if it has one. */
   cover: number | null;
-  /** The book on the shelf that seems to be this one. */
+  /** What you have that seems to be this one: "seeing" on the shelf, or "papers/seeing". */
   here?: string;
 }
 

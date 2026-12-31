@@ -17,6 +17,8 @@ export interface Paper {
   groups?: string[];
   /** A document rather than a paper: it's read the same way, but isn't in the catalogue to be cited. */
   doc?: boolean;
+  /** The book in Calibre it came from. */
+  calibre?: string;
 }
 export type Found = Omit<Paper, "id" | "added" | "note" | "pdf" | "groups">;
 /** The fields with one line of text each. */

@@ -1,16 +1,18 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import type { CalibreBook } from "../../../server/types";
   import { alike } from "../../../server/texts";
   import ImportBook from "./ImportBook.svelte";
   import { books as many, tr } from "./lang";
   import { onPage } from "./sort";
-  import { app, folderPath } from "./state.svelte";
+  import { app, folderPath, go } from "./state.svelte";
 
-  /** Calibre's catalogue. A click on a book with an EPUB opens it as a preview. */
+  /** Calibre's EPUBs, or its PDFs for your documents. A click opens an EPUB as a preview, and adds a PDF. */
+  let { pdfs = false }: { pdfs?: boolean } = $props();
+  const kind = untrack(() => (pdfs ? "pdf" : "epub"));
   let books = $state.raw<CalibreBook[] | null>(null), problem = $state("");
   let adder = $state<ImportBook>(), field = $state<HTMLInputElement>(), numbers = $state<HTMLElement>();
-  const at = app.catalogue;      // kept while a book is looked at, and on the way back
+  const at = app.catalogue[kind];      // kept while a book is looked at, and on the way back
   const into = app.into;
 
   async function load() {
@@ -41,17 +43,30 @@
     looking = false;
   }
 
+  /** A PDF is read here first, for its text. Leaving the page doesn't stop it, but then it isn't opened. */
+  let adding = $state(""), failed = $state(""), here = true;
+  onMount(() => () => { here = false; });
+  async function bringPdf(b: CalibreBook) {
+    if (adding) return;
+    if (b.here?.startsWith("papers/")) { go(b.here); return; }
+    adding = b.title; failed = "";
+    const { readPdf } = await import("./pdf");
+    const got = await readPdf({ url: `/api/calibre/${b.id}/pdf`, name: b.title }).catch((e) => (e?.name === "PasswordException" ? "locked" : null));
+    const id = got && got !== "locked" ? await app.bringPdf(b.id, got.pages) : null;
+    adding = "";
+    if (id && here) go(`papers/${id}`);
+    else if (!id) failed = got === "locked" ? tr`“${b.title}” is locked with a password, so it can’t be added.` : tr`“${b.title}” couldn’t be read, so nothing was added.`;
+  }
+
   const fold = (s: string) => alike(s).normalize("NFD").replace(/\p{M}/gu, "").replace(/[’‘]/g, "'").toLowerCase();
   const plain = (s: string) => s.replace(/^(The|A|An) /, "");
   const surname = (b: CalibreBook) => { const first = b.author.split(/,| and /)[0]!.trim(); return /[ሀ-፿]/.test(first) ? first : first.split(" ").at(-1)!; };
   const name = (a: CalibreBook, b: CalibreBook) => plain(a.title).localeCompare(plain(b.title), undefined, { numeric: true });
   const order: Record<string, (a: CalibreBook, b: CalibreBook) => number> = { added: (a, b) => b.added - a.added || name(a, b), title: name, author: (a, b) => Number(!a.author) - Number(!b.author) || surname(a).localeCompare(surname(b)) || name(a, b) };
-  const ready = $derived((books ?? []).filter((b) => b.epub).length);
   const texts = $derived(new Map((books ?? []).map((b) => [b.id, fold([b.title, b.author, b.series, ...b.tags].join("\n"))])));
-  // The ones that can be brought in come first.
   const matching = $derived.by(() => {
     const words = fold(at.query).split(/\s+/).filter(Boolean);
-    return (books ?? []).filter((b) => (at.all || b.epub) && words.every((w) => texts.get(b.id)!.includes(w))).sort((a, b) => Number(b.epub) - Number(a.epub) || order[at.by]!(a, b));
+    return (books ?? []).filter((b) => b[kind] && words.every((w) => texts.get(b.id)!.includes(w))).sort(order[at.by]);
   });
   const found = $derived(at.fresh ? matching.filter((b) => !b.here) : matching);
   const shelf = $derived(onPage([], found, at.page));
@@ -87,18 +102,18 @@
 {/snippet}
 
 <main class="library catalogue">
-  <a class="back" href="#/">{tr`Library`}</a>{#if into}<a class="back" href={folderPath(into)}>{into.split("/").at(-1)}</a>{/if}
+  {#if pdfs}<a class="back" href="#/papers/documents">{tr`Documents`}</a>{:else}<a class="back" href="#/">{tr`Library`}</a>{/if}{#if into && !pdfs}<a class="back" href={folderPath(into)}>{into.split("/").at(-1)}</a>{/if}
   <header>
     <h1>{tr`From Calibre`}</h1>
     {#if books}<div class="seek"><input type="search" placeholder={tr`Search Calibre`} aria-label={tr`Search Calibre by title, author, series or tag`} bind:value={at.query} bind:this={field} oninput={() => (at.page = 1)} onkeydown={(e) => { if (e.key === "Escape") { at.query = ""; at.page = 1; } }} /></div>{/if}
   </header>
-  <ImportBook bind:this={adder} folder={into} />
+  {#if !pdfs}<ImportBook bind:this={adder} folder={into} />{/if}
+  {#if adding}<p class="importing" role="status">{tr`Adding ${adding}`}</p>{:else if failed}<p class="importing" role="alert">{failed} <button class="quiet" onclick={() => (failed = "")}>{tr`Close`}</button></p>{/if}
   {#if problem}
     <p role="alert">{problem} <button class="quiet" onclick={load}>{tr`Try again`}</button></p>
   {:else if books}
     <div class="arrange">
-      <span role="status">{at.query.trim() || at.fresh ? many(found.length) : tr`${ready} of ${books.length} have an EPUB`}</span>
-      <label class="every"><input type="checkbox" bind:checked={at.all} onchange={() => (at.page = 1)} /> {tr`Show all`}</label>
+      <span role="status">{many(found.length)}</span>
       <label class="every"><input type="checkbox" bind:checked={at.fresh} onchange={() => (at.page = 1)} /> {tr`Hide books you have`}</label>
       <span class="sort"><label>{tr`Sort by`} <select bind:value={at.by} onchange={() => (at.page = 1)}><option value="added">{tr`Date added`}</option><option value="title">{tr`Title`}</option><option value="author">{tr`Author`}</option></select></label></span>
     </div>
@@ -106,14 +121,13 @@
       {@render pages(false)}
       <ul>
         {#each shelf.books as b (b.id)}
-          <li class={{ shut: !b.epub }} title={[b.title, b.tags.join(", ")].filter(Boolean).join("\n")}>
-            {#if b.epub}<button class="card" onclick={() => { at.y = scrollY; void adder?.bring(b); }}>{@render face(b)}</button>
-            {:else}<div class="card">{@render face(b)}<span>{b.formats.length ? tr`No EPUB, only ${b.formats.join(", ")}` : tr`No EPUB`}</span></div>{/if}
-            {#if b.here}<a class="here" href="#/{b.here}">{tr`In your library`}</a>{/if}
+          <li title={[b.title, b.tags.join(", ")].filter(Boolean).join("\n")}>
+            <button class="card" onclick={() => { at.y = scrollY; void (pdfs ? bringPdf(b) : adder?.bring(b)); }}>{@render face(b)}</button>
+            {#if b.here}<a class="here" href="#/{b.here}">{!b.here.startsWith("papers/") ? tr`In your library` : app.papers?.find((p) => `papers/${p.id}` === b.here)?.doc ? tr`In your documents` : tr`In your papers`}</a>{/if}
           </li>
         {/each}
       </ul>
       {@render pages(true)}
-    {:else}<p>{matching.length ? tr`You already have every book that would be here.` : at.query.trim() && !at.all ? tr`No book with an EPUB matches.` : at.query.trim() ? tr`No books match.` : tr`No book in Calibre has an EPUB.`}</p>{/if}
+    {:else}<p>{matching.length ? tr`You already have every book that would be here.` : at.query.trim() ? tr`No books match.` : pdfs ? tr`No book in Calibre has only a PDF.` : tr`No book in Calibre has an EPUB.`}</p>{/if}
   {/if}
 </main>

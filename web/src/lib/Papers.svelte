@@ -189,6 +189,7 @@
             </select>
           {/if}
           {#if !docs}<a class="quiet" href="#/papers/add">{tr`Add by hand`}</a>{/if}
+          {#if docs}<a class="quiet" href="#/papers/calibre">{tr`From Calibre`}</a>{/if}
           {#if app.papers.length}<button class="quiet" onclick={() => (grouping = true)}>{tr`Groups`}</button>{/if}
           {#if inAll.length && !docs}<a class="quiet" href="/api/papers/export?{new URLSearchParams(picked.map((g) => ["group", g]))}" download onclick={download}>{picked.length ? tr`Export BibTeX (${inAll.length})` : tr`Export BibTeX`}</a>{/if}
           {#if shown.length}<span class="count" role="status">{(docs ? documents : many)(shown.length)}</span>{/if}

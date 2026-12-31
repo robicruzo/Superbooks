@@ -1,5 +1,5 @@
 /** The PDFs of papers, each with the text that was read from it: papers/schotter-2014.pdf and .json. */
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { byline, type Pages, type Paper } from "./papers";
 import type { Book } from "./types";
@@ -17,17 +17,18 @@ export class Pdfs {
   at(id: string): number { try { return Math.floor(statSync(this.file(id)).mtimeMs); } catch { return 0; } }
 
   /** Written in full under a name of its own first, so that two at once can't get in each other's way. */
-  private async stage(files: [string, Uint8Array | string][], then: (parts: string[]) => void) {
+  private async stage(files: [string, Uint8Array | Blob | string][], then: (parts: string[]) => void) {
     mkdirSync(this.dir, { recursive: true });
     const parts = files.map(([to]) => `${to}.${crypto.randomUUID()}.part`);
-    try { for (const [i, [, what]] of files.entries()) await Bun.write(parts[i]!, what); then(parts); }
+    try { for (const [i, [, what]] of files.entries()) await Bun.write(parts[i]!, what as Blob); then(parts); }
     finally { for (const p of parts) rmSync(p, { force: true }); }
   }
   /** One that was already there goes to the trash, once this one is on the disk. False if it's no longer "wanted" by then. */
-  async put(id: string, bytes: Uint8Array, pages?: Pages, wanted = () => true): Promise<boolean> {
+  async put(id: string, bytes: Uint8Array | Blob, pages?: Pages, wanted = () => true): Promise<boolean> {
     let done = false;
     await this.stage([[this.file(id), bytes], ...(pages ? [[this.text(id), JSON.stringify(pages)] as [string, string]] : [])], ([pdf, text]) => {
       if (!wanted()) return;
+      utimesSync(pdf!, new Date(), new Date());      // a copy of a file can come with that file's date
       // Nothing else runs between these.
       this.drop(id);
       try { if (text) renameSync(text, this.text(id)); renameSync(pdf!, this.file(id)); }

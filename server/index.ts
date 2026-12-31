@@ -14,7 +14,7 @@ import { Notes, relink, settle, type Settled } from "./notes";
 import { marked } from "./marks";
 import { outline, type Outline } from "./outline";
 import { left, nothing } from "./pace";
-import { bibtex, doiIn, titled, FIELDS, keyFor, KINDS, lookUp, plainCite, type Found, type Pages, type Paper } from "./papers";
+import { bibtex, blankPaper, doiIn, everyone, titled, FIELDS, keyFor, KINDS, lookUp, plainCite, type Found, type Pages, type Paper } from "./papers";
 import { Pdfs, validPages } from "./pdfs";
 import { Finder } from "./search";
 import { sameTag, Store } from "./store";
@@ -52,13 +52,13 @@ function validWord(w: any): w is Word {
 }
 
 function validPaper(p: any): p is Found {
-  return p && KINDS.includes(p.kind) && FIELDS.every((k) => isText(p[k])) && !!p.title.trim() && [undefined, true, false].includes(p.doc) && (!p.url || /^https?:\/\//i.test(p.url))
+  return p && KINDS.includes(p.kind) && FIELDS.every((k) => isText(p[k])) && !!p.title.trim() && [undefined, true, false].includes(p.doc) && (p.calibre === undefined || isText(p.calibre)) && (!p.url || /^https?:\/\//i.test(p.url))
     && Array.isArray(p.authors) && p.authors.length <= 500 && p.authors.every((a: any) => isText(a?.family) && isText(a.given));
 }
 /** Only what belongs in the catalogue. */
-const paperOf = (p: Found): Found => ({ ...Object.fromEntries(FIELDS.map((k) => [k, p[k].trim()])) as Record<typeof FIELDS[number], string>, kind: p.kind, authors: p.authors.map(({ family, given }) => ({ family, given })), ...(p.doc ? { doc: true } : {}) });
+const paperOf = (p: Found): Found => ({ ...Object.fromEntries(FIELDS.map((k) => [k, p[k].trim()])) as Record<typeof FIELDS[number], string>, kind: p.kind, authors: p.authors.map(({ family, given }) => ({ family, given })), ...(p.doc ? { doc: true } : {}), ...(p.calibre ? { calibre: p.calibre } : {}) });
 /** Addresses of the page itself. */
-const PLACES = ["add", "documents", "export"];
+const PLACES = ["add", "documents", "calibre", "export"];
 
 export function serve(port: number, home = defaultHome()) {
   const store = new Store(home);
@@ -206,7 +206,7 @@ export function serve(port: number, home = defaultHome()) {
     }
     return near;
   }
-  /** Calibre's catalogue, its covers, and an EPUB of its on the way in. */
+  /** Calibre's catalogue, its covers, and a book of its on the way in: an EPUB to the shelf, a PDF to your documents. */
   async function fromCalibre(req: Request, id: string, item: string): Promise<Response> {
     try {
       if (!id && req.method === "GET") {
@@ -214,12 +214,32 @@ export function serve(port: number, home = defaultHome()) {
         if (!all) return json({ problem: "none" });
         const shelved = (await Promise.all((existsSync(shelf) ? readdirSync(shelf) : []).map(about))).flatMap((o) => (o ? [{ id: o.id, calibre: o.calibre, title: o.title, author: o.author }] : []));
         const known = new Map(shelved.flatMap((o) => (o.calibre ? [[o.calibre, o.id] as const] : []))), others = shelved.filter((o) => !o.calibre);
-        return json({ books: all.map(({ uuid, path: _, name: __, ...b }): CalibreBook => ({ ...b, here: known.get(uuid) ?? others.find((o) => sameBook(b, o))?.id })) });
+        const papers = store.papers(), from = new Map(papers.flatMap((p) => (p.calibre ? [[p.calibre, p.id] as const] : []))), rest = papers.filter((p) => !p.calibre).map((p) => ({ id: p.id, title: p.title, author: everyone(p.authors) }));
+        return json({ books: all.map(({ uuid, path: _, name: __, pdfName: ___, authors: ____, year: _____, ...b }): CalibreBook => {
+          const paper = b.pdf ? from.get(uuid) ?? rest.find((p) => sameBook(b, p))?.id : undefined;
+          return { ...b, here: paper ? `papers/${paper}` : known.get(uuid) ?? others.find((o) => sameBook(b, o))?.id };
+        }) });
       }
       const book = /^\d{1,15}$/.test(id) ? calibre.find(Number(id)) : undefined;
       if (book && item === "cover" && req.method === "GET") {
         const file = calibre.picture(book);
         if (file) return new Response(Bun.file(file), { headers: { "Content-Type": "image/jpeg", "X-Content-Type-Options": "nosniff", "Cache-Control": "max-age=86400" } });
+      }
+      if (book && item === "pdf") {
+        const file = calibre.pdf(book);
+        if (!file) return json({ problem: "gone" }, 404);
+        if (req.method === "GET") return new Response(Bun.file(file), { headers: { "content-type": "application/pdf", "x-content-type-options": "nosniff" } });
+        if (req.method === "PUT") {
+          const pages = await req.json().catch(() => null);
+          if (!validPages(pages)) return json({ error: "Bad request" }, 400);
+          if (!Buffer.from(await Bun.file(file).slice(0, 1024).arrayBuffer()).includes("%PDF-")) return json({ problem: "kind" }, 422);
+          const had = store.papers().find((p) => p.calibre === book.uuid);
+          if (had) return json({ had: had.id });
+          const paper = enter({ ...blankPaper(), kind: "other", title: book.title, authors: book.authors, year: book.year, doc: true, calibre: book.uuid });
+          // It isn't kept without its PDF.
+          try { await pdfs.put(paper.id, Bun.file(file), pages); } catch (e) { store.dropPaper(paper.id); throw e; }
+          return json({ paper: { ...paper, pdf: pdfs.at(paper.id) } });
+        }
       }
       if (book && !item && req.method === "PUT") {
         const file = calibre.epub(book);
@@ -386,11 +406,14 @@ export function serve(port: number, home = defaultHome()) {
       found = now;
     } else if (validPaper(body)) found = paperOf(body);
     else return json({ error: "Bad request" }, 400);
-    const all = store.papers(), had = found.doi && all.find((p) => p.doi === found.doi);
-    if (had) return json({ had: had.id });
-    const paper: Paper = { ...found, id: store.oldKey(found) ?? keyFor(found, (id) => PLACES.includes(id) || all.some((p) => p.id === id) || store.retired(id)), added: Date.now(), note: "" };
+    const had = found.doi && store.papers().find((p) => p.doi === found.doi);
+    return json(had ? { had: had.id } : { paper: enter(found) });
+  }
+  /** Puts it in the catalogue, at an address of its own. */
+  function enter(found: Found): Paper {
+    const all = store.papers(), paper = { ...found, id: store.oldKey(found) ?? keyFor(found, (id) => PLACES.includes(id) || all.some((p) => p.id === id) || store.retired(id)), added: Date.now(), note: "" };
     store.newPaper(paper);
-    return json({ paper });
+    return paper;
   }
 
   /** A paper's PDF, the text that was read from it, and what you marked in it. */
