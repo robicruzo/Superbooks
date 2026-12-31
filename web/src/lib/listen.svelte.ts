@@ -147,7 +147,7 @@ class Listener {
       // A sentence the voice can't say is passed over, but not a whole page of them.
       if (e instanceof Skip && ++this.skipped < 6) { this.next(); return; }
       this.pause();
-      this.problem = e instanceof TypeError ? tr`Superbooks isn’t running, so there’s no voice.` : tr`The voice stopped. Press play to try again.`;
+      this.problem = e instanceof TypeError ? tr`Superbooks isn’t running, so there’s no voice.` : app.focusing ? tr`The voice stopped. Press L to try again.` : tr`The voice stopped. Press play to try again.`;
     } finally { clearTimeout(slow); }
   }
   /** On to the next sentence, or the next section, and along with it the page if it was showing this one. */
@@ -158,7 +158,7 @@ class Listener {
     else {
       const next = following(this.book, this.section), ends = this.sleep === "section";
       if (!next) { this.close(); return; }
-      const along = this.at(app.route[1] ?? "") && !this.away && !app.focusing;
+      const along = this.at(app.route[1] ?? "") && !(app.focusing ? app.clear : this.away);
       this.section = next.id; this.n = 0;
       if (along) go(`${this.book.id}/${next.id}`);
       if (ends) { this.sleep = null; this.pause(); return; }

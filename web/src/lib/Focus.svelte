@@ -3,7 +3,9 @@
   import { onMount, tick, untrack } from "svelte";
   import type { Section } from "../../../server/types";
   import { wordsIn } from "../../../server/pace";
+  import { script } from "../../../server/listen";
   import { portions, sentences } from "../../../server/sentences";
+  import { listener } from "./listen.svelte";
   import { app } from "./state.svelte";
   import { caret, lines, masked, nodes, stretch } from "./text";
 
@@ -55,10 +57,12 @@
     if (!goal || !now || now.kind === "whole" || now.kind === "end" || to?.p === now.p) return false;
     const id = `${app.book!.id}/${section.id}/${now.id}`;
     if (goal.unit === "paragraphs" && !app.passed.has(id)) { app.passed.add(id); goal.done++; }
-    return (goal.met = goal.done >= goal.of * (goal.unit === "minutes" ? 60 : 1));
+    goal.met = goal.done >= goal.of * (goal.unit === "minutes" ? 60 : 1);
+    if (goal.met && voiced()) listener.pause();
+    return goal.met;
   }
   /** On slides and the whole page, the text can come a line at a time. The steps are still its sentences: "at" is how far into the paragraph you are, and "row" the line that's lit. */
-  const lined = () => screen && app.reveal === "line";
+  const lined = () => screen && app.reveal === "line" && !voiced();
   let at = 0;
   let row = $state.raw<[number, number] | null>(null);
   const linesOf = (step: Step) => lines(step.els[0]!, step.slide?.part?.s ?? 0, Math.min(step.slide?.part?.e ?? Infinity, masked(step.els[0]!).length));
@@ -80,7 +84,7 @@
       if (!el.matches(".text") || p.matches("h2, h3, .cap, .verse, .eq, .attrib")) { out.push({ kind: "whole", id, s: 0, e: text.length, els: [p, ...cap], left: 0, p }); continue; }
       const all = sentences(text);
       all.forEach(([s, e], i) => out.push({ kind: "sentence", id, s, e, els: [el], left: all.length - i - 1, p }));
-      if (app.stops && (all.length > 2 || all.length === 2 && text.length > 320)) out.push({ kind: "back", id, s: text.length, e: text.length, els: [p], left: 0, p });
+      if (app.stops && !voiced() && (all.length > 2 || all.length === 2 && text.length > 320)) out.push({ kind: "back", id, s: text.length, e: text.length, els: [p], left: 0, p });
     }
     const turn = article.querySelector<HTMLElement>(".turn");
     if (turn) out.push({ kind: "end", id: "", s: 0, e: 0, els: [turn], left: 0, p: turn });
@@ -207,7 +211,7 @@
     if (!step) return;
     byHand = false;
     at = lined() ? to : step.s;
-    clocked(step);
+    if (voiced()) timing = undefined; else clocked(step);      // a voice has its own pace
     now = step;
     if (moves && step.p.dataset.id) app.place(section.id, step.p.dataset.id);
     if (slides) {
@@ -244,7 +248,57 @@
     app.clear = false;
     moves++;
     show(to, true, to === now ? at : undefined);
+    lead();
   }
+
+  /** Read aloud, the light goes where the voice is, and the voice where you put the light. */
+  const said = $derived(script(app.book!, section.id));
+  const hears = $derived(listener.can(section.id));
+  const voiced = () => listener.playing && listener.at(section.id);
+  /** The voice's line for a step, or -1 if it says nothing there, as at a picture. */
+  const lineOf = (x: Step) => (x.kind === "sentence" ? said.findLastIndex((l) => l.b === x.id && l.s <= x.s) : x.kind !== "whole" ? -1 : x.id === "title" ? 0 : said.findIndex((l) => l.b === x.id));
+  /** The step for a line. A title that isn't one goes with what comes after it. */
+  function stepOf(n: number, all: Step[]): Step | undefined {
+    if (all[0]?.id === "title" && (said[n]?.b === "" || said[n]?.b === "epigraph")) return all[0];
+    for (const l of said.slice(n)) {
+      const to = all.findLast((x) => x.id === l.b && (x.kind === "whole" || x.kind === "sentence" && x.s <= l.s));
+      if (to) return to;
+    }
+  }
+  function follow() {
+    if (!now || !voiced()) return;
+    const to = stepOf(listener.n, steps());
+    if (!to) return;
+    if (app.clear) { now = to; return; }      // you've scrolled away; the way back is to here
+    if (lineOf(now) === listener.n || same(to, now) || met(to)) return;
+    show(to);
+  }
+  /** After a step of your own. At a picture the voice waits, so that you can look at it. */
+  function lead() {
+    if (!now || !voiced()) return;
+    const n = lineOf(now);
+    if (n < 0) listener.pause(); else listener.to(n);
+  }
+  function aloud() {
+    if (voiced()) { listener.pause(); return; }
+    if (app.goal?.met) {
+      app.setGoal(app.goal);
+      if (listener.at(section.id)) { listener.toggle(); return; }
+    }
+    if (full && (app.clear || away())) pickUp(false);
+    const all = steps(), n = all.slice(Math.max(0, all.findIndex((x) => same(x, now!)))).map(lineOf).find((n) => n >= 0);
+    if (n === undefined) return;
+    if (listener.at(section.id) && listener.n === n) listener.toggle(); else listener.start(section.id, n);
+    (document.activeElement as HTMLElement | null)?.blur();
+  }
+  $effect(() => { void [listener.n, listener.playing, listener.section]; untrack(follow); });
+  $effect(() => { if (writing || choosing) untrack(() => { if (voiced()) listener.pause(); }); });
+  // With no key pressed for a while, the screen would go dark.
+  $effect(() => {
+    if (!voiced()) return;
+    const lock = navigator.wakeLock?.request("screen").catch(() => null);
+    return () => { void lock?.then((l) => l?.release()); };
+  });
 
   const same = (a: Step, b: Step) => a.id === b.id && a.s === b.s && a.kind === b.kind;
   function move(by: 1 | -1) {
@@ -260,7 +314,7 @@
     }
     if (row && now && i >= 0) {
       const on = linesOf(now), next = on[on.findIndex(([s]) => s === row![0]) + by];
-      if (next) { show(all.findLast((x) => x.kind === "sentence" && x.p === now!.p && x.s <= next[0]) ?? now, false, next[0]); return; }
+      if (next) { show(all.findLast((x) => x.kind === "sentence" && x.p === now!.p && x.s <= next[0]) ?? now, false, next[0]); lead(); return; }
       const here = (x: Step | undefined) => x?.kind === "sentence" && x.p === now!.p && x.slide?.n === now!.slide?.n;
       while (here(all[i + by])) i += by;
     }
@@ -268,6 +322,7 @@
     if (by > 0 && now?.kind === "end") { localStorage.removeItem(key); if (last) app.present(false); onend(); return; }
     const to = i < 0 ? all[0] : all[i + by];
     show(to, true, by < 0 ? Infinity : undefined);
+    lead();
     if (by > 0 && to?.kind === "end" && asks && app.recall && !asked) app.recalling = true;
   }
   /** To the start of this paragraph, or from there to the start of the one before. */
@@ -278,6 +333,7 @@
     let to = all.findIndex((x) => x.id === now?.id);
     if (i > 0 && (row ? row[0] <= all[to]!.s : to === i)) to = all.findIndex((x) => x.id === all[to - 1]?.id);
     show(all[Math.max(to, 0)]);
+    lead();
   }
 
   /** On to the next section, which also keeps the answer, if there is one. */
@@ -358,7 +414,7 @@
     if (app.clear && /^(ArrowUp|n|a)$/.test(e.key)) return;
     const act = e.key === "ArrowRight" || e.key === " " && !e.shiftKey ? () => move(1) : e.key === "ArrowLeft" || e.key === " " ? () => move(-1) : e.key === "ArrowUp" ? again
       : e.key === "n" && (now?.kind === "back" || !app.stops && now?.kind === "sentence" && closes(now)) ? () => { writing = true; }
-      : e.key === "a" && asks && now?.kind === "end" ? turnRecall : e.key === "g" ? () => { choosing = true; } : e.key === "p" ? turnStops : e.key === "?" ? turnKeys : e.key === "s" ? () => app.present(!slides) : e.key === "d" ? () => app.present(!full, true)
+      : e.key === "a" && asks && now?.kind === "end" ? turnRecall : e.key === "g" ? () => { choosing = true; } : e.key === "p" ? turnStops : e.key === "l" && hears ? aloud : e.key === "?" ? turnKeys : e.key === "s" ? () => app.present(!slides) : e.key === "d" ? () => app.present(!full, true)
       : screen ? (e.key === "r" ? redact : e.key === "t" && app.redacted ? turnTrail : e.key === "+" || e.key === "=" ? () => resize(0.05) : e.key === "-" ? () => resize(-0.05) : undefined) : e.key === "b" ? turnBig : undefined;
     if (act) { e.preventDefault(); if (now || e.key === "s" || e.key === "d") act(); }      // not before the place has been found
   }
@@ -375,6 +431,7 @@
     let n = spot?.offset ?? 0;
     if (to.kind === "sentence") for (const x of nodes(to.els[0]!)) { if (x === spot!.node) break; n += x.length; }
     show(to, true, to.kind === "sentence" ? n : undefined);
+    lead();
   }
 
   onMount(() => {
@@ -382,7 +439,8 @@
     // After the page has settled, so that its own scrolling doesn't win.
     fit();
     const frame = requestAnimationFrame(() => {
-      const all = steps();
+      const all = steps(), voice = voiced() ? stepOf(listener.n, all) : undefined;
+      if (voice) { listener.away = app.clear = false; show(voice, false); return; }
       let kept: [string, number] | null = null;
       try { kept = JSON.parse(localStorage.getItem(key) ?? "null"); } catch { /* start afresh */ }
       const place = kept && all.findLast((x) => x.kind !== "end" && x.id === kept[0] && x.s <= kept[1]);
@@ -410,7 +468,7 @@
   $effect(() => {
     for (const h of app.saved.highlights) void h.color;
     void app.editing;
-    void [app.redacted, app.reveal, app.trail];
+    void [app.redacted, app.reveal, app.trail, listener.playing];
     void tick().then(() => {
       if (!now) return;
       const step = steps().find((x) => same(x, now!));
@@ -426,6 +484,8 @@
 
 {#snippet help()}<button onclick={turnKeys}><kbd>?</kbd> {shown || !screen ? tr`hide the keys` : tr`keep the keys here`}</button>{/snippet}
 
+{#snippet ear()}{#if hears}<button onclick={aloud}><kbd>L</kbd> {listener.playing && listener.at(section.id) ? tr`pause the voice` : tr`listen`}</button>{/if}{/snippet}
+
 {#snippet aim()}<button onclick={() => (choosing = true)}><kbd>G</kbd> {app.goal ? tr`change the goal` : tr`set a goal`}</button>{/snippet}
 
 {#if app.goal && !app.goal.met && !app.recalling}
@@ -437,6 +497,7 @@
 {/if}
 
 <div class={["pace", { still: screen && quiet }]}>
+  {#if listener.at(section.id) && (listener.problem || listener.waiting)}<p role="status"><strong>{listener.problem || tr`Getting the voice ready…`}</strong></p>{/if}
   {#if app.recalling}
     <form onsubmit={(e) => { e.preventDefault(); answer(); }}>
       <label for="recall">{app.book!.article ? tr`What was this article about?` : tr`What was this section about?`}</label>
@@ -456,16 +517,16 @@
       <span><kbd>Return</kbd> {app.book!.article ? tr`saves it to this article’s notes` : tr`saves it to this chapter’s notes`}</span>
     </form>
   {:else if app.clear}
-    <p class="keys-list"><kbd>Space</kbd> {app.reveal === "line" ? tr`light a line` : tr`light a sentence`} <button onclick={redact}><kbd>R</kbd> {app.reveal === "line" ? tr`hide the other lines` : tr`hide the other sentences`}</button> {@render aim()} <kbd>+</kbd><kbd>-</kbd> {tr`size`} {@render help()} <kbd>Esc</kbd> {tr`leave`}</p>
+    <p class="keys-list"><kbd>Space</kbd> {app.reveal === "line" ? tr`light a line` : tr`light a sentence`} <button onclick={redact}><kbd>R</kbd> {app.reveal === "line" ? tr`hide the other lines` : tr`hide the other sentences`}</button> {@render ear()} {@render aim()} <kbd>+</kbd><kbd>-</kbd> {tr`size`} {@render help()} <kbd>Esc</kbd> {tr`leave`}</p>
   {:else if now?.kind === "back"}
     <p><strong>{tr`What was the point?`}</strong></p>
-    <p class="keys-list"><kbd>Space</kbd> {tr`go on`} <kbd>↑</kbd> {tr`read it again`} <kbd>N</kbd> {tr`write it down`} {@render choice()}</p>
+    <p class="keys-list"><kbd>Space</kbd> {tr`go on`} <kbd>↑</kbd> {tr`read it again`} <kbd>N</kbd> {tr`write it down`} {@render ear()} {@render choice()}</p>
   {:else if now?.kind === "end"}
     <p><strong>{app.book!.article ? tr`That’s the end of this article.` : tr`That’s the end of this section.`}</strong></p>
     <p class="keys-list"><kbd>Space</kbd> {app.book!.article ? tr`move it to the archive` : last ? tr`finish` : tr`go on to the next one`} <kbd>Esc</kbd> {tr`stop here`}{#if asks} <button onclick={turnRecall}><kbd>A</kbd> {app.recall ? app.book!.article ? tr`stop asking about articles` : tr`stop asking about sections` : app.book!.article ? tr`ask me what each article was about` : tr`ask me what each section was about`}</button>{/if}</p>
   {:else if now}
     {#if !screen}<p>{now.kind === "whole" ? "\u00a0" : now.left ? now.left === 1 ? tr`1 more sentence in this paragraph` : tr`${now.left} more sentences in this paragraph` : tr`Last sentence of this paragraph`}</p>{/if}
-    {#if screen || shown || moves < 4}<p class="keys-list"><kbd>Space</kbd> {tr`next`} <kbd>←</kbd> {tr`back`} <kbd>↑</kbd> {tr`start of the paragraph`} {@render choice()} {@render aim()} {#if screen}<button onclick={redact}><kbd>R</kbd> {app.reveal === "line" ? app.redacted ? tr`show the other lines` : tr`hide the other lines` : app.redacted ? tr`show the other sentences` : tr`hide the other sentences`}</button>{#if app.redacted} <button onclick={turnTrail}><kbd>T</kbd> {app.trail ? tr`hide what you’ve read too` : tr`show what you’ve read`}</button>{/if} <kbd>+</kbd><kbd>-</kbd> {tr`size`}{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? tr`smaller text` : tr`bigger text`}</button>{/if} {@render help()} <kbd>Esc</kbd> {tr`leave`}</p>{/if}
+    {#if screen || shown || moves < 4}<p class="keys-list"><kbd>Space</kbd> {tr`next`} <kbd>←</kbd> {tr`back`} <kbd>↑</kbd> {tr`start of the paragraph`} {@render ear()} {@render choice()} {@render aim()} {#if screen}<button onclick={redact}><kbd>R</kbd> {app.reveal === "line" ? app.redacted ? tr`show the other lines` : tr`hide the other lines` : app.redacted ? tr`show the other sentences` : tr`hide the other sentences`}</button>{#if app.redacted} <button onclick={turnTrail}><kbd>T</kbd> {app.trail ? tr`hide what you’ve read too` : tr`show what you’ve read`}</button>{/if} <kbd>+</kbd><kbd>-</kbd> {tr`size`}{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? tr`smaller text` : tr`bigger text`}</button>{/if} {@render help()} <kbd>Esc</kbd> {tr`leave`}</p>{/if}
   {/if}
 </div>
 {#if now?.slide && now.slide.of > 1 && app.endMark !== "count"}<p class={["part-of", { away: app.countRests && !stirred }]} aria-label={tr`Part ${now.slide.n} of ${now.slide.of} of this paragraph`}>{now.slide.n}/{now.slide.of}</p>{/if}

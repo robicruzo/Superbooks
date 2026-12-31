@@ -42,12 +42,12 @@
     });
   });
   $effect(() => () => { CSS.highlights?.delete("heard"); });
-  // Reading by sentence, on slides or full screen is for your own eyes.
+  // By sentence, on slides and full screen, the light is what shows it. Back from there, the page goes to it.
   let own = false;
   $effect(() => {
     const now = app.focusing;
-    untrack(() => { if (now) listener.pause(); else if (own && listener.at(app.route[1] ?? "")) {      // the page settles first
-         listener.catchUp(); setTimeout(() => { if (here) { listener.away = false; follow(); } }, 80); } });
+    untrack(() => { if (!now && own && listener.at(app.route[1] ?? "")) {      // the page settles first
+         if (!listener.playing) listener.catchUp(); setTimeout(() => { if (here) { listener.away = false; follow(); } }, 80); } });
     own = now;
   });
 
