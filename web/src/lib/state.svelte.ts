@@ -7,6 +7,7 @@ import type { Word } from "../../../server/words";
 import { TAGS } from "../../../server/address";
 import { left, nothing, pace } from "../../../server/pace";
 import { Clock } from "./clock";
+import { guest, half, other, shared } from "./half";
 import { passing, Queue } from "./queue";
 import { recallKey } from "./recall";
 
@@ -179,9 +180,14 @@ class App {
     if (busy()) return;
     const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
     if (book) {
+      const ticks = $state.snapshot([this.saved.done, this.saved.bookmarks]);
       const now = await get<Saved>(`/api/saved/${book.id}`).catch(() => null);
       if (!now || this.book !== book || busy()) return;
       const { notes, answers, highlights } = known(book.id, now), old = this.saved.notes;
+      if (same(ticks, [this.saved.done, this.saved.bookmarks]) && !queue.under(`/api/done/${book.id}/`).length && !queue.under(`/api/bookmarks/${book.id}/`).length) {
+        if (!same(now.done, this.saved.done)) this.saved.done = now.done;
+        if (!same(now.bookmarks, this.saved.bookmarks)) this.saved.bookmarks = now.bookmarks;
+      }
       if (!same(highlights, this.saved.highlights)) this.saved.highlights = highlights;
       if (!same(answers, this.saved.answers)) this.saved.answers = answers;
       const changed = [...new Set([...Object.keys(notes), ...Object.keys(old)])].filter((c) => (notes[c] ?? "") !== (old[c] ?? ""));
@@ -478,6 +484,7 @@ class App {
   visit(section: string) {
     if (this.saved.last === section) return;
     this.saved.last = section; this.saved.at = null;
+    if (guest(this.book!.id)) return;
     save(`/api/last/${this.book!.id}/${section}`, {}, 0);
   }
   /** The paragraph being read, or "" at the top of the section. */
@@ -486,6 +493,7 @@ class App {
     if (this.placed === at) return;
     this.placed = at;
     this.saved.last = section; this.saved.at = block || null;
+    if (guest(this.book!.id)) return;
     save(`/api/last/${this.book!.id}/${section}`, { block });
   }
   private placed = "";
@@ -522,7 +530,7 @@ class App {
   }
 }
 
-function parse() { return location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent); }
+export function parse(hash = location.hash) { return hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent); }
 /** A title without its subtitle. An article's colon is part of its headline. */
 export const short = (b: Book) => (b.article ? b.title : b.title.split(":")[0]!);
 /** What a tag is called when it's typed: no commas or stray spaces, and one that's in use keeps its spelling. */
@@ -576,6 +584,7 @@ export const queue: Queue = new Queue({
     state: (now) => { app.unsaved = now.unsaved; app.stuck = now.stuck; },
     refused: () => { app.refused = true; },
     step(url, step) {
+      if (half && step === "saved" && /^\/api\/(notes|vault|papers|answers|highlights|done|bookmarks)\/(?!.*\/last$)/.test(url)) shared[other(half)]?.look();
       if (!/^\/api\/(notes|vault|papers)\//.test(url)) return;
       if (step === "typing") { if (app.told?.url === url) tell(null); }
       else if (step === "saving") { began = Date.now(); tell({ url, step }); }
@@ -626,5 +635,12 @@ const recover = () => queue.recover(async () => (navigator.locks ? new Set((awai
 void recover();
 addEventListener("focus", () => { void recover(); void app.look(); });
 addEventListener("stale", () => void app.look());
+// How it looks was changed in the other half, or in another window.
+addEventListener("storage", ({ key, newValue: to }) => {
+  if (key === "theme") app.setTheme(to ?? "auto");
+  else if (key === "paper" || key === "accent") app.setShade(key, to ?? (key === "paper" ? "plain" : "plum"));
+  else if (key === "font") app.setFont(to ?? "");
+  else if (key === "size") app.setSize(Number(to) || 1);
+});
 addEventListener("pagehide", () => queue.left());
 addEventListener("beforeunload", (e) => { if (queue.leaving()) e.preventDefault(); });

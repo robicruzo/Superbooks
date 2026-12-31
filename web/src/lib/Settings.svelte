@@ -2,6 +2,7 @@
   import { lang, tr, type Lang } from "./lang";
   import { listener } from "./listen.svelte";
   import { app, type Cover, type EndMark, type Reveal } from "./state.svelte";
+  import { half } from "./half";
   import VoiceSettings from "./VoiceSettings.svelte";
 
   const FONTS = [["iowan", "Iowan Old Style"], ["charter", "Charter"], ["georgia", "Georgia"], ["libron", "Libron"], ["palatino", "Palatino"], ["seravek", "Seravek"], ["avenir", "Avenir Next"]] as const;
@@ -13,7 +14,7 @@
   async function speak(to: Lang) {
     if (!await app.settle()) return;
     if (to === "en") localStorage.removeItem("lang"); else localStorage.setItem("lang", to);
-    location.reload();
+    (half ? parent : window).location.reload();
   }
   /** Libron doesn't come with the Mac, so it's offered only where it's installed. */
   let libron = $state(app.font === "libron");

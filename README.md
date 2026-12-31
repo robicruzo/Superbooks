@@ -166,6 +166,16 @@ Every book, primer or article you open gets a tab across the top, beside **Libra
 - `⌥1` to `⌥9` go to a tab. A middle click closes one.
 - The tabs hide while you read one sentence at a time, full screen or as slides.
 
+### Side by side
+
+To compare two things, point at a tab and click **Open beside**, or `⌥`-click any link: a book next to its endnotes, a translation next to the original, a chapter next to a note. The same book can be in both halves.
+
+- Drag the line between the halves to change their widths. A double click makes them equal.
+- Tabs, links in the strip and keys go to the half you clicked last. Going to a tab that the other half shows takes you to that half.
+- The × at the end of the strip closes the right half. Closing the tab of a half closes that half.
+- The two scroll on their own. Only one reads aloud at a time, and reading time is counted once. With one book in both, your place in it is the left half's.
+- A window narrower than 900 pixels shows only the half you were in, until you make it wider.
+
 ## Courses
 
 **Courses** lists your course primers by term, apart from the library's shelves. You can search them from the library, and they count in **Reading time**.
@@ -630,6 +640,7 @@ The handbook and *Working with Concepts* have no exercises and don't track what 
 | `←` `→` | Previous or next section |
 | `L` | Listen, pause, go on |
 | `⌥1` to `⌥9` | Go to a tab |
+| `⌥`-click a link | Open it beside what you're reading |
 | `Esc` | Close a note or search |
 
 ## Work on it

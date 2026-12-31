@@ -1,5 +1,6 @@
 import { mount } from "svelte";
-import App from "./App.svelte";
 import "./app.css";
+import "./lib/page";
+import Window from "./Window.svelte";
 
-mount(App, { target: document.getElementById("app")! });
+mount(Window, { target: document.getElementById("app")! });

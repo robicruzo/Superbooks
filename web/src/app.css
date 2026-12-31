@@ -198,6 +198,26 @@ button.star[aria-pressed="true"] path { fill: currentColor; }
 .tab button { flex: none; width: 28px; padding: 0; border: 0; background: none; color: var(--soft); opacity: 0; }
 .tab:hover button, .tab.on button, .tab button:focus-visible { opacity: 1; }
 .tab button:hover { color: var(--ink); }
+.tab.also { background: var(--paper); box-shadow: inset 0 2px var(--line); }
+.tab .side { display: grid; place-items: center; width: 24px; margin-left: -24px; pointer-events: none; }
+.tab .side:focus-visible, .tab:hover .side { margin-left: 0; pointer-events: auto; }
+.tab.on .side:not(:focus-visible) { opacity: 0; }
+.tab.on:hover .side { opacity: 1; }
+.strip .whole { flex: none; width: 36px; margin-right: -8px; padding: 0; border: 0; border-left: 1px solid var(--line); background: none; color: var(--soft); font-size: 18px; }
+.strip .whole:hover { color: var(--ink); }
+
+/* Two things side by side */
+.two { display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); height: 100vh; height: 100dvh; }
+.halves { position: relative; display: grid; grid-template-columns: minmax(0, var(--at)) 7px minmax(0, var(--rest)); min-height: 0; }
+.halves iframe { width: 100%; height: 100%; border: 0; }
+.dragging iframe { pointer-events: none; }
+.divider { background: linear-gradient(var(--line) 0 0) center / 1px 100% no-repeat, var(--side); cursor: col-resize; touch-action: none; }
+.divider:hover, .dragging .divider { background-color: var(--line); }
+@media (max-width: 899px) {
+  .tab .side, .strip .whole, .divider { display: none; }
+  .halves iframe { position: absolute; inset: 0; }
+  .halves iframe:not(.on) { visibility: hidden; }
+}
 
 /* Shell */
 .shell { display: grid; grid-template-columns: 290px minmax(0, 1fr); }

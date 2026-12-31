@@ -1,13 +1,14 @@
 <script lang="ts">
   import { tr } from "./lib/lang";
   import { untrack } from "svelte";
-  import { address, nameOf } from "../../server/address";
   import { script } from "../../server/listen";
   import { app, go, short } from "./lib/state.svelte";
   import Articles from "./lib/Articles.svelte";
+  import Banners from "./lib/Banners.svelte";
   import Calibre from "./lib/Calibre.svelte";
   import Courses from "./lib/Courses.svelte";
   import Guard from "./lib/Guard.svelte";
+  import { half } from "./lib/half";
   import Highlights from "./lib/Highlights.svelte";
   import Library from "./lib/Library.svelte";
   import { listener } from "./lib/listen.svelte";
@@ -31,6 +32,7 @@
   let menu = $state(false);
   let searching = $state(false);
   let over = $state(0);      // how tall what's over a preview is
+  const stripped = $derived(!half && tabs.list.length > 0);      // the halves of a window have one between them
   const folder = $derived(app.route[0] === "folder" ? app.route.slice(1).join("/") : undefined);
   const vocab = $derived(app.route[0] === "vocab");
   const time = $derived(app.route[0] === "time");
@@ -67,6 +69,7 @@
   $effect(() => {
     const name = section?.title ?? (chapter ? tr`Notes on ${chapter.title}` : page === "notes" ? tr`All notes` : page === "missed" ? (app.book?.graphs ? tr`Come back to these` : tr`Missed items`) : "");
     document.title = notes ? (app.route[1] ? `${app.route.at(-1)} · Superbooks` : tr`Notes · Superbooks`) : marks ? tr`Highlights · Superbooks` : articles ? tr`Articles · Superbooks` : papers ? app.papers?.find((p) => p.id === app.route[1])?.title ?? (app.route[1] === "calibre" ? tr`From Calibre · Superbooks` : app.route[1] === "documents" ? tr`Documents · Superbooks` : tr`Papers · Superbooks`) : vocab ? tr`Vocab · Superbooks` : time ? tr`Reading time · Superbooks` : courses ? tr`Courses · Superbooks` : programming ? tr`Programming · Superbooks` : settings ? tr`Settings · Superbooks` : calibre ? tr`From Calibre · Superbooks` : app.book && name ? app.book.article && section ? name : `${name} · ${short(app.book)}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
+    if (half === "left") parent.document.title = document.title;
   });
 
   void listener.look();
@@ -104,19 +107,9 @@
 <svelte:window onkeydowncapture={() => app.caughtUp()} onkeydown={keys} />
 <svelte:document onclickcapture={tabs.click} onauxclickcapture={tabs.click} onfullscreenchange={() => app.filled()} />
 
-{#if tabs.list.length && !(app.focusing && section)}<Strip />{/if}
+{#if stripped && !(app.focusing && section)}<Strip />{/if}
 
-{#if app.unsaved}
-  <p class="banner" role="alert">{tr`Your latest changes aren’t saved yet. Check that Superbooks is still running in your terminal. It will keep trying while this page is open.`}</p>
-{:else if app.stuck}
-  <p class="banner" role="alert">{tr`Superbooks couldn’t save something you wrote, and trying again won’t help. It may be too long, or what it was about may have been deleted. Copy it somewhere else before you leave.`}</p>
-{:else if app.refused}
-  <p class="banner" role="alert">{tr`Your last change couldn’t be saved. Reload the page to see what was kept.`}</p>
-{:else if app.recovered.length}
-  <p class="banner found" role="alert">{tr`Superbooks was closed before it saved something you wrote. It’s been kept as a note:`}
-    {#each app.recovered as path (path)}<a href={address(path)} onclick={() => (app.recovered = app.recovered.filter((p) => p !== path))}>{nameOf(path)}</a>{" "}{/each}
-    <button onclick={() => (app.recovered = [])}>{tr`Close`}</button></p>
-{/if}
+<Banners />
 
 <Guard onfail={() => app.present(false)}>
 {#if app.error}
@@ -147,7 +140,7 @@
   {#key folder}<Library {folder} />{/key}
 {:else if ready}
   {#if app.preview}{#key bookId}<Guard bar bind:height={over}><Preview bind:height={over} /></Guard>{/key}{/if}
-  <div style:--strip={app.preview ? `${(tabs.list.length ? 41 : 0) + over}px` : undefined} class={["shell", { menu, unshelved: app.preview, focusing: app.focusing && section, dim: app.focusing && section && !app.clear, big: app.big, slides: app.slides && section, whole: app.full && section, redacted: (app.slides || app.full) && app.redacted, bare: app.cover !== "bars", ends: app.endMark === "last" || app.endMark === "always", ahead: app.endMark === "always", counted: app.endMark === "count", framed: app.framed, recalling: app.recalling, trail: app.trail }]}>
+  <div style:--strip={app.preview ? `${(stripped ? 41 : 0) + over}px` : undefined} class={["shell", { menu, unshelved: app.preview, focusing: app.focusing && section, dim: app.focusing && section && !app.clear, big: app.big, slides: app.slides && section, whole: app.full && section, redacted: (app.slides || app.full) && app.redacted, bare: app.cover !== "bars", ends: app.endMark === "last" || app.endMark === "always", ahead: app.endMark === "always", counted: app.endMark === "count", framed: app.framed, recalling: app.recalling, trail: app.trail }]}>
     <Sidebar current={page ?? ""} onsearch={() => (searching = true)} onfocus={section && !app.preview ? () => { menu = false; app.focusing = true; } : undefined} onpresent={section && !app.preview ? (full) => { menu = false; app.present(true, full); } : undefined} onlisten={hears ? listen : undefined} />
     <button class="scrim" aria-label={tr`Close contents`} onclick={() => (menu = false)}></button>
     <main>

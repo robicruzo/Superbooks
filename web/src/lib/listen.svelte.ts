@@ -1,6 +1,7 @@
 /** Reading aloud: a sentence after another, each a sound of its own, on to the next section. It goes on while you're on other pages. */
 import { following, script, type Line, type Said, type VoiceName, type VoiceState } from "../../../server/listen";
 import type { Book } from "../../../server/types";
+import { shared } from "./half";
 import { tr } from "./lang";
 import { app, go, save } from "./state.svelte";
 
@@ -58,6 +59,18 @@ class Listener {
     this.wake();
     this.to(n);
   }
+  /** What's being read, to go on with it in another frame, or "". */
+  now() { return this.playing && this.book ? JSON.stringify([this.book.id, this.section, this.n]) : ""; }
+  async take(what: string) {
+    const [id, section, n] = JSON.parse(what) as [string, string, number], book: Book | null = await fetch(`/api/books/${id}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (!book || this.playing) return;
+    this.book = book; this.section = section;
+    this.wake();
+    this.to(n);
+  }
+  /** Only one half of a window is heard. */
+  private claim() { if (shared.voice !== this) { shared.voice?.hush(); shared.voice = this; } }
+  hush() { this.pause(); this.quiet(); }
   private wake() {
     if (this.audio) return;
     const a = (this.audio = new Audio(HUSH));
@@ -80,7 +93,7 @@ class Listener {
     this.quiet();
     if (typeof this.sleep === "number" && Date.now() >= this.sleep) this.sleep = null;
     const a = this.audio;
-    if (a && a.src.startsWith("blob:") && !a.ended && !this.problem && this.on === this.key(this.section, this.n)) { this.playing = true; void a.play().catch(() => this.pause()); }
+    if (a && a.src.startsWith("blob:") && !a.ended && !this.problem && this.on === this.key(this.section, this.n)) { this.claim(); this.playing = true; void a.play().catch(() => this.pause()); }
     else void this.play();
   }
   pause() { this.turn++; this.playing = this.waiting = false; this.audio?.pause(); }
@@ -127,6 +140,7 @@ class Listener {
 
   private async play() {
     const turn = ++this.turn, { section, n } = this, a = this.audio!;
+    this.claim();
     this.playing = true; this.problem = "";
     this.quiet();
     if (!a.paused && a.src.startsWith("blob:")) { this.hushed = true; a.pause(); }
@@ -200,6 +214,7 @@ class Listener {
   }
   /** Plays a sample, or a word to try. False if it couldn't be. */
   async hear(what: string | { text: string }): Promise<boolean> {
+    this.claim();
     this.pause();
     this.quiet();
     const a = (this.clip = new Audio(HUSH));

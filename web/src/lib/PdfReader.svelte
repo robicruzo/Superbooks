@@ -11,6 +11,7 @@
   import PdfText from "./PdfText.svelte";
   import { cited, joined, plain } from "./quote";
   import { app, COLORS, laid, save } from "./state.svelte";
+  import { guest } from "./half";
   import { tabs } from "./tabs.svelte";
 
   /** A paper's pages, as they were printed. "spot" is where a link leads: "p.3", and a highlight or a height on it. */
@@ -63,7 +64,7 @@
     bus.on("updateviewarea", ({ location: l }: { location: { pageNumber: number; top: number } }) => {
       if (inText) return;
       if (text) here = { p: l.pageNumber, y: Math.max(0, (text.tops[l.pageNumber - 1] ?? l.top) - l.top) };
-      if (moved && ready) save(`${url}/last`, { section: `p.${l.pageNumber}`, block: `y${Math.round(l.top)}` }, 700);
+      if (moved && ready && !guest(`papers/${paper.id}`)) save(`${url}/last`, { section: `p.${l.pageNumber}`, block: `y${Math.round(l.top)}` }, 700);
     });
     const move = () => {
       moved = true;
@@ -147,7 +148,7 @@
   }
   function placed(p: number, y: number, moved: boolean) {
     page = p; here = { p, y };
-    if (moved) save(`${url}/last`, { section: `p.${p}`, block: y ? `y${Math.round(text!.tops[p - 1]! - y)}` : "" }, 700);
+    if (moved && !guest(`papers/${paper.id}`)) save(`${url}/last`, { section: `p.${p}`, block: y ? `y${Math.round(text!.tops[p - 1]! - y)}` : "" }, 700);
   }
   function reveal(h: Highlight) {
     if (reading) { reading = false; localStorage.setItem(`text:${paper.id}`, "off"); }
@@ -255,6 +256,13 @@
   }
   const keep = (h: Highlight, wait = 500) => save(`${url}/highlights/${h.id}`, $state.snapshot(h), wait);
   const edit = (h: Highlight) => { picked = null; editing = { id: h.id, at: under(h.spans.at(-1)!) }; };
+  /** Highlights made in the other half. */
+  async function again() {
+    const were = JSON.stringify(highlights), r = ready && await fetch(`${url}/marks`).catch(() => null);
+    if (!r || !r.ok) return;
+    const now = laid((await r.json()).highlights, `${url}/highlights`);
+    if (!editing && JSON.stringify(highlights) === were && JSON.stringify(now) !== were) highlights = now;
+  }
   function remove(h: Highlight) { highlights = highlights.filter((x) => x.id !== h.id); editing = null; save(`${url}/highlights/${h.id}`, null, 0); }
   /** Puts its words in the notes, with a link back to them. */
   function quote(h: Highlight) {
@@ -310,7 +318,7 @@
   const focus = (el: HTMLElement) => { el.focus({ preventScroll: true }); };
 </script>
 
-<svelte:window onkeydown={keys} onpointerdown={away} />
+<svelte:window {@attach (w) => { w.addEventListener("stale", again); return () => w.removeEventListener("stale", again); }} onkeydown={keys} onpointerdown={away} />
 <svelte:document onselectionchange={() => { if (getSelection()?.isCollapsed) picked = null; }} />
 
 <main class={["reader", { split: notes, listing: contents && !!text?.contents.length, dark }]}>
