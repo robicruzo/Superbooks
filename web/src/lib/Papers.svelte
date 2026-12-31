@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tr } from "./lang";
+  import { papers as many, tr } from "./lang";
   import PaperForm from "./PaperForm.svelte";
   import PaperPage from "./PaperPage.svelte";
   import Tags from "./Tags.svelte";
@@ -174,6 +174,7 @@
           <a class="quiet" href="#/papers/add">{tr`Add by hand`}</a>
           {#if papers.length}<button class="quiet" onclick={() => (grouping = true)}>{tr`Groups`}</button>{/if}
           {#if inAll.length}<a class="quiet" href="/api/papers/export?{new URLSearchParams(picked.map((g) => ["group", g]))}" download onclick={download}>{picked.length ? tr`Export BibTeX (${inAll.length})` : tr`Export BibTeX`}</a>{/if}
+          {#if shown.length}<span class="count" role="status">{many(shown.length)}</span>{/if}
         </div>
         <ul class="articles">
           {#each shown.slice(0, room) as p (p.id)}

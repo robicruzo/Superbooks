@@ -32,6 +32,8 @@
   const picks = $derived([...own.some((b) => b.star) || picked.includes("*") ? ["*"] : [], ...new Set([...own.flatMap((b) => b.tags ?? []), ...picked].filter((t) => t !== "*").sort((a, b) => a.localeCompare(b)))]
     .map((tag) => ({ tag, n: matches.filter((b) => has(b, tag)).length })).filter((p) => p.n || picked.includes(p.tag)));
   const pick = (tag: string) => { picked = picked.includes(tag) ? picked.filter((t) => t !== tag) : [...picked, tag]; };
+  /** How many books there are here, in folders too, or with the tags picked. */
+  const count = $derived(folder ? inside(folder).length : matches.length);
   const filtering = $derived(!folder && !found && picked.length > 0);
   let growing = $state(false);
   function seek(e: KeyboardEvent) {
@@ -206,9 +208,10 @@
           <button class="quiet" onclick={() => start("delete")}>{tr`Delete folder`}</button>
         {/if}
         {#if !filtering && (!folder || inside(folder).length)}<button class="quiet" onclick={() => start("export")}>{tr`Export`}</button>{/if}
-        {#if books.length + folders.length > 1}<span class="sort">
-          <label>{tr`Sort by`} <select value={sort} onchange={(e) => order(e.currentTarget.value as Sort, false)}>{#each Object.entries(SORTS) as [key, s]}<option value={key}>{s.name}</option>{/each}</select></label>
-          <button class="quiet" aria-label={tr`${SORTS[sort].ways[back ? 1 : 0]}. Turn the order around`} onclick={() => order(sort, !back)}>{SORTS[sort].ways[back ? 1 : 0]} <span aria-hidden="true">{back ? "↑" : "↓"}</span></button>
+        {#if count}<span class="sort">
+          <span class="count" role="status">{many(count)}</span>
+          {#if books.length + folders.length > 1}<label>{tr`Sort by`} <select value={sort} onchange={(e) => order(e.currentTarget.value as Sort, false)}>{#each Object.entries(SORTS) as [key, s]}<option value={key}>{s.name}</option>{/each}</select></label>
+          <button class="quiet" aria-label={tr`${SORTS[sort].ways[back ? 1 : 0]}. Turn the order around`} onclick={() => order(sort, !back)}>{SORTS[sort].ways[back ? 1 : 0]} <span aria-hidden="true">{back ? "↑" : "↓"}</span></button>{/if}
         </span>{/if}
       </div>
     {/if}

@@ -11,6 +11,7 @@
   let room = $state(10), query = $state("");
   let hits = $state.raw<Set<string> | null>(null);
   let asking = $state<string | null>(null);      // the article about to be deleted
+  const total = (done: boolean) => (app.articles ?? []).filter((a) => a.done === done).length;
   const list = $derived((app.articles ?? []).filter((a) => a.done === archived && (!hits || hits.has(a.id))));
 
   $effect(() => {
@@ -35,8 +36,8 @@
     <h1>{tr`Articles`}</h1>
     {#if app.articles}
       <nav class="tabs" aria-label={tr`Lists`}>
-        <a href="#/articles" aria-current={archived ? undefined : "page"}>{tr`To read`}</a>
-        <a href="#/articles/archive" aria-current={archived ? "page" : undefined}>{tr`Archive`}</a>
+        <a href="#/articles" aria-current={archived ? undefined : "page"}>{tr`To read`} <span>{total(false)}</span></a>
+        <a href="#/articles/archive" aria-current={archived ? "page" : undefined}>{tr`Archive`} <span>{total(true)}</span></a>
       </nav>
       {#if archived && (list.length || query)}<div class="tools"><input type="search" aria-label={tr`Search the archive`} placeholder={tr`Search the archive`} bind:value={query} /></div>{/if}
       <ul class="articles">

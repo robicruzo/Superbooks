@@ -239,7 +239,7 @@ To delete a book, open it and choose **Delete book** at the bottom of its sideba
 
 The star on a cover, or beside a book's title when it's open, makes it a favorite. A book can also have any number of tags. Add them under its title, or choose **Tags** in the library to put one on many books at once, rename it or delete it.
 
-- The row above the shelves shows **Favorites** and your tags. Pick one to see its books from every folder, and another to see only the books with both. The number is how many books you'd get.
+- The row above the shelves shows **Favorites** and your tags. Pick one to see its books from every folder, and another to see only the books with both. The number is how many books you'd get. The count beside **Sort by** is every book you have, or the ones with what you picked.
 - Searching for a tag's name finds its books too.
 - Capitals don't make a new tag: "philosophy" joins "Philosophy".
 - Both are kept in `superbooks.db`, so importing a book again doesn't undo them. Courses, Programming and articles don't have them.
