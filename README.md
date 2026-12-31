@@ -365,7 +365,7 @@ Select a word or short phrase while reading and choose **Add to vocab**. On a Ma
 
 **Articles**, at the top right of the library, keeps articles from the web. Choose **Add article** and paste the link. Superbooks fetches the page, and you check the text before saving. Click a line in the preview to leave it out.
 
-- For The Economist, The Atlantic, the Financial Times, The New York Times, Bloomberg and The Wall Street Journal, a box opens for the article's text. In Firefox, turn on Reader View (`⌥⌘R`), select all, copy, and paste it there. The same box opens for any other site that refuses or sends only the start of an article.
+- For The Economist, The Atlantic, the Financial Times, The New York Times, Bloomberg and The Wall Street Journal, a box opens for the article's text. In Firefox, turn on Reader View (`⌥⌘R`), select all, copy, and paste it there. The site and the original link come along with the text, so you can also choose **Paste the text instead** without a link. The same box opens for any other site that refuses or sends only the start of an article.
 - Superbooks fetches pages without your sign-ins and never reads your browser's.
 - Only the text is kept. Where it recognizes a chart, a line links to the original.
 - Focus mode, highlights, notes and **Add to vocab** work as they do in books.

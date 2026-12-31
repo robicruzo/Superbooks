@@ -6,7 +6,13 @@ const SITES: Record<string, string> = {
   "economist.com": "The Economist", "theatlantic.com": "The Atlantic", "ft.com": "Financial Times",
   "nytimes.com": "The New York Times", "bloomberg.com": "Bloomberg", "wsj.com": "The Wall Street Journal",
 };
-const host = (url: string) => URL.parse(url)?.hostname.replace(/^www\./, "") ?? "";
+/** A library's address for a site, "www-example-org.ezp1.college.edu", is read as the site itself. */
+function host(url: string): string {
+  const at = URL.parse(url)?.hostname ?? "", through = at.match(/^(.+?)\.(?:ezp[\w-]*|[\w-]*proxy[\w-]*)\./)?.[1] ?? "";
+  return (through.includes(".") ? through : through.includes("-") ? through.replace(/-+/g, ".") : at).replace(/^www\./, "");
+}
+/** The address on a line of its own, as Reader View has above the title: "example.org". */
+export const domain = (s: string) => (/^(?:[a-z\d-]+\.)+[a-z]{2,}$/i.test(s.trim()) ? address(s) : null);
 const known = (url: string) => Object.keys(SITES).find((s) => host(url) === s || host(url).endsWith(`.${s}`));
 /** Sites whose articles need a sign-in, so the link alone won't do. */
 export const paywalled = (url: string) => !!known(url);
@@ -127,7 +133,7 @@ function dropCaptions(doc: Document) {
 
 const text = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g, " ").trim() ?? "";
 const meta = (doc: Document, ...names: string[]) => names.map((n) => doc.querySelector(`meta[property="${n}"], meta[name="${n}"]`)?.getAttribute("content")?.trim()).find(Boolean) ?? "";
-const byline = (s: string) => (/^https?:/.test(s) ? "" : s.replace(/\s+/g, " ").replace(/^\s*by\s+/i, "").replace(/[\s,|·•-]*(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,? )?(?:\p{L}{3,9}\.? \d{1,2},? 20\d\d|\d{1,2} \p{L}{3,9} 20\d\d).*$/iu, "").trim().slice(0, 200));
+const byline = (s: string) => (/^https?:/.test(s) ? "" : s.replace(/\s+/g, " ").replace(/^\s*by\s+/i, "").replace(/[\s,|·•-]*(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,? )?(?:\p{L}{3,9}\.? \d{1,2},? 20\d\d|\d{1,2} \p{L}{3,9} 20\d\d).*$/iu, "").replace(/[\s,|·•-]+$/, "").slice(0, 200));
 /** Without the title and author again at the top, or anything before them. */
 function trimmed(blocks: Line[], title: string, author: string): Line[] {
   const at = blocks.slice(0, 15).findIndex((b) => title && lineText(b).toLowerCase() === title.toLowerCase());
@@ -175,8 +181,12 @@ export const siteName = (url: string, given = "") => SITES[known(url) ?? ""] ?? 
 
 /** From what was copied: the whole page, the article alone, or Firefox's Reader View. */
 export async function fromPaste(html: string, plain: string, url: string): Promise<Clip> {
-  let title = "", author = "", when = "", blocks: Line[] = [];
+  let title = "", author = "", when = "", from = "", blocks: Line[] = [];
   if (html.trim()) {
+    // Reader View's first line names the site and links to the article.
+    const line = new DOMParser().parseFromString(html, "text/html").querySelector(".reader-domain");
+    from = domain(text(line)) ?? "";
+    url ||= address(line?.getAttribute("href") ?? "") ?? "";
     const doc = open(html, url);
     title = text(doc.querySelector(".reader-title")) || text(doc.querySelector("h1"));
     author = byline(text(doc.querySelector(".reader-credits")));
@@ -196,10 +206,12 @@ export async function fromPaste(html: string, plain: string, url: string): Promi
     const parts = plain.replace(/\r\n?/g, "\n").split(/\n\s*\n/).length > 2 ? plain.replace(/\r\n?/g, "\n").split(/\n\s*\n/) : plain.split(/\r?\n/);
     blocks = parts.map((p) => p.replace(/\s+/g, " ").trim()).filter((p) => p && !junk(p)).map((p) => ({ t: "p", r: [[p, ""]] }));
   }
+  const first = blocks[0] && domain(lineText(blocks[0]));
+  if (first) { from ||= first; blocks = blocks.slice(1); }
   if (!title && blocks[0] && lineText(blocks[0]).length < 160 && !/[.;,]$/.test(lineText(blocks[0]))) title = lineText(blocks[0]);
   const top = blocks.slice(0, 12).map(lineText).filter((s) => s.length < 200);
   author ||= byline(top.find((s) => /^by [A-Z]/i.test(s) && s.length < 120) ?? "");
   when ||= dated(url) || (top.map(dated).find(Boolean) ?? "");
   blocks = trimmed(blocks, title, author);
-  return { url, title, author, site: siteName(url), date: when, blocks, words: countWords(blocks), cut: false };
+  return { url, title, author, site: siteName(url || from), date: when, blocks, words: countWords(blocks), cut: false };
 }

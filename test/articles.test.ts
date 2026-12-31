@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fetchPage } from "../server/articles";
 import { serve } from "../server/index";
 import { blank } from "../server/words";
-import { address, dated, junk, paywalled } from "../web/src/lib/clip";
+import { address, dated, domain, junk, paywalled, siteName } from "../web/src/lib/clip";
 
 const home = mkdtempSync(join(tmpdir(), "superbooks-articles-"));
 const app = serve(0, home), base = `http://127.0.0.1:${app.server.port}/api`;
@@ -79,4 +79,16 @@ test("stays out on the web, wherever a page sends it", async () => {
     expect(await fetchPage("https://example.com/big")).toEqual({ problem: "kind" });
     expect(asked).toEqual(["https://example.com/in", "https://example.com/on", "https://example.com/there", "https://example.com/big"]);
   } finally { globalThis.fetch = real; }
+});
+
+test("the site comes from the article's address, also through a library's", () => {
+  expect(siteName("https://www.theatlantic.com/a/2026/")).toBe("The Atlantic");
+  expect(siteName("https://asteriskmag.com/issues/1")).toBe("asteriskmag.com");
+  expect(siteName("https://harpers-org.ezp1.college.edu/archive/")).toBe("harpers.org");
+  expect(siteName("https://www-economist-com.ezproxy.college.edu/a")).toBe("The Economist");
+  expect(siteName("https://www.ft.com.libproxy.college.edu/a")).toBe("Financial Times");
+  expect(siteName("https://my-site.example.org/a")).toBe("my-site.example.org");
+  expect(siteName("https://www.proxy.com/a")).toBe("proxy.com");
+  expect(domain("asteriskmag.com")).toBe("https://asteriskmag.com/");
+  for (const no of ["How it ended.", "The end", "e.g. this", "3.5", ""]) expect(domain(no)).toBeNull();
 });

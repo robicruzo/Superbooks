@@ -60,7 +60,7 @@
     url = address(link) ?? url;
     const c = await fromPaste(html, plain, url);
     if (!c.blocks.length) { problem = tr`There’s no text in what you pasted.`; return; }
-    problem = "";
+    problem = ""; url = c.url;
     preview(c);
   }
   function paste(e: ClipboardEvent) {
