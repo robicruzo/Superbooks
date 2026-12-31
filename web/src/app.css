@@ -1015,7 +1015,7 @@ article .word-pop p { margin: 0 0 8px; }
 .landing { position: fixed; inset: 12px; z-index: 40; display: grid; place-items: center; border: 2px dashed var(--plum); border-radius: 12px; background: color-mix(in srgb, var(--paper) 88%, transparent); font: 600 20px/1.4 var(--sans); pointer-events: none; }
 
 /* A paper's PDF, with your notes beside it */
-.reader { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); height: calc(100vh - var(--strip)); font: 15px/1.4 var(--sans); }
+.reader { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr); height: calc(100vh - var(--strip)); font: 15px/1.4 var(--sans); }
 .reader > header { display: flex; align-items: baseline; gap: 6px 14px; padding: 12px 20px 4px; }
 .reader > header h1 { flex: 1; min-width: 0; overflow: hidden; font: 600 18px/1.4 var(--serif); text-overflow: ellipsis; white-space: nowrap; }
 .reader .up { color: var(--soft); text-decoration: none; }
@@ -1037,6 +1037,35 @@ article .word-pop p { margin: 0 0 8px; }
 .desk .sheets { position: absolute; inset: 0; overflow: auto; background: var(--side); outline-offset: -2px; }
 .split .desk .sheets { right: clamp(300px, 100% / 3, 380px); }
 .split .desk { grid-template-columns: minmax(0, 1fr) clamp(300px, 100% / 3, 380px); }
+.desk .sheets.away { visibility: hidden; }
+.reader > .desk { grid-row: 4; }
+.reader > .why { margin: 0; padding: 8px 20px; border-bottom: 1px solid var(--line); }
+.listing .desk .sheets { left: 260px; }
+.desk nav.listing { position: absolute; inset: 0 auto 0 0; width: 260px; overflow: auto; padding: 14px 10px 60px; border-right: 1px solid var(--line); }
+nav.listing button { display: block; width: 100%; padding: 6px 10px 6px calc(10px + var(--in) * 14px); border: 0; border-radius: 6px; background: none; color: var(--soft); font: 14.5px/1.4 var(--sans); text-align: left; overflow-wrap: anywhere; }
+nav.listing button:hover { background: light-dark(#0000000a, #ffffff0d); color: var(--ink); }
+nav.listing button[aria-current] { color: var(--plum); }
+
+/* A PDF's words in one column */
+.desk .flowing { background: var(--paper); overflow-anchor: none; }
+.flow { --serif: var(--reading, var(--iowan)); position: relative; max-width: 36em; margin: 0 auto; padding: 28px 56px 40vh; box-sizing: content-box; font: calc(19px * var(--size, 1) * var(--by, 1)) / 1.6 var(--serif); overflow-wrap: break-word; }
+.flow > * { position: relative; margin: 0 0 .9em; }
+.flow h2 { margin-top: 1.8em; font: 600 1.4em/1.3 var(--serif); }
+.flow h2.first { margin-top: 0; font-size: 1.7em; }
+.flow h3 { margin-top: 1.6em; font: 600 1.18em/1.35 var(--serif); }
+.flow h4 { margin-top: 1.4em; font: 600 1em/1.4 var(--serif); }
+.flow :is(h2, h3, h4) b { font-weight: inherit; }
+.flow .cap { font-size: .86em; line-height: 1.5; }
+.flow .note { padding-left: 1.2em; border-left: 2px solid var(--line); color: var(--soft); font-size: .82em; line-height: 1.5; }
+.flow sup { font-size: .7em; line-height: 0; }
+.flow .crop { position: relative; display: block; max-width: 100%; min-height: 0; font-size: inherit; margin: 0 auto; padding: 0; border: 0; border-radius: 4px; background: #fff; cursor: zoom-in; }
+.flow canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 4px; }
+.flow .pg { position: absolute; left: -48px; width: 36px; padding: 0; border: 0; background: none; color: var(--soft); font: 13px/2.2 var(--sans); text-align: right; user-select: none; }
+.flow .note .pg { left: -50px; }
+.flow .pg::before { content: attr(data-p); }
+.flow .pg:hover { color: var(--ink); text-decoration: underline; }
+::highlight(pdf-found) { background-color: light-dark(#ffe58a, #6b5a1c); }
+::highlight(pdf-now) { background-color: light-dark(#ffb84d, #a8741a); }
 .desk .beside { grid-column: -2 / -1; overflow: auto; padding: 18px 20px 60px; border-left: 1px solid var(--line); font: 18px/1.6 var(--serif); }
 .beside .own .md .cm-scroller { font-size: 17px; }
 .beside > .none { margin-bottom: 16px; font: 15px/1.5 var(--sans); }
@@ -1050,6 +1079,10 @@ article .word-pop p { margin: 0 0 8px; }
 .listed b { display: block; margin-top: 4px; color: var(--soft); font: 400 15px/1.45 var(--sans); white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 900px) {
   .split .desk .sheets { visibility: hidden; right: 0; }
+  .listing .desk .sheets { left: 0; }
+  .desk nav.listing { z-index: 2; width: auto; right: 0; border: 0; background: var(--paper); }
+  .flow { padding: 20px 20px 40vh 44px; }
+  .flow .pg { left: -40px; width: 30px; }
   .split .desk { grid-template-columns: minmax(0, 1fr); }
   .desk .beside { border: 0; }
   .reader .within { flex: 1 1 200px; margin-left: 0; }
@@ -1148,10 +1181,10 @@ article .word-pop p { margin: 0 0 8px; }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01s !important; transition: none !important; } }
 
 /* Diagrams are pictures on white, which takes the color of the page */
-:is(figure:not(.photo) img, .pic) { mix-blend-mode: multiply; }
+:is(figure:not(.photo) img, .pic, .cut.drawing .crop) { mix-blend-mode: multiply; }
 /* and dark mode inverts them and turns the hues back */
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(figure:not(.photo) img, .pic) { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; } }
-:root[data-theme="dark"] :is(figure:not(.photo) img, .pic) { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(figure:not(.photo) img, .pic, .cut.drawing .crop) { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; } }
+:root[data-theme="dark"] :is(figure:not(.photo) img, .pic, .cut.drawing .crop) { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
 
 /* A tutorial's skill map */
 .skills { margin: 0 0 28px; font: 15px/1.4 var(--sans); }

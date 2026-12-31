@@ -2,6 +2,7 @@
 import * as lib from "pdfjs-dist";
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import type { Pages } from "../../../server/papers";
+import { flow, type Flow } from "./flow";
 import { joined } from "./quote";
 
 lib.GlobalWorkerOptions.workerSrc = worker;
@@ -9,7 +10,15 @@ export { lib };
 
 /** Fonts and character maps for PDFs that leave them out, copied beside the app when it's built. */
 const EXTRAS = { cMapUrl: "/pdf/cmaps/", cMapPacked: true, standardFontDataUrl: "/pdf/standard_fonts/", wasmUrl: "/pdf/wasm/", iccUrl: "/pdf/iccs/" };
-export const openPdf = (from: { url: string } | { data: ArrayBuffer }) => lib.getDocument({ ...from, ...EXTRAS });
+export const openPdf = (from: { url: string } | { data: ArrayBuffer }, more: { fontExtraProperties?: boolean } = {}) => lib.getDocument({ ...from, ...EXTRAS, ...more });
+
+/** Its text, read from a copy of its own so that the pages being shown are left alone. */
+export async function flowing(url: string, stop: () => boolean): Promise<Flow | null> {
+  const task = openPdf({ url }, { fontExtraProperties: true });
+  try { return await flow(await task.promise, lib.OPS, stop); }
+  catch { return stop() ? null : { blocks: [], contents: [], body: 0, tops: [], bad: "messy" }; }
+  finally { void task.destroy(); }
+}
 
 type Item = { str: string; transform: number[]; width: number; height: number; hasEOL: boolean };
 /** The paragraphs of a page. A PDF only has lines, so they're told apart by gaps, indents and changes of size. */

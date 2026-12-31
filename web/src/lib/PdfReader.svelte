@@ -1,11 +1,14 @@
 <script lang="ts">
-  import { lib, openPdf } from "./pdf";
+  import type { PDFDocumentProxy } from "pdfjs-dist";
+  import type { Entry, Flow } from "./flow";
+  import { flowing, lib, openPdf } from "./pdf";
   import { EventBus, LinkTarget, PDFFindController, PDFLinkService, PDFViewer } from "pdfjs-dist/web/pdf_viewer.mjs";
   import { onMount, tick, untrack } from "svelte";
   import { inOrder, type Paper } from "../../../server/papers";
   import type { Highlight, Span } from "../../../server/types";
   import { tr, word as named } from "./lang";
   import PaperNotes from "./PaperNotes.svelte";
+  import PdfText from "./PdfText.svelte";
   import { cited, joined, plain } from "./quote";
   import { app, COLORS, laid, save } from "./state.svelte";
   import { tabs } from "./tabs.svelte";
@@ -20,6 +23,13 @@
   let highlights = $state<Highlight[]>([]);
   let page = $state(1), pages = $state(0), query = $state(""), hits = $state<{ current: number; total: number } | null>(null);
   let dark = $state(localStorage.getItem("pdf-dark") === "on"), notes = $state(innerWidth > 900 && localStorage.getItem("pdf-notes") !== "off"), written = $state(0);
+
+  // The same words as text that rewraps, for PDFs that allow it, and the contents beside either.
+  let doc = $state.raw<PDFDocumentProxy>(), text = $state.raw<Flow | null>(null), flowed = $state<PdfText>();
+  let reading = $state(localStorage.getItem(`text:${untrack(() => paper.id)}`) === "on"), by = $state(Number(localStorage.getItem("pdf-text-size")) || 1);
+  let contents = $state(localStorage.getItem("pdf-contents") === "on" && innerWidth > 900), here = $state.raw({ p: 1, y: 0 });
+  const inText = $derived(reading && !!text && !text.bad);
+  const current = $derived(text?.contents.findLastIndex((e) => e.p < here.p || (e.p === here.p && e.y <= here.y + 30)) ?? -1);
 
   type Place = { x: number; y: number };
   let picked = $state.raw<{ spans: Span[]; at: Place } | null>(null);
@@ -47,6 +57,8 @@
     bus.on("updatefindcontrolstate", count);
     // Where you are is kept once you've moved, so that following a link doesn't lose your place.
     bus.on("updateviewarea", ({ location: l }: { location: { pageNumber: number; top: number } }) => {
+      if (inText) return;
+      if (text) here = { p: l.pageNumber, y: Math.max(0, (text.tops[l.pageNumber - 1] ?? l.top) - l.top) };
       if (moved && ready) save(`${url}/last`, { section: `p.${l.pageNumber}`, block: `y${Math.round(l.top)}` }, 700);
     });
     const move = () => {
@@ -71,8 +83,20 @@
         viewer.setDocument(pdf);
         await drawn;
         if (gone) return;
-        if (number(spot[0])) show(spot); else if (kept.last) show([kept.last, kept.at ?? ""]);
+        doc = pdf;
+        const place = number(spot[0]) ? spot : kept.last ? [kept.last, kept.at ?? ""] : null;
+        // A highlight is on the page, wherever you were reading.
+        if (place && highlights.some((h) => h.id === place[1])) reading = false;
+        if (place) show(place);
         ready = true;
+        void flowing(`${url}/pdf?${paper.pdf}`, () => gone).then(async (f) => {
+          if (!f || gone) return;
+          text = f;
+          if (f.bad) reading = false;
+          const l = (viewer as unknown as { _location?: { pageNumber: number; top: number } })._location;
+          if (l) here = { p: l.pageNumber, y: Math.max(0, (f.tops[l.pageNumber - 1] ?? l.top) - l.top) };
+          if (inText) { await tick(); toPlace(place ?? []); }
+        });
         // Not from under someone who's already writing in the notes.
         if (!document.activeElement?.closest("input, textarea, [contenteditable]")) box.focus({ preventScroll: true });
       } catch { if (!gone) failed = tr`This PDF couldn’t be opened. You can put another copy in its place from the paper’s details.`; }
@@ -89,11 +113,40 @@
 
   /** Goes to a page, a highlight on it, or a height in points: "y640" puts it at the top, "t640" a little below. */
   function show([section, block = ""]: string[]) {
+    if (inText && !highlights.some((h) => h.id === block)) return toPlace([section!, block]);
     const n = Math.min(number(section), pages), h = highlights.find((h) => h.id === block), high = block.match(/^([yt])(-?\d+)$/);
     if (h) return reveal(h);
     viewer.scrollPageIntoView({ pageNumber: n, destArray: high ? [null, { name: "XYZ" }, null, Number(high[2]) + (high[1] === "t" ? 60 : 0), null] : null, allowNegativeOffset: true } as any);
   }
+  /** The same place in the text. */
+  function toPlace([section = "", block = ""]: string[]) {
+    const p = Math.min(number(section) || 1, pages), high = block.match(/^[yt](-?\d+)$/);
+    here = { p, y: high ? Math.max(0, text!.tops[p - 1]! - Number(high[1])) : 0 };
+    page = p;
+    flowed?.go(p, here.y);
+  }
+  async function read(on: boolean) {
+    if (on === reading) return;
+    const { p, y } = here;
+    if (query) { query = ""; look(false); }
+    reading = on; editing = picked = null;
+    localStorage.setItem(`text:${paper.id}`, on ? "on" : "off");
+    await tick();
+    if (inText) { page = p; flowed?.go(p, y); flowed?.focus(); }
+    else if (!on) { toPage(p, y); box.focus({ preventScroll: true }); }
+  }
+  const toPage = (p: number, y: number) => viewer.scrollPageIntoView({ pageNumber: p, destArray: y && text ? [null, { name: "XYZ" }, null, text.tops[p - 1]! - y + 12, null] : null, allowNegativeOffset: true } as any);
+  function seePage(p: number, y: number) { here = { p, y }; void read(false); }
+  function goTo(e: Entry) {
+    if (innerWidth <= 900) contents = false;
+    if (inText) flowed?.go(e.p, e.y); else { toPage(e.p, e.y); box.focus({ preventScroll: true }); }
+  }
+  function placed(p: number, y: number, moved: boolean) {
+    page = p; here = { p, y };
+    if (moved) save(`${url}/last`, { section: `p.${p}`, block: y ? `y${Math.round(text!.tops[p - 1]! - y)}` : "" }, 700);
+  }
   function reveal(h: Highlight) {
+    if (reading) { reading = false; localStorage.setItem(`text:${paper.id}`, "off"); }
     const { p, at } = h.spans[0]!, el = p && sheet(p);
     if (!el || !at?.[0]) return;
     if (innerWidth <= 900) notes = false;
@@ -225,15 +278,16 @@
   }
   function away(e: PointerEvent) { if (!(e.target as HTMLElement).closest(".pop")) editing = null; }
 
-  function zoom(by: number) {
-    if (by) { viewer.updateScale({ steps: by }); localStorage.setItem("pdf-scale", String(viewer.currentScale)); }
+  function zoom(by_: number) {
+    if (inText) { by = Math.min(2, Math.max(0.7, Math.round((by + by_ / 10) * 10) / 10)); if (by === 1) localStorage.removeItem("pdf-text-size"); else localStorage.setItem("pdf-text-size", String(by)); }
+    else if (by_) { viewer.updateScale({ steps: by_ }); localStorage.setItem("pdf-scale", String(viewer.currentScale)); }
     else { viewer.currentScaleValue = "page-width"; localStorage.setItem("pdf-scale", "page-width"); }
   }
-  const look = (again: boolean, back = false) => { if (!query.trim()) hits = null; bus.dispatch("find", { source: null, type: again ? "again" : "", query: query.trim(), caseSensitive: false, entireWord: false, highlightAll: true, findPrevious: back, matchDiacritics: false }); };
-  function endFind() { query = ""; hits = null; bus.dispatch("find", { source: null, type: "", query: "", highlightAll: false }); bus.dispatch("findbarclose", { source: null }); box.focus({ preventScroll: true }); }
+  const look = (again: boolean, back = false) => { if (inText) return flowed?.look(query, again, back); if (!query.trim()) hits = null; bus.dispatch("find", { source: null, type: again ? "again" : "", query: query.trim(), caseSensitive: false, entireWord: false, highlightAll: true, findPrevious: back, matchDiacritics: false }); };
+  function endFind() { query = ""; hits = null; if (inText) { flowed?.look(""); flowed?.focus(); return; } bus.dispatch("find", { source: null, type: "", query: "", highlightAll: false }); bus.dispatch("findbarclose", { source: null }); box.focus({ preventScroll: true }); }
   function turn(e: Event & { currentTarget: HTMLInputElement }) {
     const n = Number(e.currentTarget.value);
-    if (Number.isInteger(n) && n >= 1 && n <= pages) viewer.currentPageNumber = n;
+    if (Number.isInteger(n) && n >= 1 && n <= pages) if (inText) { flowed?.go(n); page = n; } else viewer.currentPageNumber = n;
     e.currentTarget.value = String(page);
   }
   function keys(e: KeyboardEvent) {
@@ -241,6 +295,7 @@
     else if (e.key === "Escape" && (editing || picked)) { editing = picked = null; }
   }
   const setDark = () => { dark = !dark; localStorage.setItem("pdf-dark", dark ? "on" : "off"); };
+  const setContents = () => { contents = !contents; localStorage.setItem("pdf-contents", contents ? "on" : "off"); };
   const setNotes = () => { notes = !notes; localStorage.setItem("pdf-notes", notes ? "on" : "off"); };
   const focus = (el: HTMLElement) => { el.focus({ preventScroll: true }); };
 </script>
@@ -248,7 +303,7 @@
 <svelte:window onkeydown={keys} onpointerdown={away} />
 <svelte:document onselectionchange={() => { if (getSelection()?.isCollapsed) picked = null; }} />
 
-<main class={["reader", { split: notes, dark }]}>
+<main class={["reader", { split: notes, listing: contents && !!text?.contents.length, dark }]}>
   <header>
     <a class="up" href="#/papers">{tr`Papers`}</a>
     <h1 title={paper.title}>{paper.title}</h1>
@@ -256,23 +311,34 @@
     <button class="quiet" aria-pressed={notes} onclick={setNotes}>{tr`Notes`}</button>
   </header>
   <div class="tools" role="toolbar" aria-label={tr`Pages`}>
+    {#if text?.contents.length}<button class="quiet" aria-pressed={contents} onclick={setContents}>{tr`Contents`}</button>{/if}
+    <span class="group">
+      <button class="quiet" aria-pressed={!reading} onclick={() => read(false)}>{tr`Pages`}</button>
+      <button class="quiet" aria-pressed={reading} disabled={!ready || !!text?.bad} onclick={() => read(true)}>{tr`Text`}</button>
+    </span>
     <label><span class="none">{tr`Page`}</span> <input class="pageno" inputmode="numeric" value={page} onchange={turn} disabled={!ready} /> <span class="none">/ {pages || "–"}</span></label>
     <span class="group">
       <button class="quiet" aria-label={tr`Smaller`} title={tr`Smaller`} disabled={!ready} onclick={() => zoom(-1)}>−</button>
       <button class="quiet" aria-label={tr`Larger`} title={tr`Larger`} disabled={!ready} onclick={() => zoom(1)}>+</button>
-      <button class="quiet" disabled={!ready} onclick={() => zoom(0)}>{tr`Fit width`}</button>
+      {#if !reading}<button class="quiet" disabled={!ready} onclick={() => zoom(0)}>{tr`Fit width`}</button>{/if}
     </span>
-    {#if from}<button class="quiet" onclick={back}>{tr`Back to page ${from.page}`}</button>{/if}
-    <button class="quiet" aria-pressed={dark} onclick={setDark}>{tr`Dark pages`}</button>
+    {#if from && !reading}<button class="quiet" onclick={back}>{tr`Back to page ${from.page}`}</button>{/if}
+    {#if !reading}<button class="quiet" aria-pressed={dark} onclick={setDark}>{tr`Dark pages`}</button>{/if}
     <span class="group within">
       <input type="search" aria-label={tr`Find in this paper`} placeholder={tr`Find in this paper`} bind:value={query} bind:this={finder} disabled={!ready || scan} oninput={() => look(false)}
         onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); look(true, e.shiftKey); } else if (e.key === "Escape") { e.stopPropagation(); endFind(); } }} />
       <span class="none" role="status">{!query.trim() || !hits ? "" : hits.total ? tr`${hits.current} of ${hits.total}` : tr`Not found`}</span>
     </span>
   </div>
+  {#if text?.bad}<p class="none why">{text.bad === "scan" ? tr`There’s no text view, since this is a scan.` : tr`There’s no text view, since this PDF’s text is too mixed up to rearrange.`}</p>{/if}
   <div class="desk">
+    {#if contents && text?.contents.length}
+      <nav class="listing" aria-label={tr`Contents`}>
+        {#each text.contents as e, n}<button style:--in={Math.min(e.level, 4) - 1} aria-current={n === current ? "location" : undefined} onclick={() => goTo(e)}>{e.title}</button>{/each}
+      </nav>
+    {/if}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="sheets" bind:this={box} tabindex="0" onpointerup={(e) => { if (!(e.target as HTMLElement).closest(".pop")) setTimeout(pick); }} onkeyup={(e) => { if (e.shiftKey || e.key === "Shift") pick(); }} onclickcapture={leave} onclick={click}>
+    <div class={["sheets", { away: reading }]} bind:this={box} tabindex="0" inert={reading} onpointerup={(e) => { if (!(e.target as HTMLElement).closest(".pop")) setTimeout(pick); }} onkeyup={(e) => { if (e.shiftKey || e.key === "Shift") pick(); }} onclickcapture={leave} onclick={click}>
       <div class="pdfViewer" bind:this={sheets}></div>
       {#if picked}
         <div class="pop bar" role="toolbar" aria-label={tr`Highlight`} {@attach put(picked.at)}>
@@ -296,7 +362,8 @@
         <div class="pop bar" role="status" {@attach put(told.at)}>{told.copied ? tr`Copied` : tr`It couldn’t be copied. Try again.`}</div>
       {/if}
     </div>
-    {#if failed}<p class="none over" role="alert">{failed}</p>{:else if !ready}<p class="none over">{tr`Opening…`}</p>{/if}
+    {#if inText && doc && text}<PdfText pdf={doc} {text} {by} bind:this={flowed} onplace={placed} onpage={seePage} onhits={(h) => (hits = h)} />{/if}
+    {#if failed}<p class="none over" role="alert">{failed}</p>{:else if !ready || (reading && !text)}<p class="none over">{tr`Opening…`}</p>{/if}
     {#if notes}
       <div class="papers beside">
         {#if scan}<p class="none">{tr`This is a scan, a picture of each page, so its text can’t be selected or searched.`}</p>{/if}

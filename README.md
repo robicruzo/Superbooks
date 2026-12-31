@@ -310,7 +310,16 @@ The PDF opens as its real pages, in a tab, at the place you left it:
 - Your notes and highlights are beside the pages. **Notes** hides them.
 - `⌘F` finds words in the paper, and the library's search covers its text. **Dark pages** turns the colors over.
 - A link to a reference or figure leaves a **Back to page** button.
+- **Contents** lists the paper's sections beside the pages, from the PDF's own contents or, without one, from its headings.
 - Focus mode, slides and redaction don't work on PDFs. A scan can be read, but its text can't be selected or searched. A PDF locked with a password can't be added.
+
+**Text** shows the same paper as one column in your font and theme, with **−** and **+** for the size of the text:
+
+- Running headers and page numbers are left out, broken words and paragraphs are put back together, and footnotes are set apart after the text of their page.
+- Figures, tables and equations are shown as pictures of the page.
+- The numbers beside the text are the PDF's pages. Click one, or a picture, to see it as it was printed. **Pages** and **Text** keep the same place.
+- To highlight, go back to **Pages**.
+- The text is worked out from the PDF each time it's opened, so it can have mistakes, and the PDF itself is never changed. A scan, or a PDF whose text is too mixed up, has no text view, and Superbooks says so.
 
 Groups work the way tags do for books, and a paper can be in several. Choose **Groups** to make one and tick its papers, or **Add to a group** on a paper's page. Pick a group above the list to see its papers.
 
