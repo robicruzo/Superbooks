@@ -362,7 +362,7 @@ class App {
       await queue.flush();
       const both = new FormData();
       both.set("pdf", file); both.set("text", JSON.stringify(text));
-      const r = await fetch(`/api/papers/${id}/pdf`, { method: "PUT", body: both });
+      const r = await fetch(`/api/papers/${id}/pdf`, { method: "PUT", headers: whose(`/api/papers/${id}`), body: both });
       if (!r.ok) return false;
       const { pdf } = await r.json();
       this.papers = this.papers!.map((p) => (p.id === id ? { ...p, pdf } : p));
@@ -385,11 +385,12 @@ class App {
       await queue.flush();      // so that undoing it brings back the last of it too
       if (this.unsaved) return failed;
       if (queue.owes(mine)) return tr`Something you wrote about this couldn’t be saved, so it wasn’t deleted. Shorten it or copy it elsewhere, then try again.`;
-      const r = await fetch(at, { method: "DELETE" });
+      const r = await fetch(at, { method: "DELETE", headers: whose(at) });
       if (!r.ok && r.status !== 404) return failed;
       const trash = r.ok ? (await r.json()).trash as string : null;
       this.papers = this.papers!.filter((p) => p.id !== id);
       queue.forget(mine);
+      if (!trash) await this.loadPapers();      // another may have its address by now
       return { trash };
     } catch { return failed; }
   });
@@ -559,8 +560,14 @@ const BY = crypto.randomUUID();      // this tab
 let telling: ReturnType<typeof setTimeout> | undefined, began = 0;
 function tell(now: typeof app.told) { clearTimeout(telling); app.told = now; }
 
+/** Which paper is meant. If it was deleted elsewhere and added again, the new one has the same address. A note has its own way of telling. */
+function whose(url: string): Record<string, string> {
+  const id = url.match(/^\/api\/papers\/([^/]+)(?!.*\/note$)/)?.[1], p = id && app.papers?.find((p) => p.id === id);
+  return p ? { "x-paper": String(p.added) } : {};
+}
+
 export const queue: Queue = new Queue({
-  by: BY, fetch: (url, init) => fetch(url, init),
+  by: BY, fetch: (url, init) => fetch(url, { ...init, headers: { ...init.headers as Record<string, string>, ...whose(url) } }),
   drafts: {
     get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v), remove: (k) => localStorage.removeItem(k),
     keys: () => Object.keys(localStorage),

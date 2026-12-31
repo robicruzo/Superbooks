@@ -37,7 +37,6 @@ export class Pdfs {
     });
     return done;
   }
-  async putText(id: string, pages: Pages) { await this.stage([[this.text(id), JSON.stringify(pages)]], ([text]) => { if (this.at(id)) renameSync(text!, this.text(id)); }); }
 
   private move(from: string, to: string) {
     for (const end of [".pdf", ".json"]) if (existsSync(from + end)) { mkdirSync(join(to, ".."), { recursive: true }); renameSync(from + end, to + end); }
@@ -50,11 +49,13 @@ export class Pdfs {
     this.move(join(this.dir, id), this.binned(name));
   }
   restore(id: string, name = id) { if (!this.at(id)) this.move(this.binned(name), join(this.dir, id)); }
-  /** Finishes what was going on when Superbooks last stopped: the PDF of a paper that isn't here goes where its deletion looks for it. */
+  /** Takes back a "restore", even one that only got halfway. */
+  unrestore(id: string, name: string) { this.move(join(this.dir, id), this.binned(name)); }
+  /** Finishes what was going on when Superbooks last stopped: the PDF of a paper that isn't here goes where its deletion looks for it. "key" says which that is. */
   recover(here: (id: string) => boolean, key: (id: string) => string | undefined) {
     for (const f of existsSync(this.dir) ? readdirSync(this.dir) : []) {
       const id = f.match(/^([a-z0-9-]+)\.(pdf|json)$/)?.[1], name = id && !here(id) && key(id);
-      if (name && !existsSync(join(this.dir, TRASH, f.replace(id, name)))) try { this.move(join(this.dir, id), this.binned(name)); } catch (e) { console.error(`Papers: ${f}:`, e); }
+      if (name && !existsSync(join(this.dir, TRASH, f.replace(id, name)))) try { this.unrestore(id, name); } catch (e) { console.error(`Papers: ${f}:`, e); }
     }
   }
 

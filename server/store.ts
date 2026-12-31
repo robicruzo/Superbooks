@@ -45,6 +45,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS papers (id TEXT PRIMARY KEY, body TEXT, note TEXT, added INTEGER);
       CREATE TABLE IF NOT EXISTS retired (id TEXT PRIMARY KEY, body TEXT); -- papers that were deleted. Notes may still cite them
       CREATE TABLE IF NOT EXISTS dropped (key TEXT PRIMARY KEY, paper TEXT, body TEXT, at INTEGER); -- each time one was deleted, with everything written on it
+      CREATE TABLE IF NOT EXISTS undoing (paper TEXT PRIMARY KEY, key TEXT); -- which of its deletions a paper is being brought back from
     `);
     // Where in the section you were, and when. Before this was kept, the last thing written in a book tells when it was read.
     if (!(this.db.query("PRAGMA table_info(last)").all() as Row[]).some((c) => c.name === "at")) this.db.transaction(() => {
@@ -220,13 +221,18 @@ export class Store {
     this.db.transaction(() => {
       this.db.query("INSERT INTO dropped VALUES (?, ?, ?, ?)").run(key, id, JSON.stringify({ paper, groups: this.tagged("paper_groups").get(id) ?? [], ...this.written(own) }), Date.now());
       this.unlist(id); this.forget(own); this.setTags(id, [], "paper_groups");
+      this.db.query("DELETE FROM undoing WHERE paper = ?").run(id);
     })();
     return key;
   }
   /** The address of a paper that was deleted, by its key. */
   dropped(key: string): string | undefined { return (this.db.query("SELECT paper FROM dropped WHERE key = ?").get(key) as Row | null)?.paper; }
-  /** The last time a paper with this address was deleted. */
-  lastDropped(id: string): string | undefined { return (this.db.query("SELECT key FROM dropped WHERE paper = ? ORDER BY at DESC, rowid DESC").get(id) as Row | null)?.key; }
+  /** Notes which deletion is about to be undone, before its PDF is moved. */
+  undoing(id: string, key: string) { this.db.query("INSERT OR REPLACE INTO undoing VALUES (?, ?)").run(id, key); }
+  /** The deletion that a PDF without its paper belongs to: the one that was being undone, or else the last. */
+  deletionOf(id: string): string | undefined {
+    return ((this.db.query("SELECT key FROM undoing WHERE paper = ?").get(id) ?? this.db.query("SELECT key FROM dropped WHERE paper = ? ORDER BY at DESC, rowid DESC").get(id)) as Row | null)?.key;
+  }
   /** Puts it back as it was. Its address has to be free. */
   undropPaper(key: string) {
     const { paper, groups, ...written } = JSON.parse((this.db.query("SELECT body FROM dropped WHERE key = ?").get(key) as Row).body) as Written & { paper: Row; groups: string[] };
@@ -235,6 +241,7 @@ export class Store {
       this.db.query("DELETE FROM retired WHERE id = ?").run(paper.id);
       this.putBack(`papers/${paper.id}`, written); this.setTags(paper.id, groups, "paper_groups");
       this.db.query("DELETE FROM dropped WHERE key = ?").run(key);
+      this.db.query("DELETE FROM undoing WHERE paper = ?").run(paper.id);
     })();
   }
   /** Takes a paper out of the catalogue. Its address stays its own. */

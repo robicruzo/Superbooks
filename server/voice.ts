@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { following, pronounced, script, spoken, VOICES, type Choice, type Line, type Said, type VoiceName, type VoiceState } from "./listen";
+import { alike, following, pronounced, script, spoken, VOICES, type Choice, type Line, type Said, type VoiceName, type VoiceState } from "./listen";
 import type { Book } from "./types";
 
 const WORKER = join(import.meta.dir, "..", "importer", "voice.py");
@@ -26,6 +26,21 @@ export class Silent extends Error {}
 export const canSpeak = () => process.platform === "darwin" && process.arch === "arm64";
 export const validVoice = (v: unknown): v is VoiceName => VOICES.some(([is]) => is === v);
 export const validSaid = (v: unknown): v is Said[] => Array.isArray(v) && v.length <= 1000 && v.every((x) => Array.isArray(x) && x.length === 2 && x.every((s) => typeof s === "string" && !!s.trim() && s.length <= 120));
+/** Words with how each is said from now on. With nothing given, it's said as it was before. */
+export const validSaying = (v: unknown): v is Said[] => Array.isArray(v) && v.length <= 1000 && v.every((x) => Array.isArray(x) && x.length === 2 && x.every((s) => typeof s === "string" && s.length <= 120) && !!x[0].trim());
+/** A voice that's set up anew takes the place of the one before. If that's cut off in the middle, the one before comes back. */
+export function settle(home: string) {
+  const dir = join(home, "voice"), was = join(home, "voice.was");
+  if (existsSync(was) && !existsSync(dir)) renameSync(was, dir);
+}
+export function replace(home: string, next: string) {
+  const dir = join(home, "voice"), was = join(home, "voice.was");
+  settle(home);
+  rmSync(was, { recursive: true, force: true });
+  if (existsSync(dir)) renameSync(dir, was);
+  try { renameSync(next, dir); } catch (e) { settle(home); throw e; }
+  rmSync(was, { recursive: true, force: true });
+}
 /** For the voice's programs. Nothing they do goes online but its setup. */
 export const voiceEnv = (dir: string, online = false) => ({ PATH: process.env.PATH ?? "", HOME: homedir(), HF_HOME: join(dir, "hf"), HF_HUB_DISABLE_TELEMETRY: "1", HF_HUB_VERBOSITY: "error", PYTHONDONTWRITEBYTECODE: "1", PYTHONUTF8: "1", ...online ? {} : { HF_HUB_OFFLINE: "1", TRANSFORMERS_OFFLINE: "1" } });
 
@@ -85,23 +100,25 @@ export class Speaker {
   }
 }
 
-interface Job { book: string; line: Line; voice: VoiceName; said: Said[] }
+/** "since": how often the audio had been cleared when it was asked for. */
+interface Job { book: string; line: Line; voice: VoiceName; said: Said[]; since: string }
 
 export class Voice {
   readonly dir: string;
   private audio: string;
   private speaker: Speaker;
-  private making = new Map<string, Promise<string>>();
+  private making = new Map<string, Promise<Blob>>();
   private line: Promise<unknown> = Promise.resolve();
   private wanted = 0;      // sentences somebody is waiting for
   private ahead: Job[] = [];
   private running = false;
   private closed = false;
-  /** How often a book's audio was thrown away, so that what was being made of it isn't kept. */
+  /** How often a book's audio was thrown away, and all of it (""), so that what was being made isn't kept. */
   private cleared = new Map<string, number>();
+  private since = (book: string) => `${this.cleared.get("") ?? 0} ${this.cleared.get(book) ?? 0}`;
   private scripts = new WeakMap<Book, Map<string, Line[]>>();
 
-  constructor(private home: string) { this.dir = join(home, "voice"); this.audio = join(home, "audio"); this.speaker = new Speaker(this.dir); }
+  constructor(private home: string) { this.dir = join(home, "voice"); this.audio = join(home, "audio"); this.speaker = new Speaker(this.dir); settle(home); }
 
   get on() { return existsSync(join(this.dir, "ready.json")); }
   private get choice(): Choice {
@@ -111,19 +128,27 @@ export class Voice {
     } catch { return { voice: "bf_emma", said: [] }; }
   }
   state = (): VoiceState => ({ on: this.on, can: canSpeak(), ...this.choice });
-  choose(to: Partial<Choice>) {
-    const file = join(this.home, "voice.json");
-    writeFileSync(`${file}.part`, JSON.stringify({ ...this.choice, ...to }, null, 1));
+  /** Another voice, or how some words are said. The other words stay as they are, since another tab may have added them. False if there would be too many. */
+  choose(voice?: VoiceName, say: Said[] = []): boolean {
+    const now = this.choice, said = [...now.said], file = join(this.home, "voice.json");
+    for (const [name, sounds] of say) {
+      const at = said.findIndex(([n]) => alike(n) === alike(name)), as: Said[] = sounds.trim() ? [[name.trim(), sounds.trim()]] : [];
+      if (at >= 0) said.splice(at, 1, ...as); else said.push(...as);
+    }
+    if (!validSaid(said)) return false;
+    writeFileSync(`${file}.part`, JSON.stringify({ voice: voice ?? now.voice, said }, null, 1));
     renameSync(`${file}.part`, file);
     this.ahead = [];
+    return true;
   }
   sample = (voice: string) => (validVoice(voice) ? join(this.dir, "samples", `${voice}.mp3`) : "");
 
   private lines(book: Book, section: string): Line[] {
     const kept = this.scripts.get(book) ?? new Map<string, Line[]>();
     this.scripts.set(book, kept);
-    if (!kept.has(section)) kept.set(section, script(book, section));
-    return kept.get(section)!;
+    const lines = kept.get(section) ?? script(book, section);
+    if (lines.length) kept.set(section, lines);      // not for every address that's made up
+    return lines;
   }
   private file({ book, line, voice, said }: Job) {
     const text = pronounced(line.say, said);
@@ -133,17 +158,19 @@ export class Voice {
   }
 
   /** One sentence of a section, made now if it hasn't been. The ones after it follow. */
-  async read(book: Book, section: string, n: number): Promise<string | null> {
+  async read(book: Book, section: string, n: number): Promise<Blob | null> {
     const lines = this.lines(book, section), line = lines[n];
     if (!line) return null;
-    const { voice, said } = this.choice, job = (line: Line): Job => ({ book: book.id, line, voice, said });
+    const { voice, said } = this.choice, since = this.since(book.id), job = (line: Line): Job => ({ book: book.id, line, voice, said, since });
     this.wanted++;
     try { return await this.make(job(line)); }
     finally {
       this.wanted--;
-      const next = lines.slice(n + 1, n + 1 + AHEAD), more = next.length < AHEAD ? following(book, section) : undefined;
-      if (more) next.push(...this.lines(book, more.id).slice(0, AHEAD - next.length));
-      this.ahead = next.map(job);
+      if (since === this.since(book.id)) {
+        const next = lines.slice(n + 1, n + 1 + AHEAD), more = next.length < AHEAD ? following(book, section) : undefined;
+        if (more) next.push(...this.lines(book, more.id).slice(0, AHEAD - next.length));
+        this.ahead = next.map(job);
+      }
       void this.go();
     }
   }
@@ -152,7 +179,7 @@ export class Voice {
     const say = spoken(text), to = join(this.dir, "try.mp3");
     if (!say) throw new Silent("nothing to say");
     this.wanted++;
-    try { return await this.next(async () => { await this.speaker.say(say, this.choice.voice, 0.1, to); return Bun.file(to).arrayBuffer(); }); }
+    try { return await this.next(async () => { if (this.closed) throw new Error("Superbooks is stopping"); await this.speaker.say(say, this.choice.voice, 0.1, to); return Bun.file(to).arrayBuffer(); }); }
     finally { this.wanted--; void this.go(); }
   }
 
@@ -161,19 +188,20 @@ export class Voice {
     this.line = now.catch(() => { /* whoever asked is told */ });
     return now;
   }
-  private make(job: Job): Promise<string> {
+  private make(job: Job): Promise<Blob> {
     const { text, file } = this.file(job);
-    if (existsSync(file)) return Promise.resolve(file);
+    if (existsSync(file)) return Promise.resolve(Bun.file(file));
     const going = this.making.get(file);
     if (going) return going;
-    const cleared = this.cleared.get(job.book), now = this.next(async () => {
+    const now = this.next(async () => {
       if (this.closed) throw new Error("Superbooks is stopping");
       const part = join(this.dir, "making.mp3");
       await this.speaker.say(text, job.voice, job.line.rest, part);
-      if (cleared !== this.cleared.get(job.book)) throw new Error("It was cleared");
+      // Cleared meanwhile: whoever waits for it hears it, but it isn't kept.
+      if (job.since !== this.since(job.book)) return new Blob([await Bun.file(part).arrayBuffer()]);
       mkdirSync(join(this.audio, job.book), { recursive: true });
       renameSync(part, file);
-      return file;
+      return Bun.file(file);
     }).finally(() => this.making.delete(file));
     this.making.set(file, now);
     return now;
@@ -197,7 +225,7 @@ export class Voice {
   }
   /** Throws away the audio of one book, or all of it. It can be made again. */
   clear(book?: string) {
-    if (book) this.cleared.set(book, (this.cleared.get(book) ?? 0) + 1);
+    this.cleared.set(book ?? "", (this.cleared.get(book ?? "") ?? 0) + 1);
     this.ahead = book ? this.ahead.filter((j) => j.book !== book) : [];
     rmSync(book ? join(this.audio, book) : this.audio, { recursive: true, force: true });
   }

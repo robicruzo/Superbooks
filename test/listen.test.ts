@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serve } from "../server/index";
+import { replace, settle } from "../server/voice";
 import { following, pronounced, script, spoken } from "../server/listen";
 import type { Book } from "../server/types";
 
@@ -44,6 +45,10 @@ test("the next section is one with something to read, and not an index", () => {
   expect(following(book, "c1.1")?.id).toBe("c1.3");
   expect(following(book, "c1.3")?.id).toBe("in.1");
   expect(following(book, "in.1")).toBeUndefined();
+  const after = (title: string, chapter = title) => following({ ...book, chapters: [book.chapters[1]!, { ...book.chapters[2]!, title: chapter, sections: [{ ...book.chapters[2]!.sections[0]!, title }] }] }, "in.1")?.title;
+  expect(["Translator’s Note", "Introduction: Notes from Underground", "Afterword"].map((t) => after(t))).toEqual(["Translator’s Note", "Introduction: Notes from Underground", "Afterword"]);
+  expect(["Translator’s Notes", "Notes to the Introduction", "Preface Bibliography"].map((t) => after(t))).toEqual([undefined, undefined, undefined]);
+  expect(after("Notes", "Introduction")).toBeUndefined();
 });
 
 test("words are made fit to be said", () => {
@@ -109,6 +114,7 @@ for await (const line of console) {
   const q = JSON.parse(line);
   appendFileSync(${JSON.stringify(join(home, "asked"))}, line + "\\n");
   if (q.text.includes("BREAK")) { console.error("out of breath"); process.exit(1); }
+  if (q.text.includes("SLOW")) await Bun.sleep(150);
   if (q.text.includes("MUTE")) { console.log(JSON.stringify({ id: q.id, error: "nothing to say" })); continue; }
   writeFileSync(q.to, q.voice + ": " + q.text);
   console.log(JSON.stringify({ id: q.id, seconds: 1 }));
@@ -139,9 +145,10 @@ test("says when the voice stopped, and when a sentence can't be said, and then g
 
 test("another voice and other sounds make the sentence anew", async () => {
   expect((await put("/api/voice", { voice: "somebody" })).status).toBe(400);
-  expect((await put("/api/voice", { said: [["Argobba", ""]] })).status).toBe(400);
+  expect((await put("/api/voice", { say: [["", "Argo bah"]] })).status).toBe(400);
+  expect((await put("/api/voice", { said: [["Argobba", "Argo bah"]] })).status).toBe(400);      // a page from before, which would think it was saved
   expect(await (await put("/api/voice", { voice: "bm_fable" })).json()).toMatchObject({ voice: "bm_fable", said: [] });
-  expect(await (await put("/api/voice", { said: [["argobba", "Argo bah"]] })).json()).toMatchObject({ voice: "bm_fable", said: [["argobba", "Argo bah"]] });
+  expect(await (await put("/api/voice", { say: [["argobba", "Argo bah"]] })).json()).toMatchObject({ voice: "bm_fable", said: [["argobba", "Argo bah"]] });
   expect(await (await get("/api/listen/demo/c1.1/3")).text()).toBe("bm_fable: The Argo bah came first.");
   const n = kept();
   expect(await (await put("/api/voice/try", { text: "Argo bah" })).text()).toBe("bm_fable: Argo bah");
@@ -156,4 +163,72 @@ test("what's kept can be measured and cleared", async () => {
   expect(await (await get("/api/voice/kept", { method: "DELETE" })).json()).toEqual({ bytes: 0 });
   expect(existsSync(join(home, "audio"))).toBe(false);
   expect(existsSync(join(home, "voice", "ready.json"))).toBe(true);
+});
+
+test("two tabs add words without losing each other's", async () => {
+  const say = async (...say: [string, string][]) => (await (await put("/api/voice", { say })).json() as any).said;
+  await say(["argobba", ""]);
+  await Promise.all([say(["Alpha", "Aaaa"]), say(["Beta", "Bee"])]);
+  expect(await say(["Gāma", "Gama"])).toHaveLength(3);
+  // One that's changed keeps its place, whatever its accents. One without a sound goes.
+  const now = await say(["GAMA", "Gamma"], ["alpha", ""]);
+  expect(now.find(([n]: string[]) => n === "Beta")).toEqual(["Beta", "Bee"]);
+  expect(now.at(-1)).toEqual(["GAMA", "Gamma"]);
+  expect(now).toHaveLength(2);
+  expect((await put("/api/voice", { say: Array.from({ length: 999 }, (_, i) => [`n${i}`, "x"]) })).status).toBe(400);
+  expect((await (await get("/api/voice")).json() as any).said).toEqual(now);
+  await say(["Beta", ""], ["Gama", ""]);
+});
+
+test("audio that's cleared while it's made is heard, but doesn't come back", async () => {
+  const slow = structuredClone(book), dir = join(home, "books", "slow"), audio = () => { try { return readdirSync(join(home, "audio", "slow")).length; } catch { return 0; } };
+  slow.id = "slow";
+  slow.chapters = [{ ...slow.chapters[0]!, epigraph: null, sections: [{ id: "c1.1", title: "SLOW one", page: 1, blocks: [p("a", [["SLOW two. SLOW three. SLOW four. SLOW five.", ""]])] as any }] }];
+  mkdirSync(dir); writeFileSync(join(dir, "book.json"), JSON.stringify(slow));
+  const r = get("/api/listen/slow/c1.1/0");
+  await Bun.sleep(60);
+  expect(await (await get("/api/voice/kept", { method: "DELETE" })).json()).toEqual({ bytes: 0 });
+  expect((await r).status).toBe(200);
+  await Bun.sleep(400);
+  expect(audio()).toBe(0);
+  // One that's being made ahead when the book goes.
+  expect((await get("/api/listen/slow/c1.1/0")).status).toBe(200);
+  await Bun.sleep(60);
+  expect(audio()).toBe(1);
+  expect((await get("/api/books/slow", { method: "DELETE" })).status).toBe(200);
+  await Bun.sleep(400);
+  expect(audio()).toBe(0);
+});
+
+test("a voice that's set up anew takes the place of the old one, or the old one stays", () => {
+  const at = mkdtempSync(join(tmpdir(), "superbooks-")), next = join(at, "voice.part"), is = () => readFileSync(join(at, "voice", "ready.json"), "utf8");
+  const make = (dir: string, what: string) => { mkdirSync(dir); writeFileSync(join(dir, "ready.json"), what); };
+  make(join(at, "voice"), "old"); make(next, "new");
+  replace(at, next);
+  expect([is(), readdirSync(at)]).toEqual(["new", ["voice"]]);
+  expect(() => replace(at, next)).toThrow();      // there's nothing to put there
+  expect(is()).toBe("new");
+  renameSync(join(at, "voice"), join(at, "voice.was"));      // as if it had stopped in between
+  settle(at);
+  expect(is()).toBe("new");
+  rmSync(at, { recursive: true });
+});
+
+test("Superbooks takes its voice along when it's stopped, even one that hangs", async () => {
+  const at = mkdtempSync(join(tmpdir(), "superbooks-")), to = join(at, "voice", "env", "bin");
+  mkdirSync(to, { recursive: true }); mkdirSync(join(at, "calibre"));
+  writeFileSync(join(at, "import.json"), JSON.stringify({ calibre: join(at, "calibre") }));
+  writeFileSync(join(at, "voice", "ready.json"), "{}");
+  writeFileSync(join(to, "python"), `#!${process.execPath}\nawait Bun.write(${JSON.stringify(join(at, "pid"))}, String(process.pid)); setInterval(() => {}, 1000);\n`);
+  chmodSync(join(to, "python"), 0o755);
+  const p = Bun.spawn([process.execPath, join(import.meta.dir, "..", "bin", "superbooks.ts"), "--port", "47311", "--no-open"], { env: { ...process.env, SUPERBOOKS_HOME: at }, stdout: "pipe", stderr: "ignore" });
+  const port = new TextDecoder().decode((await p.stdout.getReader().read()).value).match(/localhost:(\d+)/)![1];
+  void fetch(`http://127.0.0.1:${port}/api/voice/try`, { method: "PUT", body: JSON.stringify({ text: "Hello" }) }).catch(() => { /* it's stopped */ });
+  await until(() => existsSync(join(at, "pid")) && !!readFileSync(join(at, "pid"), "utf8"));
+  const voice = Number(readFileSync(join(at, "pid"), "utf8")), runs = () => { try { process.kill(voice, 0); return true; } catch { return false; } };
+  expect(runs()).toBe(true);
+  p.kill("SIGTERM");
+  expect(await p.exited).toBe(0);
+  await until(() => !runs());
+  rmSync(at, { recursive: true });
 });

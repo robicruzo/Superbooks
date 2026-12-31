@@ -170,9 +170,9 @@
 
 {#if open?.pdf && spot[0] !== "details"}
   {#if reading || odd.length}<div class="vocab papers news">{@render news()}</div>{/if}
-  {#await import("./PdfReader.svelte") then { default: PdfReader }}{#key `${open.id} ${open.pdf}`}<PdfReader paper={open} {spot} />{/key}{/await}
+  {#await import("./PdfReader.svelte") then { default: PdfReader }}{#key `${open.id} ${open.added} ${open.pdf}`}<PdfReader paper={open} {spot} />{/key}{/await}
 {:else if open}
-  {#key open.id}<PaperPage paper={open} ondrop={() => drop(open)} onfile={(f) => void take([f], open)} note={news} />{/key}
+  {#key `${open.id} ${open.added}`}<PaperPage paper={open} ondrop={() => drop(open)} onfile={(f) => void take([f], open)} note={news} />{/key}
 {:else}
   <main class="vocab papers">
     {#if page === "add"}

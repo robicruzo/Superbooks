@@ -1,5 +1,5 @@
 /** Reading aloud: a sentence after another, each a sound of its own, on to the next section. It goes on while you're on other pages. */
-import { alike, following, script, type Line, type Said, type VoiceName, type VoiceState } from "../../../server/listen";
+import { following, script, type Line, type Said, type VoiceName, type VoiceState } from "../../../server/listen";
 import type { Book } from "../../../server/types";
 import { tr } from "./lang";
 import { app, go, save } from "./state.svelte";
@@ -37,19 +37,14 @@ class Listener {
 
   /** Whether the voice is set up. */
   async look() { this.voice = await fetch("/api/voice").then((r) => (r.ok ? r.json() : null)).catch(() => null); }
-  async choose(to: { voice?: VoiceName; said?: Said[] }): Promise<boolean> {
-    const r = await fetch("/api/voice", { method: "PUT", body: JSON.stringify(to) }).catch(() => null);
+  /** Another voice, or how some words are said from now on. With nothing given, a word is said as it was before. */
+  async choose(to: { voice?: VoiceName; say?: Said[] }): Promise<boolean> {
+    const r = await fetch("/api/voice", { method: "PUT", body: JSON.stringify(to), keepalive: true }).catch(() => null);
     if (!r?.ok) return false;
     this.voice = await r.json();
     this.forget();
     this.on = "";      // going on after a pause, the sentence is said anew
     return true;
-  }
-  /** How a word is said from now on, or as it was before if there's nothing given. */
-  async teach(word: string, sounds: string): Promise<boolean> {
-    // Asked for again, since another tab may have added some.
-    const now: VoiceState | null = await fetch("/api/voice").then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    return !!now && this.choose({ said: [...now.said.filter(([name]) => alike(name) !== alike(word)), ...sounds ? [[word, sounds] as Said] : []] });
   }
   /** There's something in it to read. */
   can(section: string) { return !!this.voice?.on && !!app.book && !app.preview && script(app.book, section).length > 0; }
@@ -82,6 +77,7 @@ class Listener {
   toggle() {
     if (this.playing) { this.pause(); return; }
     this.away = false;
+    this.quiet();
     if (typeof this.sleep === "number" && Date.now() >= this.sleep) this.sleep = null;
     const a = this.audio;
     if (a && a.src.startsWith("blob:") && !a.ended && !this.problem && this.on === this.key(this.section, this.n)) { this.playing = true; void a.play().catch(() => this.pause()); }
@@ -90,6 +86,7 @@ class Listener {
   pause() { this.turn++; this.playing = this.waiting = false; this.audio?.pause(); }
   close() {
     this.pause();
+    this.quiet();
     this.audio?.removeAttribute("src");
     this.audio = undefined;
     this.forget();
@@ -131,6 +128,7 @@ class Listener {
   private async play() {
     const turn = ++this.turn, { section, n } = this, a = this.audio!;
     this.playing = true; this.problem = "";
+    this.quiet();
     if (!a.paused && a.src.startsWith("blob:")) { this.hushed = true; a.pause(); }
     const slow = setTimeout(() => { if (turn === this.turn) this.waiting = true; }, 300);
     try {
@@ -193,20 +191,25 @@ class Listener {
     } catch { /* there's no place kept */ }
   }
 
-  /** Ends what "hear" plays. */
-  quiet() { this.clip?.pause(); this.clip = undefined; }
+  /** Ends what "hear" plays, or was about to. */
+  quiet() {
+    const a = this.clip;
+    this.clip = undefined;
+    a?.pause();
+    if (a?.src.startsWith("blob:")) URL.revokeObjectURL(a.src);
+  }
   /** Plays a sample, or a word to try. False if it couldn't be. */
   async hear(what: string | { text: string }): Promise<boolean> {
     this.pause();
-    this.clip?.pause();
+    this.quiet();
     const a = (this.clip = new Audio(HUSH));
     void a.play().catch(() => { /* asked again below */ });
     const r = await (typeof what === "string" ? fetch(`/api/voice/sample/${what}`) : fetch("/api/voice/try", { method: "PUT", body: JSON.stringify(what) })).catch(() => null);
     if (!r?.ok) return false;
-    const url = URL.createObjectURL(await r.blob());
-    if (this.clip !== a) { URL.revokeObjectURL(url); return true; }
-    a.src = url;
-    a.onended = () => URL.revokeObjectURL(url);
+    const sound = await r.blob();
+    if (this.clip !== a) return true;
+    a.src = URL.createObjectURL(sound);
+    a.onended = () => { if (this.clip === a) this.quiet(); };
     return a.play().then(() => true, (e: Error) => e.name === "AbortError");
   }
 }

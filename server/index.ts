@@ -20,7 +20,7 @@ import { Pdfs, validPages } from "./pdfs";
 import { Finder } from "./search";
 import { sameTag, Store } from "./store";
 import { Trash } from "./trash";
-import { Silent, validSaid, validVoice, Voice } from "./voice";
+import { Silent, validSaying, validVoice, Voice } from "./voice";
 import { zip } from "./zip";
 import type { ArticleSummary, Book, BookSummary, CalibreBook, Graph, Highlight, Imported, Reading } from "./types";
 import type { Word } from "./words";
@@ -68,7 +68,7 @@ export function serve(port: number, home = defaultHome()) {
   const articles = new Articles(join(home, "articles"));
   const notes = new Notes(join(home, "notes"));
   const pdfs = new Pdfs(join(home, "papers"));
-  { const all = new Set(store.papers().map((p) => p.id)); pdfs.recover((id) => all.has(id), (id) => store.lastDropped(id)); }
+  { const all = new Set(store.papers().map((p) => p.id)); pdfs.recover((id) => all.has(id), (id) => store.deletionOf(id)); }
   const trash = new Trash(home, store);
   trash.recover(shelf);
   const epubs = new Epubs(home, () => trash.names()), calibre = new Calibre(home), voice = new Voice(home);
@@ -436,16 +436,19 @@ export function serve(port: number, home = defaultHome()) {
     const id = typeof trash === "string" && store.dropped(trash);
     if (!id) return json({ error: "Not found" }, 404);
     if (store.papers().some((p) => p.id === id)) return json({ error: "Taken" }, 409);
-    // Its PDF first. If this is cut off, it goes back to the trash at the next start.
-    pdfs.restore(id, trash as string);
-    try { store.undropPaper(trash as string); } catch (e) { pdfs.drop(id, trash as string); throw e; }
+    // Its PDF first. If this is cut off, it goes back to where it was at the next start.
+    store.undoing(id, trash as string);
+    try { pdfs.restore(id, trash as string); store.undropPaper(trash as string); } catch (e) { pdfs.unrestore(id, trash as string); throw e; }
     return json({ paper: catalogue().find((p) => p.id === id) });
   }
+
+  /** Whether the paper at an address is the one that a page means. It may have been deleted and added again since, and then it isn't. */
+  const meant = (req: Request, id: string) => { const p = store.papers().find((p) => p.id === id), of = req.headers.get("x-paper"); return !!p && (of === null || of === String(p.added)); };
 
   /** A paper's PDF, the text that was read from it, and what you marked in it. */
   async function paperPdf(req: Request, id: string, item: string, mark: string): Promise<Response> {
     const own = `papers/${id}`, put = req.method === "PUT";
-    if (!store.papers().some((p) => p.id === id)) return json({ error: "Not found" }, 404);
+    if (!meant(req, id)) return json({ error: "Not found" }, 404);
     if (item === "pdf" && req.method === "GET" && pdfs.at(id)) return new Response(Bun.file(pdfs.file(id)), { headers: { "content-type": "application/pdf", "x-content-type-options": "nosniff" } });
     if (item === "marks" && req.method === "GET") {
       const { highlights, last, at } = store.saved(own), text = pdfs.book(store.papers().find((p) => p.id === id)!);
@@ -462,12 +465,11 @@ export function serve(port: number, home = defaultHome()) {
       const bytes = new Uint8Array(await (form ? file as Blob : req).arrayBuffer());
       if (!Buffer.from(bytes.subarray(0, 1024)).includes("%PDF-")) return json({ error: "Not a PDF" }, 400);
       // The paper may have been deleted while this came in.
-      if (!await pdfs.put(id, bytes, pages as Pages | undefined, () => store.papers().some((p) => p.id === id))) return json({ error: "Not found" }, 404);
+      if (!await pdfs.put(id, bytes, pages as Pages | undefined, () => meant(req, id))) return json({ error: "Not found" }, 404);
       return json({ pdf: pdfs.at(id) });
     }
     const body = put && await req.json().catch(() => null) as any;
-    if (item === "text" && validPages(body) && pdfs.at(id)) await pdfs.putText(id, body);
-    else if (item === "highlights" && validHighlight(body) && body.id === mark && /^p\.\d+$/.test(body.section)) store.putHighlight(own, body);
+    if (item === "highlights" && validHighlight(body) && body.id === mark && /^p\.\d+$/.test(body.section)) store.putHighlight(own, body);
     else if (item === "last" && /^p\.\d+$/.test(body?.section) && /^y-?\d+$/.test(body.block)) store.setLast(own, body.section, body.block);
     else return json({ error: put ? "Bad request" : "Not found" }, put ? 400 : 404);
     return json({ ok: true });
@@ -574,7 +576,7 @@ export function serve(port: number, home = defaultHome()) {
       }
       if (req.method === "GET" && !id) return json(catalogue());
       if (item && item !== "note" && item !== "groups") return paperPdf(req, id, item, path[3] ?? "");
-      if (req.method === "DELETE" && /^[a-z0-9-]{1,200}$/.test(id) && !item) return dropPaper(id);
+      if (req.method === "DELETE" && /^[a-z0-9-]{1,200}$/.test(id) && !item) return meant(req, id) ? dropPaper(id) : json({ error: "Not found" }, 404);
       if (req.method !== "PUT") return json({ error: "Not found" }, 404);
       const body = await req.json().catch(() => null) as any;
       if (!id) return body?.restore !== undefined ? undropPaper(body.restore) : addPaper(body);
@@ -585,10 +587,10 @@ export function serve(port: number, home = defaultHome()) {
         if (!said.left) store.notePaper(id, body.body);
         return json({ ok: true, ...said });
       }
-      if (item === "groups" && Array.isArray(body?.groups) && body.groups.length <= TAGS && body.groups.every(validTag) && store.papers().some((p) => p.id === id)) { store.setTags(id, body.groups, "paper_groups"); return json({ ok: true }); }
+      if (item === "groups" && Array.isArray(body?.groups) && body.groups.length <= TAGS && body.groups.every(validTag) && meant(req, id)) { store.setTags(id, body.groups, "paper_groups"); return json({ ok: true }); }
       if (item || !/^[a-z0-9-]{1,200}$/.test(id) || !validPaper(body) || !isText((body as Paper).note) || !Number.isInteger((body as Paper).added)) return json({ error: "Bad request" }, 400);
       // One that was deleted comes back whole or not at all, and not from a tab that still has it.
-      if (!store.papers().some((p) => p.id === id)) return json({ error: "Not found" }, 404);
+      if (!meant(req, id) || store.papers().find((p) => p.id === id)!.added !== (body as Paper).added) return json({ error: "Not found" }, 404);
       store.putPaper({ ...paperOf(body), id, note: (body as Paper).note, added: (body as Paper).added });
       return json({ ok: true });
     }
@@ -668,9 +670,8 @@ export function serve(port: number, home = defaultHome()) {
       if (req.method === "GET") return json(voice.state());
       if (req.method !== "PUT") return json({ error: "Not found" }, 404);
       const b = await req.json().catch(() => null) as any;
-      if (!b || b.voice !== undefined && !validVoice(b.voice) || b.said !== undefined && !validSaid(b.said)) return json({ error: "Bad request" }, 400);
-      voice.choose({ ...b.voice && { voice: b.voice }, ...b.said && { said: b.said } });
-      return json(voice.state());
+      if (!b || b.voice === undefined && b.say === undefined || b.voice !== undefined && !validVoice(b.voice) || b.say !== undefined && !validSaying(b.say)) return json({ error: "Bad request" }, 400);
+      return voice.choose(b.voice, b.say) ? json(voice.state()) : json({ error: "Too many" }, 400);
     }
     if (kind === "voice" && id === "kept") {
       if (req.method === "DELETE") voice.clear();
@@ -688,7 +689,7 @@ export function serve(port: number, home = defaultHome()) {
       }
       if (kind === "listen" && req.method === "GET" && /^[\w-]+$/.test(id) && !epubs.has(id) && /^\d{1,6}$/.test(n)) {
         const book = await load(id), file = book && await voice.read(book, item, Number(n));
-        if (file) return sound(Bun.file(file));
+        if (file) return sound(file);
       }
     } catch (e) {
       if (e instanceof Silent) return json({ problem: "silent" }, 422);

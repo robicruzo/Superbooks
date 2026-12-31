@@ -1,18 +1,19 @@
 /** superbooks voice on, which sets up reading aloud, and off, which takes it away again. */
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { VOICES } from "../server/listen";
-import { canSpeak, SAMPLE, Speaker, voiceEnv } from "../server/voice";
+import { canSpeak, replace, SAMPLE, settle, Speaker, voiceEnv } from "../server/voice";
 
 const importer = join(import.meta.dir, "..", "importer");
 
 export async function voice(what: string | undefined, home: string): Promise<void> {
   const dir = join(home, "voice"), next = join(home, "voice.part");
   const stop = (why: string): never => { rmSync(next, { recursive: true, force: true }); console.error(why); process.exit(1); };
+  settle(home);
   if (what === "off") {
     if (!existsSync(dir)) { console.log("The voice isn’t set up."); return; }
-    rmSync(dir, { recursive: true, force: true });
+    for (const d of [join(home, "voice.was"), dir]) rmSync(d, { recursive: true, force: true });
     rmSync(join(home, "audio"), { recursive: true, force: true });
     console.log("The voice and the audio it made are gone. How you had names said is kept, for when you turn it on again.");
     return;
@@ -41,7 +42,6 @@ export async function voice(what: string | undefined, home: string): Promise<voi
   catch (e) { speaker.stop(); stop(`The voice was set up, but it couldn’t speak: ${(e as Error).message}`); }
   speaker.stop();
   writeFileSync(join(next, "ready.json"), JSON.stringify({ version, added: Date.now() }));
-  rmSync(dir, { recursive: true, force: true });
-  renameSync(next, dir);
+  replace(home, next);
   console.log("\nDone. Reload Superbooks, open a book and press Listen, or L. From here on it all works offline.");
 }

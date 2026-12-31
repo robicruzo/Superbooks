@@ -93,7 +93,14 @@ if (!Number.isInteger(asked) || asked < 1 || asked > 65535) { console.error("--p
 
 for (let port = asked; port < asked + 10; port++) {
   try {
-    serve(port);
+    const { stop } = serve(port);
+    let going = false;
+    for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => {
+      if (going) process.exit(1);
+      going = true;
+      setTimeout(() => process.exit(1), 3000);
+      void stop().finally(() => process.exit());
+    });
     console.log(`\n  Superbooks is open at http://localhost:${port}\n  Press Ctrl+C to stop.\n`);
     break;
   } catch (e: any) {

@@ -92,8 +92,10 @@ export function script(book: Book, id: string): Line[] {
 
 /** What's outside the book proper and yet meant to be read through. */
 const PROSE = /\b(?:introduct|preface|foreword|afterword|prologue|epilogue|postscript|translator)/i;
+/** Unless it's only notes on that, or the like: "Translator’s Notes", but not "Translator’s Note". */
+const ASIDE = /^(?:end)?notes\b|\b(?:notes|index|bibliography|references)$/i;
 /** The section to go on to. An index isn't one, nor are the notes or a bibliography, though each can be listened to by itself. */
 export function following(book: Book, id: string): Section | undefined {
-  const all = book.chapters.flatMap((c) => c.sections.map((s) => ({ s, reads: !s.extra || PROSE.test(`${c.title} ${s.title}`) }))), at = all.findIndex(({ s }) => s.id === id);
+  const all = book.chapters.flatMap((c) => c.sections.map((s) => ({ s, reads: !s.extra || PROSE.test(`${c.title} ${s.title}`) && ![c.title, s.title].some((t) => ASIDE.test(t.trim())) }))), at = all.findIndex(({ s }) => s.id === id);
   return at < 0 ? undefined : all.slice(at + 1).find(({ s, reads }) => reads && script(book, s.id).length > 0)?.s;
 }

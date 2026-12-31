@@ -1,6 +1,12 @@
+<script module lang="ts">
+  /** "was": what's saved of it. */
+  interface Row { id: number; was: Said | null; name: string; sounds: string }
+  /** What was written here and isn't saved, for when you come back. */
+  let left: Row[] = [], last = 0;
+</script>
 <script lang="ts">
-  import { untrack } from "svelte";
-  import { VOICES, type Said } from "../../../server/listen";
+  import { onMount, untrack } from "svelte";
+  import { alike, VOICES, type Said } from "../../../server/listen";
   import { tr } from "./lang";
   import { listener } from "./listen.svelte";
 
@@ -11,16 +17,35 @@
   async function hear(what: string | { text: string }) { trouble = ""; if (!await listener.hear(what)) trouble = MUTE; }
 
   /** The last row is empty, for the next name. */
-  let rows = $state<{ id: number; name: string; sounds: string }[]>([]), last = 0;
-  const row = (name = "", sounds = "") => ({ id: ++last, name, sounds });
-  untrack(() => { rows = [...voice.said.map(([n, s]) => row(n, s)), row()]; });
-  const whole = $derived(rows.filter((r) => r.name.trim() && r.sounds.trim()).map((r): Said => [r.name.trim(), r.sounds.trim()]));
+  let rows = $state<Row[]>([]);
+  const row = (was: Said | null = null): Row => ({ id: ++last, was, name: was?.[0] ?? "", sounds: was?.[1] ?? "" });
+  const changed = (r: Row) => r.name.trim() !== (r.was?.[0] ?? "") || r.sounds.trim() !== (r.was?.[1] ?? "");
+  untrack(() => {
+    const said = voice.said.map((s) => left.find((r) => r.was && alike(r.was[0]) === alike(s[0])) ?? row(s));
+    rows = [...said, ...left.filter((r) => !said.includes(r)), row()];
+    left = [];
+  });
   function typed() { const end = rows.at(-1)!; if (end.name || end.sounds) rows.push(row()); }
+  /** Saves the rows that have changed, and only those. One that's half filled in waits. */
   async function keep() {
-    if (JSON.stringify(whole) === JSON.stringify(voice.said)) return;
-    trouble = await listener.choose({ said: whole }) ? "" : FAILED;
+    const now = rows.filter((r) => changed(r) && !r.name.trim() === !r.sounds.trim()).map((r) => ({ r, was: r.was, to: r.name.trim() ? [r.name.trim(), r.sounds.trim()] as Said : null }));
+    if (!now.length) return;
+    for (const { r, to } of now) r.was = to;
+    const say = now.flatMap(({ was, to }): Said[] => [...was && (!to || alike(was[0]) !== alike(to[0])) ? [[was[0], ""] as Said] : [], ...to ? [to] : []]);
+    if (await listener.choose({ say })) { trouble = ""; return; }
+    for (const { r, was } of now) r.was = was;
+    trouble = FAILED;
   }
-  async function remove(id: number) { rows = rows.filter((r) => r.id !== id); await keep(); }
+  async function remove(r: Row) {
+    if (r.was && !await listener.choose({ say: [[r.was[0], ""]] })) { trouble = FAILED; return; }
+    trouble = "";
+    rows = rows.filter((x) => x.id !== r.id);
+  }
+  // Going back with the keys, or closing the page, doesn't end the typing first.
+  onMount(() => {
+    void keep();
+    return () => { const mine = rows; void keep().then(() => { left = mine.filter(changed).map((r) => ({ ...r })); }); left = mine.filter(changed).map((r) => ({ ...r })); };
+  });
 
   let bytes = $state<number | null>(null);
   const measure = (method: "GET" | "DELETE") => fetch("/api/voice/kept", { method }).then((r) => r.json()).then((r) => (bytes = r.bytes), () => { if (method === "DELETE") trouble = FAILED; });
@@ -28,6 +53,7 @@
   const size = $derived(bytes === null ? "" : bytes < 1e6 ? tr`under 1 MB` : bytes < 1e9 ? `${Math.round(bytes / 1e6)} MB` : `${(bytes / 1e9).toFixed(1)} GB`);
 </script>
 
+<svelte:window onpagehide={() => void keep()} />
 <fieldset class="choice">
   <legend>{tr`Voice`}</legend>
   {#each VOICES as [is, name] (is)}
@@ -44,7 +70,7 @@
         <input type="text" aria-label={tr`Name or word`} placeholder={i ? "" : tr`Argobba`} maxlength="80" bind:value={r.name} oninput={typed} onchange={keep} />
         <input type="text" aria-label={tr`How it sounds`} placeholder={i ? "" : tr`Argo bah`} maxlength="120" bind:value={r.sounds} oninput={typed} onchange={keep} onkeydown={(e) => { if (e.key === "Enter" && r.sounds.trim()) void hear({ text: r.sounds }); }} />
         <button class="quiet" disabled={!r.sounds.trim() && !r.name.trim()} onclick={() => hear({ text: r.sounds.trim() || r.name })}>{tr`Hear it`}</button>
-        {#if i < rows.length - 1}<button class="quiet" aria-label={tr`Remove ${r.name}`} onclick={() => remove(r.id)}>{tr`Remove`}</button>{/if}
+        {#if i < rows.length - 1}<button class="quiet" aria-label={tr`Remove ${r.name}`} onclick={() => remove(r)}>{tr`Remove`}</button>{/if}
       </li>
     {/each}
   </ul>

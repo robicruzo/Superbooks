@@ -23,7 +23,7 @@
   async function hear() { trouble = ""; if (!await listener.hear({ text: sounds.trim() || word })) trouble = tr`The voice couldn’t say this.`; }
   async function save(to: string) {
     busy = true; trouble = "";
-    if (await listener.teach(word, to)) onclose();
+    if (await listener.choose({ say: [[word, to]] })) onclose();
     else { busy = false; trouble = tr`This couldn’t be saved. Check that Superbooks is running, then try again.`; }
   }
 </script>

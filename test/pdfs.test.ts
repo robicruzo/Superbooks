@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serve } from "../server/index";
 import { Pdfs } from "../server/pdfs";
+import { Store } from "../server/store";
 import { blankPaper, doisIn, inOrder, titled } from "../server/papers";
 
 const home = mkdtempSync(join(tmpdir(), "superbooks-")), real = globalThis.fetch;
@@ -21,6 +22,7 @@ beforeAll(() => {
 });
 afterAll(async () => { globalThis.fetch = real; await app.stop(); rmSync(home, { recursive: true }); });
 const send = (path: string, body: any, method = "PUT") => fetch(base + path, { method, body: body instanceof Uint8Array ? body as any : JSON.stringify(body) });
+const withText = (at: string, pdf: string, text: unknown) => { const f = new FormData(); f.set("pdf", new Blob([pdf])); f.set("text", JSON.stringify(text)); return real(`${base}${at}/pdf`, { method: "PUT", body: f }); };
 const get = (path: string) => fetch(base + path).then((r) => r.json() as any);
 
 test("finds the DOIs on a page", () => {
@@ -46,11 +48,11 @@ test("keeps a PDF with what's marked in it", async () => {
   const pdf = new TextEncoder().encode("%PDF-1.4 test");
   const at = "/api/papers/abebe-2020";
   expect((await fetch(`${base}${at}/pdf`)).status).toBe(404);
-  expect((await send(`${at}/text`, [[[700, "Too early"]]])).status).toBe(400);
   expect((await send(`${at}/pdf`, new TextEncoder().encode("<html>"))).status).toBe(400);
   expect((await send("/api/papers/nobody/pdf", pdf)).status).toBe(404);
-  expect((await (await send(`${at}/pdf`, pdf)).json() as any).pdf).toBeGreaterThan(0);
-  expect((await send(`${at}/text`, [[[700, "Zebras remember rainfall."], [500, "So do we."]], [[650.4, "Rainfall was measured daily."]]])).status).toBe(200);
+  expect((await (await withText(at, "%PDF-1.4 test", [[[700, "Zebras remember rainfall."], [500, "So do we."]], [[650.4, "Rainfall was measured daily."]]])).json() as any).pdf).toBeGreaterThan(0);
+  // Text without its PDF could be of another one.
+  expect((await send(`${at}/text`, [[[700, "Of another"]]])).status).toBe(400);
   const file = await fetch(`${base}${at}/pdf`);
   expect([file.headers.get("content-type"), await file.text()]).toEqual(["application/pdf", "%PDF-1.4 test"]);
 
@@ -112,8 +114,7 @@ test("a document is read like a paper, but isn't in what's cited", async () => {
   const { paper } = await (await send("/api/papers", { ...blankPaper(), kind: "other", title: "Documents", doc: true })).json() as any, at = `/api/papers/${paper.id}`;
   expect([paper.doc, paper.id]).toEqual([true, "documents-2"]);      // "documents" is the page's own address
   expect((await send("/api/papers", { ...blankPaper(), title: "Odd", doc: "yes" })).status).toBe(400);
-  await send(`${at}/pdf`, new TextEncoder().encode("%PDF-1.4 doc"));
-  await send(`${at}/text`, [[[700, "Turbines need oil."]]]);
+  await withText(at, "%PDF-1.4 doc", [[[700, "Turbines need oil."]]]);
   await send(`${at}/last`, { section: "p.1", block: "y700" });
   await send(`${at}/groups`, { groups: ["Machines"] });
   await send(`${at}/note`, { body: "Oil it monthly" });
@@ -144,7 +145,7 @@ test("a document is read like a paper, but isn't in what's cited", async () => {
 
 test("a PDF comes with its text, or not at all", async () => {
   const { paper } = await (await send("/api/papers", { ...blankPaper(), title: "Whole", year: "2001" })).json() as any, at = `/api/papers/${paper.id}`;
-  const both = (pdf: string, text: unknown) => { const f = new FormData(); f.set("pdf", new Blob([pdf])); f.set("text", JSON.stringify(text)); return real(`${base}${at}/pdf`, { method: "PUT", body: f }).then((r) => r.status); };
+  const both = (pdf: string, text: unknown) => withText(at, pdf, text).then((r) => r.status);
   expect(await both("%PDF-1 first", [[[700, "First words"]]])).toBe(200);
   expect([await both("%PDF-1 second", "no pages"), await both("not one", [[[700, "x"]]])]).toEqual([400, 400]);
   expect([await (await fetch(`${base}${at}/pdf`)).text(), (await get(`${at}/marks`)).letters]).toEqual(["%PDF-1 first", 11]);
@@ -167,6 +168,34 @@ test("a deletion that was cut off is finished at the next start", async () => {
   expect((await ask("/api/papers", { restore: trash })).status).toBe(200);
   expect(await (await real(`${here}/api/papers/${paper.id}/pdf`)).text()).toBe("%PDF-1 cut");
   await one.stop(); rmSync(at, { recursive: true });
+});
+
+test("an undo that was cut off gives nothing to another deletion of the same paper", async () => {
+  // Stopped before anything moved, after the PDF, or after both. The later deletion had a PDF of its own, or none.
+  for (const later of [true, false]) for (const moved of [[], [".pdf"], [".pdf", ".json"]]) {
+    const at = mkdtempSync(join(tmpdir(), "superbooks-")), dir = join(at, "papers"), trash = join(dir, ".trash");
+    const store = new Store(at), pdfs = new Pdfs(dir), files = () => Object.fromEntries(readdirSync(trash).sort().map((f) => [f, readFileSync(join(trash, f), "utf8")]));
+    const drop = async (note: string, pdf: boolean) => {
+      store.newPaper({ ...blankPaper(), id: "x", title: "X", note, added: 1 });
+      if (pdf) await pdfs.put("x", new TextEncoder().encode(`%PDF-${note}`), [[[1, note]]]);
+      const key = store.dropPaper("x")!;
+      pdfs.drop("x", key);
+      return key;
+    };
+    const first = await drop("first", true);
+    await drop("second", later);
+    const before = files();
+    store.undoing("x", first);
+    for (const end of moved) renameSync(join(trash, first + end), join(dir, `x${end}`));
+    for (let i = 0; i < 2; i++) { new Pdfs(dir).recover(() => false, (id) => store.deletionOf(id)); expect(files()).toEqual(before); }
+    pdfs.restore("x", first); store.undropPaper(first);
+    expect([readFileSync(pdfs.file("x"), "utf8"), store.papers()[0]!.note]).toEqual(["%PDF-first", "first"]);
+    // What was noted of that undo doesn't mislead a later deletion that's cut off.
+    const last = store.dropPaper("x")!;
+    new Pdfs(dir).recover(() => false, (id) => store.deletionOf(id));
+    expect(existsSync(join(trash, `${last}.pdf`))).toBe(true);
+    store.close(); rmSync(at, { recursive: true });
+  }
 });
 
 test("two PDFs at once leave one of them, whole", async () => {

@@ -190,6 +190,22 @@ test("undoing brings back what the server had last, and never over another paper
   await drop(id); await drop(other);
 });
 
+test("a tab that has a paper from before can't change the one that took its place", async () => {
+  const add = async () => (await (await put("/api/papers", { ...blankPaper(), title: "Twice", year: "1977", authors: [{ family: "Lemma", given: "C" }] })).json() as any).paper as Paper;
+  const old = await add(), at = `${base}/api/papers/${old.id}`, from = (p: Paper) => ({ "x-paper": String(p.added) });
+  await fetch(at, { method: "DELETE" });
+  await Bun.sleep(5);
+  const now = await add();
+  expect(now.id).toBe(old.id);
+  const ask = async (p: Paper) => [await put(`/api/papers/${old.id}`, { ...p, title: "Edited" }), ...await Promise.all(([["/groups", "PUT", { groups: ["Late"] }], ["/last", "PUT", { section: "p.1", block: "y1" }], ["/highlights/h", "DELETE"], ["", "DELETE"]] as const)
+    .map(([path, method, body]) => fetch(at + path, { method, headers: from(p), body: body && JSON.stringify(body) })))].map((r) => r.status);
+  expect(await ask(old)).toEqual([404, 400, 404, 404, 404]);
+  expect((await get("/api/papers")).find((p: any) => p.id === now.id)).toMatchObject({ title: "Twice" });
+  expect((await fetch(`${at}/groups`, { method: "PUT", headers: from(now), body: JSON.stringify({ groups: ["Now"] }) })).status).toBe(200);
+  expect((await put(`/api/papers/${old.id}`, { ...now, title: "Edited" })).status).toBe(200);
+  expect((await fetch(at, { method: "DELETE", headers: from(now) })).status).toBe(200);
+});
+
 test("a paper's note keeps what another tab wrote", async () => {
   const put = async (body: object) => (await fetch(`${base}/api/papers/kebede-1999/note`, { method: "PUT", body: JSON.stringify(body) })).json() as Promise<{ kept?: string }>;
   await put({ body: "one", was: "" });
