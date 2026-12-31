@@ -7,10 +7,10 @@
  *  audio/<book>/<sha>.mp3    each sentence that's been read, by its words and its voice
  *              <sha>.json    when each of its words begins */
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { alike, following, pronounced, script, spoken, VOICES, type Choice, type Line, type Said, type Timed, type VoiceName, type VoiceState } from "./listen";
+import { weigh } from "./size";
 import type { Book } from "./types";
 
 const WORKER = join(import.meta.dir, "..", "importer", "voice.py");
@@ -220,14 +220,7 @@ export class Voice {
   }
 
   /** How many bytes of audio are kept. */
-  async size(): Promise<number> {
-    let sum = 0;
-    for (const book of await readdir(this.audio).catch(() => [])) {
-      const dir = join(this.audio, book), files = await readdir(dir).catch(() => []);
-      for (let i = 0; i < files.length; i += 200) sum += (await Promise.all(files.slice(i, i + 200).map((f) => stat(join(dir, f)).then((s) => s.size, () => 0)))).reduce((a, b) => a + b, 0);
-    }
-    return sum;
-  }
+  size(): Promise<number> { return weigh(this.audio); }
   /** Throws away the audio of one book, or all of it. It can be made again. */
   clear(book?: string) {
     this.cleared.set(book ?? "", (this.cleared.get(book ?? "") ?? 0) + 1);

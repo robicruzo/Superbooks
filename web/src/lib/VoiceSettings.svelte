@@ -8,6 +8,7 @@
   import { onMount, untrack } from "svelte";
   import { alike, VOICES, type Said } from "../../../server/listen";
   import { tr } from "./lang";
+  import { megabytes } from "./text";
   import { listener } from "./listen.svelte";
   import { app } from "./state.svelte";
 
@@ -51,7 +52,7 @@
   let bytes = $state<number | null>(null);
   const measure = (method: "GET" | "DELETE") => fetch("/api/voice/kept", { method }).then((r) => r.json()).then((r) => (bytes = r.bytes), () => { if (method === "DELETE") trouble = FAILED; });
   void measure("GET");
-  const size = $derived(bytes === null ? "" : bytes < 1e6 ? tr`under 1 MB` : bytes < 1e9 ? `${Math.round(bytes / 1e6)} MB` : `${(bytes / 1e9).toFixed(1)} GB`);
+  const size = $derived(bytes === null ? "" : megabytes(bytes));
 </script>
 
 <svelte:window onpagehide={() => void keep()} />

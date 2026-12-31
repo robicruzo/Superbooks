@@ -954,4 +954,15 @@ export const AMHARIC: Record<string, string> = {
   "Clear it": "ያጥፉት",
   "Superbooks can read your books aloud, in a voice that runs on this Mac. To set it up, run this in your terminal, then reload:": "Superbooks በዚህ Mac ላይ በሚሠራ ድምፅ መጻሕፍትዎን ሊያነብልዎ ይችላል። ለማዘጋጀት ይህን በተርሚናልዎ ውስጥ ያስኪዱ፣ ከዚያም ገጹን እንደገና ይክፈቱ፦",
   "It downloads about 1 GB, once. After that it works offline.": "አንድ ጊዜ ብቻ 1 GB ገደማ ያወርዳል። ከዚያ በኋላ ያለ ኢንተርኔት ይሠራል።",
+
+  "Library size": "የቤተ መጻሕፍት መጠን",
+  "The room your library takes on this Mac. Superbooks itself and its voice aren’t counted.": "ቤተ መጻሕፍትዎ በዚህ Mac ላይ የሚይዘው ቦታ። Superbooks ራሱና ድምፁ አልተቆጠሩም።",
+  "Your library": "ቤተ መጻሕፍትዎ",
+  "Books and courses": "መጻሕፍትና ኮርሶች",
+  "Papers and documents": "ጥናቶችና ሰነዶች",
+  "Notes, highlights and progress": "ማስታወሻዎች፣ የደመቁና የንባብ ሂደት",
+  "Kept beside it": "ከጎኑ የተቀመጡ",
+  "Search index": "የፍለጋ ማውጫ",
+  "Audio of what you’ve listened to": "ያዳመጡት ድምፅ",
+  "Deleted books": "የተሰረዙ መጻሕፍት",
 };

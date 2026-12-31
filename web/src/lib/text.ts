@@ -5,6 +5,9 @@ import { NOTE, rows, sentences, type Spot } from "../../../server/sentences";
 
 export { plain, texts };
 
+/** "1.2 GB", as Finder counts it. */
+export const megabytes = (bytes: number) => bytes < 1e6 ? tr`under 1 MB` : bytes < 999.5e6 ? `${Math.round(bytes / 1e6)} MB` : `${(bytes / 1e9).toFixed(1)} GB`;
+
 /** Where a saved span sits now. If a re-import shifted the text, find the words again. */
 export function locate(text: string, span: Span): [number, number] | null {
   if (text.slice(span.s, span.e) === span.q) return [span.s, span.e];

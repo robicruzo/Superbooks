@@ -3,6 +3,7 @@
   import { listener } from "./listen.svelte";
   import { app, type Cover, type EndMark, type Reveal } from "./state.svelte";
   import { half } from "./half";
+  import LibrarySize from "./LibrarySize.svelte";
   import VoiceSettings from "./VoiceSettings.svelte";
 
   const FONTS = [["iowan", "Iowan Old Style"], ["charter", "Charter"], ["georgia", "Georgia"], ["libron", "Libron"], ["palatino", "Palatino"], ["seravek", "Seravek"], ["avenir", "Avenir Next"]] as const;
@@ -23,7 +24,7 @@
   /** Each has an address of its own. Without one in it, it's the first. */
   const parts = $derived([
     ["look", tr`Theme and color`], ["text", tr`Text of your books`], ...listener.voice?.on || listener.voice?.can ? [["listening", tr`Listening`]] : [],
-    ["sentence", tr`Reading by sentence`], ["slides", tr`Text on slides`], ["language", tr`Language`],
+    ["sentence", tr`Reading by sentence`], ["slides", tr`Text on slides`], ["size", tr`Library size`], ["language", tr`Language`],
   ] as [string, string][]);
   const part = $derived(parts.find(([is]) => is === app.route[1])?.[0] ?? "look");
   $effect(() => { void part; scrollTo(0, 0); });
@@ -178,6 +179,11 @@
         </figure>
       {/each}
     </div>
+  </section>
+  {:else if part === "size"}
+  <section>
+    <h2>{tr`Library size`}</h2>
+    <LibrarySize />
   </section>
   {:else if part === "language"}
   <section>

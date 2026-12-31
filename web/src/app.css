@@ -1234,6 +1234,10 @@ body:has(.player) { padding-bottom: 64px; }
 .settings .said li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .settings .said input { position: static; opacity: 1; pointer-events: auto; flex: 0 1 200px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); color: var(--ink); font: 16px/1.4 var(--serif); }
 .settings .kept { color: var(--soft); font: 15px/1.5 var(--sans); }
+.settings table { width: 100%; max-width: 480px; margin-bottom: 32px; border-collapse: collapse; font: 15px/1.5 var(--sans); }
+.settings :is(th, td) { padding: 8px 0; border-bottom: 1px solid var(--line); font-weight: 400; text-align: left; }
+.settings td { color: var(--soft); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.settings thead :is(th, td) { color: var(--ink); font-weight: 500; }
 .settings .trouble { color: var(--red); }
 @media (max-width: 900px) {
   body:has(.shell:not(.focusing)) .player { left: 0; }

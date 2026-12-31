@@ -285,7 +285,7 @@ If a word sounds wrong, select it and choose **Fix how it sounds**. Write it the
 
 ## Theme and color
 
-**Settings** is in the library, in sections: theme and color, text of your books, listening, reading by sentence, text on slides, and language. Each has its own address, so you can keep a link to it.
+**Settings** is in the library, in sections: theme and color, text of your books, listening, reading by sentence, text on slides, library size, and language. **Library size** shows how much room your books, papers, articles and notes take, and what the search index, saved audio and deleted books add. Each has its own address, so you can keep a link to it.
 
 Under **Theme and color**, choose light or dark, a background (plain, cream, slate, or black and white) and a color for section titles, buttons, your progress and your bookmarks. Each background and color has a light and a dark version. The choices are kept in your browser. Highlights, links and code keep their own colors.
 

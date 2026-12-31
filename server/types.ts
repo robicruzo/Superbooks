@@ -137,6 +137,8 @@ export interface CalibreBook {
   here?: string;
 }
 
+/** In bytes. */
+export interface LibrarySize { books: number; papers: number; articles: number; notes: number; deleted: number; search: number; audio: number }
 export interface ArticleSummary { id: string; title: string; author: string; url: string; site: string; date: string; words: number; added: number; done: boolean }
 
 /** A stretch of text inside one block: block id, start, end, and the words themselves. */

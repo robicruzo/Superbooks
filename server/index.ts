@@ -18,6 +18,7 @@ import { left, nothing } from "./pace";
 import { bibtex, blankPaper, doiIn, everyone, titled, FIELDS, keyFor, KINDS, lookUp, plainCite, type Found, type Pages, type Paper } from "./papers";
 import { Pdfs, validPages } from "./pdfs";
 import { Finder } from "./search";
+import { librarySize } from "./size";
 import { sameTag, Store } from "./store";
 import { Trash } from "./trash";
 import { Silent, validSaying, validVoice, Voice } from "./voice";
@@ -502,6 +503,7 @@ export function serve(port: number, home = defaultHome()) {
     }
     if (kind === "groups" && !id && req.method === "PUT") return retag(await req.json().catch(() => null), true);
     if (kind === "time" && !id && req.method === "GET") return json(store.spentInAll());
+    if (kind === "size" && !id && req.method === "GET") return json(await librarySize(home));
     if (kind === "export" && !id && req.method === "GET") {
       const what = params.get("what") ?? "", folder = params.get("folder") ?? "";
       if (!["notes", "text"].includes(what) || folder && !allFolders(await summaries()).includes(folder)) return json({ error: "Bad request" }, 400);
