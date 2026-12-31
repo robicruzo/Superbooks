@@ -233,7 +233,7 @@ class App {
     save(`/api/star/${id}`, { on }, 0);
   }
   /** Deletes the open book with everything written in it, and goes to the library, where it can be undone. Returns what went wrong, if anything did. */
-  async dropBook(id: string): Promise<string> {
+  dropBook = (id: string): Promise<string> => still(async () => {
     const mine = (url: string) => url.split("/")[3] === id && !/^\/api\/(papers|vault)\//.test(url);
     const title = short(this.book!), failed = tr`This couldn’t be deleted. Check that Superbooks is running, then try again.`;
     try {
@@ -250,7 +250,7 @@ class App {
       this.gone = { title, trash };
       return "";
     } catch { return failed; }
-  }
+  });
   async undrop(): Promise<string> {
     try {
       const r = await fetch("/api/books", { method: "PUT", body: JSON.stringify({ restore: this.gone!.trash }) });
@@ -325,14 +325,14 @@ class App {
       return now;
     } catch { return tr`This couldn’t be saved. Check that Superbooks is running, then try again.`; }
   }
-  /** Puts a PDF of Calibre's in your documents, with the text that was read from it. Its address, or null. */
-  async bringPdf(book: number, text: Pages): Promise<string | null> {
+  /** Puts a PDF of Calibre's in your documents, with the text that was read from it. Its address, "changed" if the file isn't the one that was read, or null. */
+  async bringPdf(book: number, text: Pages, version: string): Promise<{ id: string } | "changed" | null> {
     try {
-      const r = await fetch(`/api/calibre/${book}/pdf`, { method: "PUT", body: JSON.stringify(text) });
-      if (!r.ok) return null;
+      const r = await fetch(`/api/calibre/${book}/pdf`, { method: "PUT", headers: { "if-match": version }, body: JSON.stringify(text) });
+      if (!r.ok) return r.status === 409 ? "changed" : null;
       const now = await r.json();
       await this.loadPapers();
-      return now.had ?? now.paper.id;
+      return { id: now.had ?? now.paper.id };
     } catch { return null; }
   }
   /** The details that go with a DOI, or why there are none. */
@@ -349,11 +349,11 @@ class App {
       return r.ok ? await r.json() : r.status === 404 ? tr`Open Library has no book with that ISBN. You can fill in its details by hand.` : r.status === 502 ? tr`Open Library isn’t answering. Check your internet connection, then try again.` : tr`That ISBN has a mistake in it. Check its numbers.`;
     } catch { return tr`Superbooks isn’t running. Start it from your terminal, then reload.`; }
   }
-  /** Saves a change to a paper, or puts back one that was deleted. */
+  /** Saves a change to a paper. */
   putPaper(p: Paper) {
     const at = this.papers!.findIndex((x) => x.id === p.id);
-    if (at < 0) queue.base(`/api/papers/${p.id}/note`, p.note);
-    this.papers = at < 0 ? [p, ...this.papers!] : this.papers!.with(at, p);
+    if (at < 0) return;
+    this.papers = this.papers!.with(at, p);
     save(`/api/papers/${p.id}`, p, 0);
   }
   /** Keeps a PDF with a paper, and its text for the search: both, or neither. False if they couldn't be saved. */
@@ -378,10 +378,32 @@ class App {
     this.papers = this.papers!.map((p) => (p.id === id ? { ...p, groups } : p));
     save(`/api/papers/${id}/groups`, { groups }, 0);
   }
-  dropPaper(id: string) {
-    this.papers = this.papers!.filter((p) => p.id !== id);
-    queue.forget((url) => url.startsWith(`/api/papers/${id}/`));
-    save(`/api/papers/${id}`, null, 0);
+  /** Deletes a paper with everything written on it. Returns what brings it back, null if it was gone already, or what went wrong. */
+  dropPaper = (id: string): Promise<{ trash: string | null } | string> => still(async () => {
+    const at = `/api/papers/${id}`, mine = (url: string) => url === at || url.startsWith(`${at}/`), failed = tr`This couldn’t be deleted. Check that Superbooks is running, then try again.`;
+    try {
+      await queue.flush();      // so that undoing it brings back the last of it too
+      if (this.unsaved) return failed;
+      if (queue.owes(mine)) return tr`Something you wrote about this couldn’t be saved, so it wasn’t deleted. Shorten it or copy it elsewhere, then try again.`;
+      const r = await fetch(at, { method: "DELETE" });
+      if (!r.ok && r.status !== 404) return failed;
+      const trash = r.ok ? (await r.json()).trash as string : null;
+      this.papers = this.papers!.filter((p) => p.id !== id);
+      queue.forget(mine);
+      return { trash };
+    } catch { return failed; }
+  });
+  /** Brings it back as the server last had it, whatever this page knew. Returns what went wrong, if anything did. */
+  async undropPaper(title: string, trash: string): Promise<string> {
+    try {
+      const r = await fetch("/api/papers", { method: "PUT", body: JSON.stringify({ restore: trash }) });
+      if (r.status === 409) return tr`“${title}” has been added again since. To bring back the first one, delete that one.`;
+      if (!r.ok) throw new Error();
+      const { paper } = await r.json() as { paper: Paper };
+      queue.base(`/api/papers/${paper.id}/note`, paper.note);
+      this.papers = [paper, ...this.papers!.filter((p) => p.id !== paper.id)];
+      return "";
+    } catch { return tr`This couldn’t be undone. Check that Superbooks is running, then try again.`; }
   }
 
   /** The first block on each PDF page. */
@@ -511,6 +533,15 @@ export const tagName = (typed: string, known: string[]) => {
 export const folderPath = (folder: string) => `#/folder/${folder.split("/").map(encodeURIComponent).join("/")}`;
 
 export const go = (path: string) => { location.hash = `#/${path}`; };
+
+/** Nothing can be typed or clicked until this is done, or it would be lost with what's being deleted. */
+async function still<T>(what: () => Promise<T>): Promise<T> {
+  const at = document.activeElement as HTMLElement | null, quiet = (e: Event) => e.stopImmediatePropagation();
+  document.body.inert = true;
+  window.addEventListener("keydown", quiet, true);      // the keys that highlight, or turn the page
+  try { return await what(); }
+  finally { document.body.inert = false; window.removeEventListener("keydown", quiet, true); if (at?.isConnected) at.focus({ preventScroll: true }); }
+}
 
 const refused = (status: number): string | undefined => ({
   400: tr`There’s no DOI in that. They begin with “10.”, and are usually on the paper’s first page.`,

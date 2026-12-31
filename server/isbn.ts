@@ -20,8 +20,11 @@ export const isbnGoneWrong = (text: string) => { const s = shaped(text); return 
 export const person = (n: string) => { const m = n.match(/^([^,]+), ([^,]+)$/); return m && !/^(Jr|Sr|I{1,3}|IV|M\.?D|Ph\.?D)\b/i.test(m[2]!) ? `${m[2]} ${m[1]}` : n; };
 /** A name in two parts. An institution's stays whole. */
 export function nameOf(raw: string): Author {
-  const n = person(raw), m = /,|\b(University|Institute|Bank|Press|Association|Committee|Commission|Department|Ministry|Office|Organi[sz]ation|Foundation|Cent(er|re)|Council|Society|Group|Inc)\b/i.test(n) ? null
-    : n.match(/^(.+?) ((?:(?:de|del|van|von|der|den|la|le|du|da|di|al|el|ibn|bin) )*\S+(?: (?:Jr|Sr|II|III|IV)\.?)?)$/);
+  const n = person(raw);
+  if (/,|\b(University|Institute|Bank|Press|Association|Committee|Commission|Department|Ministry|Office|Organi[sz]ation|Foundation|Cent(er|re)|Council|Society|Group|Inc)\b/i.test(n)) return { family: n, given: "" };
+  // With a comma, it says itself where the surname ends: "García Márquez, Gabriel".
+  if (n !== raw) { const [family, given] = raw.split(", "); return { family: family!, given: given! }; }
+  const m = n.match(/^(.+?) ((?:(?:de|del|van|von|der|den|la|le|du|da|di|al|el|ibn|bin) )*\S+(?: (?:Jr|Sr|II|III|IV)\.?)?)$/);
   return m ? { family: m[2]!, given: m[1]! } : { family: n, given: "" };
 }
 

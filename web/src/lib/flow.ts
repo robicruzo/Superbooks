@@ -13,7 +13,7 @@ export type Flow = { blocks: Block[]; contents: Entry[]; body: number; tops: num
 
 type Piece = Run & { x: number; w: number };
 type Line = { p: number; x: number; y: number; w: number; h: number; pieces: Piece[]; text: string; bold: boolean; math: boolean; cells: number; head?: boolean };
-type Sheet = { n: number; top: number; w: number; h: number; lines: Line[]; drawn: Box[]; images: Box[] };
+type Sheet = { n: number; top: number; w: number; h: number; lines: Line[]; drawn: Box[]; images: Box[]; /** Letters up its side, when most of it is printed that way. */ side: number };
 type Ops = Record<string, number>;
 
 const times = (a: number[], b: number[]) => [a[0]! * b[0]! + a[2]! * b[1]!, a[1]! * b[0]! + a[3]! * b[1]!, a[0]! * b[2]! + a[2]! * b[3]!, a[1]! * b[2]! + a[3]! * b[3]!, a[0]! * b[4]! + a[2]! * b[5]! + a[4]!, a[1]! * b[4]! + a[3]! * b[5]! + a[5]!];
@@ -50,7 +50,7 @@ async function look(page: PDFPageProxy, OPS: Ops): Promise<Sheet> {
   };
 
   const lines: Line[] = [];
-  let line: Line | null = null, base0 = 0, letters = 0, signs = 0, heavy = 0;
+  let line: Line | null = null, base0 = 0, letters = 0, signs = 0, heavy = 0, side = 0;
   const end = () => {
     if (line) {
       line.text = words(line.pieces).replace(/\s+/g, " ").trim();
@@ -62,8 +62,8 @@ async function look(page: PDFPageProxy, OPS: Ops): Promise<Sheet> {
   for (const i of items as { str: string; transform: number[]; width: number; fontName: string }[]) {
     if (!i.str) continue;
     const m = times(base, i.transform), size = Math.hypot(m[2]!, m[3]!), x = m[4]!, y = m[5]!;
-    // Words up the side of a page are never part of what it says.
-    if (Math.abs(m[1]!) > 0.1 * Math.abs(m[0]!)) continue;
+    // Words up the side of a page aren't part of what it says, unless the page itself is on its side.
+    if (Math.abs(m[1]!) > 0.1 * Math.abs(m[0]!)) { side += i.str.trim().length; continue; }
     i.str = bulleted(i.str);
     if (!i.str.trim()) { if (line && Math.abs(y - base0) < 0.6 * line.h && !/\s$/.test(line.pieces.at(-1)!.s)) line.pieces.at(-1)!.s += " "; continue; }
     const { b, i: slanted, math } = style(i.fontName), now: Line | null = line;
@@ -98,7 +98,15 @@ async function look(page: PDFPageProxy, OPS: Ops): Promise<Sheet> {
     else if (image.has(f)) images.push(boxed(at, [0, 0, 1, 1]));
     else if (f === OPS.constructPath && a[0] !== OPS.endPath && a[2]) drawn.push(boxed(at, Array.from(a[2] as ArrayLike<number>)));
   });
-  return { n: page.pageNumber, top: page.view[3]!, w: view.width, h: view.height, lines, drawn, images };
+  const over = side > 40 && side > lines.reduce((n, l) => n + l.text.length, 0);
+  return { n: page.pageNumber, top: page.view[3]!, w: view.width, h: view.height, lines: over ? [] : lines, drawn, images, side: over ? side : 0 };
+}
+
+/** The size most of the words are in. */
+function usual(sheets: Sheet[]): number {
+  const sizes = new Map<number, number>();
+  for (const l of sheets.flatMap((s) => s.lines)) { const h = Math.round(l.h * 2) / 2; sizes.set(h, (sizes.get(h) ?? 0) + l.text.length); }
+  return [...sizes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 10;
 }
 
 /** What's repeated at the top or bottom of the pages, and page numbers. */
@@ -106,8 +114,10 @@ function furniture(sheets: Sheet[]) {
   // Some pages have wide margins, so the first and last lines count too.
   const ends = new Map(sheets.map((s) => [s, [Math.min(...s.lines.map((l) => l.y)) + 3, Math.max(...s.lines.map((l) => l.y)) - 3]]));
   const edge = (l: Line, s: Sheet) => l.y < 0.11 * s.h || l.y + l.h > 0.89 * s.h || (l.y < 0.2 * s.h && l.y < ends.get(s)![0]!) || (l.y > 0.8 * s.h && l.y > ends.get(s)![1]!);
-  const said = (l: Line) => l.text.toLowerCase().replace(/\d+/g, "#").replace(/\s+/g, " "), seen = new Map<string, Set<number>>();
-  for (const s of sheets) for (const l of s.lines) if (edge(l, s)) { const k = said(l); if (!seen.has(k)) seen.set(k, new Set()); seen.get(k)!.add(s.n); }
+  const said = (l: Line) => l.text.toLowerCase().replace(/\d+/g, "#").replace(/\s+/g, " "), seen = new Map<string, Set<number>>(), body = usual(sheets);
+  // "Chapter 1" and "Chapter 2" in large letters are headings, though one is much like the other. So is one with the words of a small header.
+  const large = (l: Line) => l.h > 1.15 * body && /\p{L}/u.test(l.text), key = (l: Line) => (large(l) ? `${Math.round(l.h)} ${l.text.toLowerCase()}` : said(l));
+  for (const s of sheets) for (const l of s.lines) if (edge(l, s)) { const k = key(l); if (!seen.has(k)) seen.set(k, new Set()); seen.get(k)!.add(s.n); }
   const enough = sheets.length < 8 ? 2 : 3;
   for (const s of sheets) {
     const [top, low] = ends.get(s)!;
@@ -115,13 +125,14 @@ function furniture(sheets: Sheet[]) {
       if (/^vol\.:\(0123456789\)/i.test(l.text)) return false;
       if (!edge(l, s)) return true;
       const alone = l.y < top! || l.y > low!;
-      return !((seen.get(said(l))!.size >= enough && !/^\d{1,3}\.?\s+\p{L}.*[.)]$/u.test(l.text)) || (alone && /^[\s\-–—|[\]]*(page\s*)?(\d{1,4}|[ivxl]{1,6})(\s*(of|\/)\s*\d+)?[\s\-–—|[\]]*$/i.test(l.text)));
+      return !((seen.get(key(l))!.size >= enough && !/^\d{1,3}\.?\s+\p{L}.*[.)]$/u.test(l.text)) || (alone && /^[\s\-–—|[\]]*(page\s*)?(\d{1,4}|[ivxl]{1,6})(\s*(of|\/)\s*\d+)?[\s\-–—|[\]]*$/i.test(l.text)));
     });
   }
 }
 
 /** The parts of a page that can only be shown as they are. */
 function pictures(s: Sheet, body: number): { box: Box; equation: boolean }[] {
+  if (s.side) return [{ box: [0, 0, s.w, s.h], equation: false }];
   const page = s.w * s.h, out: Box[] = [];
   const add = (b: Box) => {
     for (let n = 0; n < out.length; n++) if (near(out[n]!, b, 4)) { b = around(b, out.splice(n, 1)[0]!); n = -1; }
@@ -205,13 +216,11 @@ export async function flow(pdf: PDFDocumentProxy, OPS: Ops, stop = () => false):
     if (n === Math.min(6, pdf.numPages) && scanned()) return bad("scan");
   }
   const all = sheets.flatMap((s) => s.lines), letters = all.reduce((n, l) => n + l.text.length, 0);
-  if (letters < 40 * sheets.length || scanned()) return bad("scan");
+  if (letters + sheets.reduce((n, s) => n + s.side, 0) < 40 * sheets.length || scanned()) return bad("scan");
   if ((all.map((l) => l.text).join("").match(/[\uFFFD\uE000-\uF8FF\u0000-\u0008]/g)?.length ?? 0) > 0.03 * letters) return bad("messy");
 
   furniture(sheets);
-  const sizes = new Map<number, number>();
-  for (const l of sheets.flatMap((s) => s.lines)) { const h = Math.round(l.h * 2) / 2; sizes.set(h, (sizes.get(h) ?? 0) + l.text.length); }
-  const body = [...sizes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 10;
+  const body = usual(sheets);
   const known = new Map<string, number>();
   for (const s of sheets) for (const l of s.lines) for (const w of l.text.toLowerCase().match(/\p{L}+(-\p{L}+)*/gu) ?? []) for (const part of w.includes("-") ? [w, ...w.split("-")] : [w]) known.set(part, (known.get(part) ?? 0) + 1);
 

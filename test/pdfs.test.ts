@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serve } from "../server/index";
@@ -75,20 +75,33 @@ test("keeps a PDF with what's marked in it", async () => {
   // Deleting it and thinking better of it brings all of it back.
   const [whole] = await get("/api/papers");
   expect(whole.pdf).toBeGreaterThan(0);
-  await send(at, undefined, "DELETE");
+  const drop = async () => (await (await send(at, undefined, "DELETE")).json() as any).trash as string;
+  const trash = await drop();
   expect(existsSync(join(home, "papers", "abebe-2020.pdf"))).toBe(false);
   expect((await get("/api/find?q=rainfall")).books).toEqual([]);
-  await send(at, whole);
+  await send("/api/papers", { restore: trash });
   expect((await get("/api/papers"))[0].pdf).toBe(whole.pdf);
   expect((await get(`${at}/marks`)).highlights).toEqual([mark]);
   expect((await get("/api/find?q=rainfall")).books).toHaveLength(1);
 
   // Another paper gets an address of its own. The same one, added again, gets the old one, with nothing on it.
-  await send(at, undefined, "DELETE");
+  const first = await drop();
   await send("/api/papers", { ...blankPaper(), title: "Another", authors: [{ family: "Abebe", given: "" }], year: "2020" });
   await send("/api/papers", { dois: ["10.1234/own"], page });
   expect((await get("/api/papers")).map((p: any) => [p.id, p.title, p.pdf])).toEqual([["abebe-2020", "Memory for Zebras", 0], ["abebe-2020-2", "Another", 0]]);
   expect((await get(`${at}/marks`)).highlights).toEqual([]);
+
+  // Each deletion has its own PDF, or none.
+  const none = await drop();
+  await send("/api/papers", { restore: none });
+  expect((await get("/api/papers")).find((p: any) => p.id === "abebe-2020").pdf).toBe(0);
+  await send(`${at}/pdf`, new TextEncoder().encode("%PDF-1.4 second"));
+  const second = await drop();
+  for (const [key, text] of [[first, "%PDF-1.4 test"], [second, "%PDF-1.4 second"]] as const) {
+    expect((await send("/api/papers", { restore: key })).status).toBe(200);
+    expect(await (await fetch(`${base}${at}/pdf`)).text()).toBe(text);
+    if (key === first) await drop();
+  }
 
   await Bun.write(join(home, "other.pdf"), "%PDF-");
   await send("/api/papers/..%2Fother", undefined, "DELETE");
@@ -124,8 +137,8 @@ test("a document is read like a paper, but isn't in what's cited", async () => {
     expect((await get(`${at}/marks`)).highlights).toEqual([mark]);
     expect((await bib()).includes(paper.id)).toBe(!doc);
   }
-  await send(at, undefined, "DELETE");
-  await send(at, was);
+  const { trash } = await (await send(at, undefined, "DELETE")).json() as any;
+  await send("/api/papers", { restore: trash });
   expect(await one()).toEqual(was);      // Undo leaves it a document
 });
 
@@ -137,6 +150,23 @@ test("a PDF comes with its text, or not at all", async () => {
   expect([await (await fetch(`${base}${at}/pdf`)).text(), (await get(`${at}/marks`)).letters]).toEqual(["%PDF-1 first", 11]);
   expect(await both("%PDF-1 second", [[[700, "Second"]]])).toBe(200);
   expect([await (await fetch(`${base}${at}/pdf`)).text(), (await get(`${at}/marks`)).letters]).toEqual(["%PDF-1 second", 6]);
+});
+
+test("a deletion that was cut off is finished at the next start", async () => {
+  const at = mkdtempSync(join(tmpdir(), "superbooks-")), dir = join(at, "papers");
+  let one = serve(0, at), here = `http://127.0.0.1:${one.server.port}`;
+  const ask = (path: string, body?: any, method = "PUT") => real(here + path, { method, body: body instanceof Uint8Array ? body as any : JSON.stringify(body) });
+  const { paper } = await (await ask("/api/papers", { ...blankPaper(), title: "Cut off", year: "2003" })).json() as any;
+  await ask(`/api/papers/${paper.id}/pdf`, new TextEncoder().encode("%PDF-1 cut"));
+  const { trash } = await (await ask(`/api/papers/${paper.id}`, undefined, "DELETE")).json() as any;
+  await one.stop();
+  // As if it had stopped before the PDF was moved. The same goes for one on its way back.
+  renameSync(join(dir, ".trash", `${trash}.pdf`), join(dir, `${paper.id}.pdf`));
+  one = serve(0, at); here = `http://127.0.0.1:${one.server.port}`;
+  expect(existsSync(join(dir, `${paper.id}.pdf`))).toBe(false);
+  expect((await ask("/api/papers", { restore: trash })).status).toBe(200);
+  expect(await (await real(`${here}/api/papers/${paper.id}/pdf`)).text()).toBe("%PDF-1 cut");
+  await one.stop(); rmSync(at, { recursive: true });
 });
 
 test("two PDFs at once leave one of them, whole", async () => {

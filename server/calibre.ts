@@ -11,10 +11,10 @@ interface Row { id: number; uuid: string | null; title: string; path: string; co
 type Kept = Omit<CalibreBook, "here"> & { uuid: string; path: string; name: string | null; pdfName: string | null; authors: Author[]; year: string; isbn: string };
 
 /** Calibre keeps a comma in a name as "|". "Abebe| Semahagn" is "Semahagn Abebe". */
-const person = (s: string) => flipped(s.replaceAll("|", ",").replace(/[;,\s]+$/, ""));
+const plain = (s: string) => s.replaceAll("|", ",").replace(/[;,\s]+$/, ""), person = (s: string) => flipped(plain(s));
 const people = (s: string | null) => { const all = (s ?? "").split("\n").filter((n) => n && n !== "Unknown").map(person); return all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all[0] ?? ""; };
 /** The same names in two parts, for a document's details. An institution's stays whole. */
-const parts = (s: string | null): Author[] => (s ?? "").split("\n").filter((n) => n && n !== "Unknown").map((n) => nameOf(person(n)));
+const parts = (s: string | null): Author[] => (s ?? "").split("\n").filter((n) => n && n !== "Unknown").map((n) => nameOf(plain(n)));
 
 export class Calibre {
   private hit?: { key: string; books: Kept[] };

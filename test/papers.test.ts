@@ -108,9 +108,11 @@ test("keeps a catalogue", async () => {
   expect(Buffer.from(await fetch(`${base}/api/export?what=notes`).then((r) => r.arrayBuffer())).includes("Papers/Corrected.md")).toBe(true);
 
   const all = await get("/api/papers");
-  await fetch(`${base}/api/papers/schotter-2014`, { method: "DELETE" });
+  const { trash } = await (await fetch(`${base}/api/papers/schotter-2014`, { method: "DELETE" })).json() as any;
   expect(await get("/api/papers")).toHaveLength(1);
-  await put("/api/papers/schotter-2014", all.find((p: any) => p.id === "schotter-2014"));
+  expect((await put("/api/papers/schotter-2014", all.find((p: any) => p.id === "schotter-2014"))).status).toBe(404);      // a tab that still has it can't bring it back
+  expect((await put("/api/papers", { restore: trash })).status).toBe(200);
+  expect((await put("/api/papers", { restore: trash })).status).toBe(404);
   expect((await get("/api/papers")).find((p: any) => p.id === "schotter-2014")).toEqual(all.find((p: any) => p.id === "schotter-2014"));
 });
 
@@ -126,9 +128,8 @@ test("keeps papers in groups, and exports one", async () => {
   expect(await fetch(`${base}/api/papers/export?key=second-1990&name=My+note`).then((r) => r.text())).toMatch(/^@article\{second-1990,[^@]*$/);
 
   // Correcting a paper, or deleting one and putting it back, leaves it where it was.
-  const paper = (await get("/api/papers")).find((p: any) => p.id === "schotter-2014");
-  await fetch(`${base}/api/papers/schotter-2014`, { method: "DELETE" });
-  await put("/api/papers/schotter-2014", paper);
+  const { trash } = await (await fetch(`${base}/api/papers/schotter-2014`, { method: "DELETE" })).json() as any;
+  await put("/api/papers", { restore: trash });
   expect((await groups())["schotter-2014"]).toEqual(["Eyes", "Thesis ch. 2"]);
   expect((await put("/api/groups", { do: "rename", tag: "Eyes", name: "thesis ch. 2" })).status).toBe(409);
   await put("/api/groups", { do: "rename", tag: "Eyes", name: "Reading" });
@@ -160,6 +161,33 @@ test("a deleted paper's key isn't given to another", async () => {
   expect(anna).toBe("kebede-2001-2");
   await drop(anna);
   expect([await written("Ann B."), await written("A. B.")].includes("kebede-2001")).toBe(true);
+});
+
+test("undoing brings back what the server had last, and never over another paper", async () => {
+  const send = (path: string, body: object) => put(`/api/papers${path}`, body), one = async (id: string) => (await get("/api/papers")).find((p: any) => p.id === id);
+  const add = async (isbn: string, more = {}) => (await (await send("", { ...blankPaper(), kind: "book", title: "Wells", year: "1988", authors: [{ family: "Tolla", given: "B" }], isbn, ...more })).json() as any).paper.id as string;
+  const drop = async (id: string) => (await (await fetch(`${base}/api/papers/${id}`, { method: "DELETE" })).json() as any).trash as string;
+  const id = await add("9780688085995");
+  await send(`/${id}/note`, { body: "from one tab" });
+  await send(`/${id}/note`, { body: "from another, later", was: "from one tab" });
+  const first = await drop(id);
+  expect((await send("", { restore: first })).status).toBe(200);
+  expect((await one(id)).note).toBe("from another, later");
+
+  // Another edition is another book, with an address of its own.
+  const again = await drop(id), other = await add("9780804429573");
+  expect(other).not.toBe(id);
+  // The same one, added again, has the address by now.
+  expect(await add("9780688085995")).toBe(id);
+  await send(`/${id}/note`, { body: "a new start" });
+  expect((await send("", { restore: again })).status).toBe(409);
+  expect((await one(id)).note).toBe("a new start");
+  await drop(id);
+  expect((await send("", { restore: again })).status).toBe(200);
+  expect((await one(id)).note).toBe("from another, later");
+  for (const bad of ["nothing", 3, null, "../x"]) expect((await send("", { restore: bad })).status).toBe(404);
+  expect((await fetch(`${base}/api/papers/nobody`, { method: "DELETE" })).status).toBe(404);
+  await drop(id); await drop(other);
 });
 
 test("a paper's note keeps what another tab wrote", async () => {

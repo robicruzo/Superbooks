@@ -67,6 +67,7 @@ export function serve(port: number, home = defaultHome()) {
   const articles = new Articles(join(home, "articles"));
   const notes = new Notes(join(home, "notes"));
   const pdfs = new Pdfs(join(home, "papers"));
+  { const all = new Set(store.papers().map((p) => p.id)); pdfs.recover((id) => all.has(id), (id) => store.lastDropped(id)); }
   const trash = new Trash(home, store);
   trash.recover(shelf);
   const epubs = new Epubs(home, () => trash.names()), calibre = new Calibre(home);
@@ -229,16 +230,22 @@ export function serve(port: number, home = defaultHome()) {
       if (book && item === "pdf") {
         const file = calibre.pdf(book);
         if (!file) return json({ problem: "gone" }, 404);
-        if (req.method === "GET") return new Response(Bun.file(file), { headers: { "content-type": "application/pdf", "x-content-type-options": "nosniff" } });
+        // Which file it is, so that the text read from one isn't kept with another that took its place.
+        const version = () => { try { const s = statSync(file); return `"${s.ino}-${s.size}-${s.mtimeMs}"`; } catch { return ""; } };
+        if (req.method === "GET") return new Response(Bun.file(file), { headers: { "content-type": "application/pdf", "x-content-type-options": "nosniff", "cache-control": "no-store", etag: version() } });
         if (req.method === "PUT") {
+          const read = req.headers.get("if-match"), same = () => !!read && version() === read;
           const pages = await req.json().catch(() => null);
           if (!validPages(pages)) return json({ error: "Bad request" }, 400);
           if (!Buffer.from(await Bun.file(file).slice(0, 1024).arrayBuffer()).includes("%PDF-")) return json({ problem: "kind" }, 422);
+          if (!same()) return json({ problem: "changed" }, 409);
           const had = store.papers().find((p) => p.calibre === book.uuid);
           if (had) return json({ had: had.id });
           const paper = enter({ ...blankPaper(), kind: "other", title: book.title, authors: book.authors, year: book.year, doc: true, calibre: book.uuid, ...(book.isbn ? { isbn: book.isbn } : {}) });
           // It isn't kept without its PDF.
-          try { await pdfs.put(paper.id, Bun.file(file), pages); } catch (e) { store.dropPaper(paper.id); throw e; }
+          let kept = false;
+          try { kept = await pdfs.put(paper.id, Bun.file(file), pages, same); } finally { if (!kept) store.unlist(paper.id); }
+          if (!kept) return json({ problem: "changed" }, 409);
           return json({ paper: { ...paper, pdf: pdfs.at(paper.id) } });
         }
       }
@@ -417,6 +424,23 @@ export function serve(port: number, home = defaultHome()) {
     return paper;
   }
 
+  /** Deletes a paper, and says how to ask for it back. */
+  function dropPaper(id: string): Response {
+    const trash = store.dropPaper(id);
+    if (!trash) return json({ error: "Not found" }, 404);
+    try { pdfs.drop(id, trash); } catch (e) { pdfs.restore(id, trash); store.undropPaper(trash); throw e; }
+    return json({ trash });
+  }
+  function undropPaper(trash: unknown): Response {
+    const id = typeof trash === "string" && store.dropped(trash);
+    if (!id) return json({ error: "Not found" }, 404);
+    if (store.papers().some((p) => p.id === id)) return json({ error: "Taken" }, 409);
+    // Its PDF first. If this is cut off, it goes back to the trash at the next start.
+    pdfs.restore(id, trash as string);
+    try { store.undropPaper(trash as string); } catch (e) { pdfs.drop(id, trash as string); throw e; }
+    return json({ paper: catalogue().find((p) => p.id === id) });
+  }
+
   /** A paper's PDF, the text that was read from it, and what you marked in it. */
   async function paperPdf(req: Request, id: string, item: string, mark: string): Promise<Response> {
     const own = `papers/${id}`, put = req.method === "PUT";
@@ -548,10 +572,10 @@ export function serve(port: number, home = defaultHome()) {
       }
       if (req.method === "GET" && !id) return json(catalogue());
       if (item && item !== "note" && item !== "groups") return paperPdf(req, id, item, path[3] ?? "");
-      if (req.method === "DELETE" && /^[a-z0-9-]{1,200}$/.test(id) && !item) { store.dropPaper(id); pdfs.drop(id); return json({ ok: true }); }
+      if (req.method === "DELETE" && /^[a-z0-9-]{1,200}$/.test(id) && !item) return dropPaper(id);
       if (req.method !== "PUT") return json({ error: "Not found" }, 404);
       const body = await req.json().catch(() => null) as any;
-      if (!id) return addPaper(body);
+      if (!id) return body?.restore !== undefined ? undropPaper(body.restore) : addPaper(body);
       if (item === "note" && isText(body?.body)) {
         const p = store.papers().find((p) => p.id === id);
         if (!p) return json({ error: "Not found" }, 404);
@@ -560,9 +584,9 @@ export function serve(port: number, home = defaultHome()) {
         return json({ ok: true, ...said });
       }
       if (item === "groups" && Array.isArray(body?.groups) && body.groups.length <= TAGS && body.groups.every(validTag) && store.papers().some((p) => p.id === id)) { store.setTags(id, body.groups, "paper_groups"); return json({ ok: true }); }
-      // Also how one that was deleted comes back.
       if (item || !/^[a-z0-9-]{1,200}$/.test(id) || !validPaper(body) || !isText((body as Paper).note) || !Number.isInteger((body as Paper).added)) return json({ error: "Bad request" }, 400);
-      if (!store.papers().some((p) => p.id === id)) pdfs.restore(id);
+      // One that was deleted comes back whole or not at all, and not from a tab that still has it.
+      if (!store.papers().some((p) => p.id === id)) return json({ error: "Not found" }, 404);
       store.putPaper({ ...paperOf(body), id, note: (body as Paper).note, added: (body as Paper).added });
       return json({ ok: true });
     }

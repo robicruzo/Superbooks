@@ -4,12 +4,12 @@ import { flow } from "../web/src/lib/flow";
 
 type Said = [x: number, y: number, size: number, text: string, bold?: true];
 /** A small PDF with these words on its pages, and lines drawn where "rules" says. */
-function made(pages: { said: Said[]; draw?: string }[]) {
+function made(pages: { said: Said[]; draw?: string; turned?: true }[]) {
   const objects = ["<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, n) => `${5 + 2 * n} 0 R`).join(" ")}] >>`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold >>"];
-  for (const { said, draw = "" } of pages) {
+  for (const { said, draw = "", turned } of pages) {
     const body = said.map(([x, y, size, text, bold]) => `BT /${bold ? "B" : "R"} ${size} Tf ${x} ${y} Td (${text.replace(/[()\\]/g, "\\$&")}) Tj ET`).join("\n") + `\n${draw}`;
-    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents ${objects.length + 2} 0 R /Resources << /Font << /R 3 0 R /B 4 0 R >> >> >>`, `<< /Length ${body.length} >>\nstream\n${body}\nendstream`);
+    objects.push(`<< /Type /Page /Parent 2 0 R ${turned ? "/Rotate 90 " : ""}/MediaBox [0 0 600 800] /Contents ${objects.length + 2} 0 R /Resources << /Font << /R 3 0 R /B 4 0 R >> >> >>`, `<< /Length ${body.length} >>\nstream\n${body}\nendstream`);
   }
   let out = "%PDF-1.4\n";
   const at = objects.map((o, n) => { const here = out.length; out += `${n + 1} 0 obj\n${o}\nendobj\n`; return here; }), start = out.length;
@@ -58,6 +58,22 @@ test("a table is a picture of the page, and none of its words are in the text", 
   const [x, y, w, h] = f.blocks[2]!.box!;
   expect([x < 82, y < 136, x + w > 458, y + h > 188, y + h < 215]).toEqual([true, true, true, true, true]);
   expect(f.blocks[2]!.drawing).toBe(true);
+});
+
+test("chapter headings stay, though they're much alike, and the header over them goes", async () => {
+  const f = await read([1, 2, 3].map((n) => ({ said: [[80, 775, 9, "Journal of Zebras"], [80, 735, 18, `Chapter ${n}`], ...prose(80, 690, [FULL, FULL, "and that was all."])] })));
+  expect(f.blocks.filter((b) => b.t === "h").map((b) => b.runs.map((r) => r.s).join(""))).toEqual(["Chapter 1", "Chapter 2", "Chapter 3"]);
+  expect(JSON.stringify(f.blocks)).not.toContain("Journal");
+  // Large, but the same on every page: a header all the same.
+  const same = await read([1, 2, 3].map(() => ({ said: [[80, 775, 18, "Journal of Zebras"], ...prose(80, 690, [FULL, FULL, "and that was all."])] })));
+  expect(JSON.stringify(same.blocks)).not.toContain("Journal");
+});
+
+test("a page on its side is shown as it is", async () => {
+  const said = prose(80, 690, [FULL, FULL, "and that was all."]), f = await read([{ said }, { said, turned: true }, { said: [[80, 720, 13, "After it", true], ...said] }]);
+  expect(f.blocks.map((b) => [b.p, b.t])).toEqual([[1, "p"], [2, "pic"], [3, "h"], [3, "p"]]);
+  expect(f.blocks[1]!.box).toEqual([0, 0, 800, 600]);
+  expect(f.blocks[1]!.runs).toEqual([{ s: "", p: 2 }]);
 });
 
 test("a PDF with hardly any text has no text view", async () => {

@@ -41,9 +41,9 @@ async function paragraphs(page: lib.PDFPageProxy) {
   return out.map((p) => ({ y: Math.round(p.y), h: p.h, text: joined(p.lines) })).filter((p) => p.text);
 }
 
-/** What a file says, dropped or at an address: its text, the start of it to look for a DOI in, and a guess at its title. */
-export async function readPdf(file: File | { url: string; name: string }): Promise<{ pages: Pages; start: string; title: string }> {
-  const task = openPdf("url" in file ? { url: file.url } : { data: await file.arrayBuffer() });
+/** What a file says: its text, the start of it to look for a DOI in, and a guess at its title. */
+export async function readPdf(file: File): Promise<{ pages: Pages; start: string; title: string }> {
+  const task = openPdf({ data: await file.arrayBuffer() });
   try {
     const pdf = await task.promise, pages: Pages = [], info = (await pdf.getMetadata().catch(() => null))?.info as Record<string, unknown> | undefined;
     let largest = { h: 0, text: "" };

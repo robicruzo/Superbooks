@@ -44,6 +44,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS words (id TEXT PRIMARY KEY, body TEXT, created INTEGER);
       CREATE TABLE IF NOT EXISTS papers (id TEXT PRIMARY KEY, body TEXT, note TEXT, added INTEGER);
       CREATE TABLE IF NOT EXISTS retired (id TEXT PRIMARY KEY, body TEXT); -- papers that were deleted. Notes may still cite them
+      CREATE TABLE IF NOT EXISTS dropped (key TEXT PRIMARY KEY, paper TEXT, body TEXT, at INTEGER); -- each time one was deleted, with everything written on it
     `);
     // Where in the section you were, and when. Before this was kept, the last thing written in a book tells when it was read.
     if (!(this.db.query("PRAGMA table_info(last)").all() as Row[]).some((c) => c.name === "at")) this.db.transaction(() => {
@@ -212,7 +213,32 @@ export class Store {
   notePaper(id: string, note: string) { this.db.query("UPDATE papers SET note = ? WHERE id = ?").run(note, id); }
   /** A paper that's added again gets its old address, but not what was written on it before, or its groups. */
   newPaper(p: Paper) { this.forget(`papers/${p.id}`); this.setTags(p.id, [], "paper_groups"); this.putPaper(p); }
-  dropPaper(id: string) {
+  /** Deletes a paper, and keeps it whole under a key of its own. Returns the key, or null if it isn't here. */
+  dropPaper(id: string): string | null {
+    const paper = this.db.query("SELECT * FROM papers WHERE id = ?").get(id) as Row | null, own = `papers/${id}`, key = `${id}~${crypto.randomUUID()}`;
+    if (!paper) return null;
+    this.db.transaction(() => {
+      this.db.query("INSERT INTO dropped VALUES (?, ?, ?, ?)").run(key, id, JSON.stringify({ paper, groups: this.tagged("paper_groups").get(id) ?? [], ...this.written(own) }), Date.now());
+      this.unlist(id); this.forget(own); this.setTags(id, [], "paper_groups");
+    })();
+    return key;
+  }
+  /** The address of a paper that was deleted, by its key. */
+  dropped(key: string): string | undefined { return (this.db.query("SELECT paper FROM dropped WHERE key = ?").get(key) as Row | null)?.paper; }
+  /** The last time a paper with this address was deleted. */
+  lastDropped(id: string): string | undefined { return (this.db.query("SELECT key FROM dropped WHERE paper = ? ORDER BY at DESC, rowid DESC").get(id) as Row | null)?.key; }
+  /** Puts it back as it was. Its address has to be free. */
+  undropPaper(key: string) {
+    const { paper, groups, ...written } = JSON.parse((this.db.query("SELECT body FROM dropped WHERE key = ?").get(key) as Row).body) as Written & { paper: Row; groups: string[] };
+    this.db.transaction(() => {
+      this.db.query("INSERT INTO papers (id, body, note, added) VALUES (?, ?, ?, ?)").run(paper.id, paper.body, paper.note, paper.added);
+      this.db.query("DELETE FROM retired WHERE id = ?").run(paper.id);
+      this.putBack(`papers/${paper.id}`, written); this.setTags(paper.id, groups, "paper_groups");
+      this.db.query("DELETE FROM dropped WHERE key = ?").run(key);
+    })();
+  }
+  /** Takes a paper out of the catalogue. Its address stays its own. */
+  unlist(id: string) {
     this.db.transaction(() => {
       this.db.query("INSERT OR REPLACE INTO retired SELECT id, body FROM papers WHERE id = ?").run(id);
       this.db.query("DELETE FROM papers WHERE id = ?").run(id);
@@ -229,6 +255,7 @@ export class Store {
     return (this.db.query("SELECT id, body FROM retired").all() as Row[]).find((r) => {
       const old = JSON.parse(r.body) as Found;
       if (p.doi && old.doi) return p.doi === old.doi;
+      if (p.isbn && old.isbn && p.isbn !== old.isbn) return false;
       return say(old.title) === say(p.title) && old.year === p.year && who(old) === who(p) && near(given(old), given(p)) && (!within(old) || !within(p) || within(old) === within(p));
     })?.id;
   }

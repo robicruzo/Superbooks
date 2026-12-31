@@ -51,11 +51,12 @@
     if (b.here?.startsWith("papers/")) { go(b.here); return; }
     adding = b.title; failed = "";
     const { readPdf } = await import("./pdf");
-    const got = await readPdf({ url: `/api/calibre/${b.id}/pdf`, name: b.title }).catch((e) => (e?.name === "PasswordException" ? "locked" : null));
-    const id = got && got !== "locked" ? await app.bringPdf(b.id, got.pages) : null;
+    const file = await fetch(`/api/calibre/${b.id}/pdf`).then(async (r) => (r.ok ? { version: r.headers.get("etag") ?? "", all: new File([await r.blob()], b.title) } : null)).catch(() => null);
+    const got = file && await readPdf(file.all).catch((e) => (e?.name === "PasswordException" ? "locked" : null));
+    const now = file && got && got !== "locked" ? await app.bringPdf(b.id, got.pages, file.version) : null, id = now && now !== "changed" ? now.id : null;
     adding = "";
     if (id && here) go(`papers/${id}`);
-    else if (!id) failed = got === "locked" ? tr`“${b.title}” is locked with a password, so it can’t be added.` : tr`“${b.title}” couldn’t be read, so nothing was added.`;
+    else if (!id) failed = now === "changed" ? tr`“${b.title}” changed in Calibre while it was being read, so nothing was added. Try again.` : got === "locked" ? tr`“${b.title}” is locked with a password, so it can’t be added.` : tr`“${b.title}” couldn’t be read, so nothing was added.`;
   }
 
   const fold = (s: string) => alike(s).normalize("NFD").replace(/\p{M}/gu, "").replace(/[’‘]/g, "'").toLowerCase();

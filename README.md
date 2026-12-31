@@ -351,7 +351,7 @@ The PDF opens as its real pages, in a tab, at the place you left it:
 
 - A PDF goes to the tab you add it from. Superbooks doesn't look up a document, so nothing is sent to doi.org.
 - **From Calibre** lists the books in Calibre that have a PDF and no EPUB. A click copies the PDF into Documents, with its title, authors, year and ISBN, and opens it. Nothing is looked up.
-- A document has a title, authors, a year and, for a book, an ISBN. It has no citation, isn't offered after `[@`, and isn't in **Export BibTeX**. `@` and `[[` still link to it.
+- A document has a title, authors, a year and, for a book, an ISBN. It has no citation, isn't offered after `[@`, and isn't in **Export BibTeX**. A note that cited it before it was moved still has it in its own BibTeX. `@` and `[[` still link to it.
 - **Move to Documents** and **Move to Papers**, in **Details**, keep its notes, highlights and links. A paper's journal and other details are kept too, for if you move it back.
 
 ### The text view
@@ -384,7 +384,7 @@ About the catalogue:
 - Each paper has its own notes. `@` and `[[` find papers from any note, and **Linked from** lists the notes that mention one.
 - **Copy** puts the citation on the clipboard in APA, Chicago or MLA, with its italics. Titles keep the capitals they came with, so APA's may need lowering.
 - **Export BibTeX** downloads every paper, or only the group you picked. Your notes on papers are in the library's **Export**, under **Notes and highlights**.
-- Papers are kept in `superbooks.db`, and their PDFs in `~/.superbooks/papers`. Superbooks doesn't download PDFs for you. To delete a paper, choose **Delete** beside it in the list or in its **Details**. **Undo** brings it back with its PDF, notes and highlights, until you leave the page. The PDF goes to `papers/.trash`.
+- Papers are kept in `superbooks.db`, and their PDFs in `~/.superbooks/papers`. Superbooks doesn't download PDFs for you. To delete a paper, choose **Delete** beside it in the list or in its **Details**. **Undo** brings it back with its PDF, notes and highlights, until you leave the page. If the same paper has been added again by then, delete that one first. The PDF goes to `papers/.trash`.
 
 ## Writing notes
 

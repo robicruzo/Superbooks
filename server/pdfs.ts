@@ -1,5 +1,5 @@
 /** The PDFs of papers, each with the text that was read from it: papers/schotter-2014.pdf and .json. */
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { byline, type Pages, type Paper } from "./papers";
 import type { Book } from "./types";
@@ -39,15 +39,24 @@ export class Pdfs {
   }
   async putText(id: string, pages: Pages) { await this.stage([[this.text(id), JSON.stringify(pages)]], ([text]) => { if (this.at(id)) renameSync(text!, this.text(id)); }); }
 
-  private move(id: string, from: string, to: string) {
-    for (const end of [".pdf", ".json"]) if (existsSync(join(from, id + end))) { mkdirSync(to, { recursive: true }); renameSync(join(from, id + end), join(to, id + end)); }
+  private move(from: string, to: string) {
+    for (const end of [".pdf", ".json"]) if (existsSync(from + end)) { mkdirSync(join(to, ".."), { recursive: true }); renameSync(from + end, to + end); }
   }
-  drop(id: string) {
+  private binned = (name: string) => join(this.dir, TRASH, name);
+  /** Moves a paper's PDF to the trash: under its own name when another takes its place, or with the key the paper was deleted by. */
+  drop(id: string, name = id) {
     // Not to be mixed with what was put in the trash before.
-    if (this.at(id)) for (const end of [".pdf", ".json"]) rmSync(join(this.dir, TRASH, id + end), { force: true });
-    this.move(id, this.dir, join(this.dir, TRASH));
+    if (this.at(id)) for (const end of [".pdf", ".json"]) rmSync(this.binned(name) + end, { force: true });
+    this.move(join(this.dir, id), this.binned(name));
   }
-  restore(id: string) { if (!this.at(id)) this.move(id, join(this.dir, TRASH), this.dir); }
+  restore(id: string, name = id) { if (!this.at(id)) this.move(this.binned(name), join(this.dir, id)); }
+  /** Finishes what was going on when Superbooks last stopped: the PDF of a paper that isn't here goes where its deletion looks for it. */
+  recover(here: (id: string) => boolean, key: (id: string) => string | undefined) {
+    for (const f of existsSync(this.dir) ? readdirSync(this.dir) : []) {
+      const id = f.match(/^([a-z0-9-]+)\.(pdf|json)$/)?.[1], name = id && !here(id) && key(id);
+      if (name && !existsSync(join(this.dir, TRASH, f.replace(id, name)))) try { this.move(join(this.dir, id), this.binned(name)); } catch (e) { console.error(`Papers: ${f}:`, e); }
+    }
+  }
 
   /** The paper in the shape of a book with a section for each page, which is what the search and the notes go by. */
   book(p: Paper): Book | null {

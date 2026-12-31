@@ -27,6 +27,9 @@ test("reads what Open Library sends", () => {
   for (const bad of [null, {}, { title: 3 }, "x"]) expect(fromLibrary(bad, isbn)).toBeNull();
   expect(fromLibrary({ title: "x", authors: "y", publishers: [null, { name: 4 }] }, isbn)!.found).toMatchObject({ authors: [], publisher: "" });
   expect([nameOf("Alexis de Tocqueville"), nameOf("World Bank"), nameOf("Plato")]).toEqual([{ family: "de Tocqueville", given: "Alexis" }, { family: "World Bank", given: "" }, { family: "Plato", given: "" }]);
+  // A comma says where the surname ends.
+  expect(["García Márquez, Gabriel", "Vargas Llosa, Mario", "Plaut, Martin", "de Tocqueville, Alexis"].map(nameOf)).toEqual([{ family: "García Márquez", given: "Gabriel" }, { family: "Vargas Llosa", given: "Mario" }, { family: "Plaut", given: "Martin" }, { family: "de Tocqueville", given: "Alexis" }]);
+  expect(nameOf("Martin Luther King, Jr.").family).not.toBe("Martin Luther King");
   expect(bibtex({ ...found, id: "a", added: 1, note: "" })).toContain(`  isbn = {${isbn}}`);
 });
 
@@ -56,7 +59,6 @@ test("looks one up without adding it, and keeps the ISBN of one that's added", a
   expect(paper).toMatchObject({ kind: "book", isbn });
   await put(`/api/papers/${paper.id}`, { ...paper, doc: true, title: "Corrected" });
   expect((await papers())[0]).toMatchObject({ title: "Corrected", doc: true, isbn });
-  await fetch(`${base}/api/papers/${paper.id}`, { method: "DELETE" });
   await put(`/api/papers/${paper.id}`, { ...paper, isbn: "nonsense" });
   expect((await papers())[0].isbn).toBeUndefined();
   expect(sent).toHaveLength(3);      // only when asked

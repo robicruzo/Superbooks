@@ -98,12 +98,20 @@ test("brings a book in with Calibre's title, authors and cover, and changes noth
 });
 
 test("a PDF without an EPUB goes to the documents, and changes nothing there", async () => {
-  const before = state(), pages = [[[700, "Rivers rise in spring."]]], put = (id: number, body: any = pages) => fetch(`${base}/api/calibre/${id}/pdf`, { method: "PUT", body: JSON.stringify(body) });
+  const before = state(), pages = [[[700, "Rivers rise in spring."]]], tag = async (id: number) => (await fetch(`${base}/api/calibre/${id}/pdf`)).headers.get("etag") ?? "";
+  const put = async (id: number, body: any = pages, version?: string) => fetch(`${base}/api/calibre/${id}/pdf`, { method: "PUT", headers: { "if-match": version ?? await tag(id) }, body: JSON.stringify(body) });
   // One with an EPUB belongs on the shelf, and a file that's gone or leads elsewhere isn't offered.
   expect((await list()).filter((b) => b.pdf).map((b) => b.title).sort()).toEqual(["A Report", "Not One"]);
   for (const id of [1, 2, 7]) { expect((await put(id)).status).toBe(404); expect((await fetch(`${base}/api/calibre/${id}/pdf`)).status).toBe(404); }
   expect([(await put(6, "x")).status, (await put(8)).status, await get("/api/papers")]).toEqual([400, 422, []]);
   expect(await (await fetch(`${base}/api/calibre/6/pdf`)).text()).toBe("%PDF-1.4 report");
+
+  // The text of one file isn't kept with another that took its place.
+  const old = await tag(6), file = [...new Bun.Glob("**/*.pdf").scanSync({ cwd: library, absolute: true })].find((f) => readFileSync(f, "utf8") === "%PDF-1.4 report")!, when = statSync(file);
+  writeFileSync(file, "%PDF-1.4 another");
+  for (const version of [old, ""]) expect((await put(6, pages, version)).status).toBe(409);
+  expect(await get("/api/papers")).toEqual([]);
+  writeFileSync(file, "%PDF-1.4 report"); utimesSync(file, when.atime, when.mtime);
 
   const { paper } = await (await put(6)).json() as any;
   // Its ISBN comes along, but nothing is looked up by it.

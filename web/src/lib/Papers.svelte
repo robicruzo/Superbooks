@@ -19,9 +19,9 @@
   $effect(() => { void docs; untrack(() => { query = said = ""; had = offer = null; picked = []; grouping = false; room = 50; added = 0; odd = []; }); });
 
   let busy = $state(false), said = $state(""), had = $state.raw<Paper | null>(null), field = $state<HTMLInputElement>();
-  let query = $state(""), room = $state(50), gone = $state.raw<Paper[]>([]);      // those just deleted, the last one first
+  let query = $state(""), room = $state(50), gone = $state.raw<{ paper: Paper; trash: string }[]>([]);      // those just deleted, the last one first
   let sorts = $state({ papers: localStorage.getItem("papers") ?? "added", documents: localStorage.getItem("documents") ?? "added" });
-  const by = $derived(sorts[docs ? "documents" : "papers"]), undoable = $derived(gone.find((p) => !!p.doc === docs));
+  const by = $derived(sorts[docs ? "documents" : "papers"]), undoable = $derived(gone.find(({ paper: p }) => !!p.doc === docs && !app.papers?.some((x) => x.id === p.id)));
 
   async function add(what: { doi: string } | Found): Promise<Paper | null> {
     if (busy) return null;
@@ -53,7 +53,6 @@
     e.preventDefault();
     if (!adding) { if (query.trim() && shown[0]) go(`papers/${shown[0].id}`); return; }
     const was = query;
-    gone = [];
     if (book) { void find(was); return; }
     if (await add({ doi: was }) && query === was) { query = ""; picked = []; }
     field?.focus();
@@ -73,7 +72,7 @@
   async function take(files: File[], onto?: Paper) {
     files = files.filter((f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name));
     if (reading || !files.length) return;
-    said = ""; had = null; gone = []; added = 0; odd = [];
+    said = ""; had = null; added = 0; odd = [];
     const trouble: typeof odd = [], doc = docs;
     let last = "";
     const { readPdf } = await import("./pdf");
@@ -113,7 +112,18 @@
     void take([...e.dataTransfer!.files], open && !open.pdf ? open : undefined);
   }
 
-  function drop(p: Paper) { const to = home; tabs.close(`papers/${p.id}`); app.dropPaper(p.id); gone = [p, ...gone]; go(to); }
+  async function drop(p: Paper) {
+    const to = home, now = await app.dropPaper(p.id);
+    said = typeof now === "string" ? now : "";
+    if (typeof now === "string") return;
+    tabs.close(`papers/${p.id}`);
+    if (now.trash) gone = [{ paper: p, trash: now.trash }, ...gone];
+    go(to);
+  }
+  async function undo({ paper, trash }: { paper: Paper; trash: string }) {
+    said = await app.undropPaper(paper.title, trash);
+    if (!said) gone = gone.filter((x) => x.trash !== trash);
+  }
 
   const surname = (p: Paper) => p.authors[0]?.family || p.authors[0]?.given || "";
   const plain = (s: string) => s.replace(/^(The|A|An) /, "");
@@ -198,7 +208,7 @@
             <div class="bar"><button class="button" disabled={busy} onclick={keep}>{tr`Add this book`}</button><button class="quiet" onclick={() => { offer = null; field?.focus(); }}>{tr`Cancel`}</button></div>
           </section>
         {/if}
-        {#if undoable}<p class="none" role="status">{tr`Deleted “${undoable.title}”.`} <button class="quiet" onclick={() => { const p = undoable!; app.putPaper(p); gone = gone.filter((x) => x !== p); }}>{tr`Undo`}</button></p>{/if}
+        {#if undoable}<p class="none" role="status">{tr`Deleted “${undoable.paper.title}”.`} <button class="quiet" onclick={() => void undo(undoable!)}>{tr`Undo`}</button></p>{/if}
         {#if grouping}
           <Tags papers onrename={(was, now) => { picked = picked.flatMap((g) => (g === was ? now ?? [] : g)); }} onclose={() => (grouping = false)} />
         {:else}
