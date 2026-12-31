@@ -272,7 +272,7 @@ It downloads about 1 GB. After that everything runs on your Mac, offline, and no
 - Click a sentence to go on from there. If you scroll away the page stays put, and the player has a link back.
 - The player at the bottom has pause, back one sentence, speed and a time to stop. `L` pauses and goes on too, and so do your keyboard's media keys.
 - It works by sentence, on slides and full screen too. `L` starts at the lit sentence, and the light moves with the voice. Step or click, and the voice goes there. It doesn't stop after paragraphs, but it does when you meet a goal. The voice passes over pictures and tables; step onto one and it waits until you press `L`. If you show a line at a time, the whole sentence shows while it's read.
-- `H` puts a color behind the sentence being read, by sentence, on slides and full screen. It's also in **Settings**, under **Listening**.
+- `H` puts a color on the line being read, by sentence, on slides and full screen. It moves down with the voice, and the rest of the sentence stays lit. It's also in **Settings**, under **Listening**.
 - `W` picks the first word of the paragraph you're on, and the voice waits. `←` and `→` go to another word, `↑` and `↓` to another sentence. `V` adds the word to your vocab, `S` fixes how it sounds, and `Tab` goes to the highlight colors. When you're done, or press `Esc`, the voice goes on from the very point where it stopped. A new sound counts from the next sentence. `W` works without the voice too.
 - At the end of a section it goes on to the next, introductions too, but not into notes, bibliographies or an index. Those have the button as well, if you want them. You can open other pages, or another book, while it reads.
 - Your place is kept as you listen, for reading as well.

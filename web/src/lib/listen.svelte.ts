@@ -1,5 +1,5 @@
 /** Reading aloud: a sentence after another, each a sound of its own, on to the next section. It goes on while you're on other pages. */
-import { following, script, type Line, type Said, type VoiceName, type VoiceState } from "../../../server/listen";
+import { following, places, script, type Line, type Said, type Timed, type VoiceName, type VoiceState } from "../../../server/listen";
 import type { Book } from "../../../server/types";
 import { shared } from "./half";
 import { tr } from "./lang";
@@ -34,7 +34,7 @@ class Listener {
 
   private audio: HTMLAudioElement | undefined;
   private clip: HTMLAudioElement | undefined;
-  private sounds = new Map<string, Promise<string>>();
+  private sounds = new Map<string, Promise<{ url: string; words: Timed }>>();
   private turn = 0;
   private skipped = 0;
   private hushed = false;      // paused here, to go on with another sentence
@@ -126,21 +126,30 @@ class Listener {
   }
 
   private on = "";      // the sentence the sound is of
+  private words: Timed = [];
+  /** The words of the sentence that's heard, which on the page is "text", and how far into it the voice is. */
+  heard(text: string): number {
+    const a = this.audio, now = a && this.on === this.key(this.section, this.n) ? a.currentTime : 0;
+    if (this.words !== this.found?.words || this.found.text !== text) this.found = { words: this.words, text, at: places(text, this.words) };
+    const { at } = this.found;
+    return at.length ? at.findLast(([, t]) => t <= now)?.[0] ?? 0 : a?.duration ? Math.floor(text.length * Math.min(now / a.duration, 0.99)) : 0;
+  }
+  private found: { words: Timed; text: string; at: [number, number][] } | undefined;
   private key = (section: string, n: number) => `${this.book?.id}/${encodeURIComponent(section)}/${n}`;
-  private sound(section: string, n: number): Promise<string> {
+  private sound(section: string, n: number): Promise<{ url: string; words: Timed }> {
     const key = this.key(section, n), kept = this.sounds.get(key);
     if (kept) return kept;
     const now = fetch(`/api/listen/${key}`).then(async (r) => {
       if (r.status === 422) throw new Skip();
       if (!r.ok) throw new Error(String(r.status));
-      return URL.createObjectURL(await r.blob());
+      return { words: JSON.parse(decodeURIComponent(r.headers.get("x-words") ?? "[]")), url: URL.createObjectURL(await r.blob()) };
     });
     now.catch(() => { if (this.sounds.get(key) === now) this.sounds.delete(key); });      // so it's asked for again
     this.sounds.set(key, now);
     return now;
   }
   private forget(but: string[] = []) {
-    for (const [key, sound] of this.sounds) if (!but.includes(key)) { this.sounds.delete(key); void sound.then((url) => URL.revokeObjectURL(url), () => { /* it never came */ }); }
+    for (const [key, sound] of this.sounds) if (!but.includes(key)) { this.sounds.delete(key); void sound.then(({ url }) => URL.revokeObjectURL(url), () => { /* it never came */ }); }
   }
   /** The places after this one. */
   private coming(): [string, number][] {
@@ -159,11 +168,12 @@ class Listener {
     if (!a.paused && a.src.startsWith("blob:")) { this.hushed = true; a.pause(); }
     const slow = setTimeout(() => { if (turn === this.turn) this.waiting = true; }, 300);
     try {
-      const url = await this.sound(section, n);
+      const { url, words } = await this.sound(section, n);
       if (turn !== this.turn) return;
       clearTimeout(slow);
       a.src = url;
       this.on = this.key(section, n);
+      this.words = words;
       a.defaultPlaybackRate = a.playbackRate = this.speed;
       this.waiting = false;
       await a.play();

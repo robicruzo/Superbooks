@@ -42,6 +42,35 @@ export function spoken(text: string): string {
 /** The same for two ways of writing a name that are said alike. */
 export const alike = (name: string) => bare(name).trim().toLowerCase();
 
+/** Words as they were said, each with when it begins, in seconds. */
+export type Timed = [word: string, at: number][];
+/** Where in a sentence those words are. One that's said in another way than it's written is passed over. */
+export function places(text: string, words: Timed): [place: number, at: number][] {
+  const flat = (s: string) => bare(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  let all = "", last = -1;
+  const from: number[] = [], begins: boolean[] = [];
+  let i = 0;
+  for (const c of text) {
+    const f = flat(c);
+    if (f) { for (let k = 0; k < f.length; k++) { from.push(i); begins.push(!k && last !== i - 1); } all += f; }
+    if (f || /[\p{M}’'ʿʾʻʼ]/u.test(c)) last = i + c.length - 1;
+    i += c.length;
+  }
+  const out: [number, number][] = [];
+  let at = 0;
+  for (const [word, time] of words) {
+    const w = flat(word);
+    if (!w) continue;
+    let to = all.indexOf(w, at);
+    // Right after the one before, it may be in the middle of a word: "n’t".
+    while (to > at && !begins[to]) to = all.indexOf(w, to + 1);
+    if (to < 0 || to > at + 40) continue;
+    out.push([from[to]!, time]);
+    at = to + w.length;
+  }
+  return out;
+}
+
 const quoted = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** The names replaced by how they sound, whatever their accents and capitals. The longest go first. */
 export function pronounced(text: string, said: Said[]): string {

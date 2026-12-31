@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serve } from "../server/index";
 import { replace, settle } from "../server/voice";
-import { following, pronounced, script, spoken } from "../server/listen";
+import { following, places, pronounced, script, spoken } from "../server/listen";
 import type { Book } from "../server/types";
 
 const p = (id: string, r: unknown[], more = {}) => ({ t: "p", id, page: 1, r, ...more });
@@ -65,6 +65,14 @@ test("names are said as they're written in the list", () => {
   expect(pronounced("As it was", [])).toBe("As it was");
 });
 
+test("the words that are heard are found on the page", () => {
+  const at = (text: string, words: string[]) => places(text, words.map((w, i) => [w, i])).map(([s, i]) => [text.slice(s).match(/^[^\s,.]+/)![0], i]);
+  expect(at("As the ʿulamāʾ of Dīn, don’t ask a tale.", ["As", "the", "ulama", "of", "deen", ",", "do", "n’t", "ask", "a", "tale", "."]))
+    .toEqual([["As", 0], ["the", 1], ["ʿulamāʾ".slice(1), 2], ["of", 3], ["don’t", 6], ["n’t", 7], ["ask", 8], ["a", 9], ["tale", 10]]);
+  expect(at("Argobba bahar sea", ["Argo", "bah", "bahar", "sea"])).toEqual([["Argobba", 0], ["bahar", 1], ["sea", 3]]);
+  expect(places("ሰላም", [["peace", 0]])).toEqual([]);
+});
+
 test("words like \"denied\" are made from the ones the dictionary has", async () => {
   // Stands in for the library's dictionary: it knows two words, and adds an ending as the library does.
   const p = Bun.spawn(["python3", "-I", "-c", `
@@ -89,7 +97,7 @@ let app: ReturnType<typeof serve>, base: string;
 const get = (path: string, init?: RequestInit) => fetch(base + path, init);
 const put = (path: string, body: unknown) => get(path, { method: "PUT", body: JSON.stringify(body) });
 const until = async (yes: () => boolean) => { for (let i = 0; i < 200 && !yes(); i++) await Bun.sleep(10); expect(yes()).toBe(true); };
-const kept = () => { try { return readdirSync(join(home, "audio", "demo")).length; } catch { return 0; } };
+const kept = () => { try { return readdirSync(join(home, "audio", "demo")).filter((f) => f.endsWith(".mp3")).length; } catch { return 0; } };
 const asked = () => { try { return readFileSync(join(home, "asked"), "utf8").trim().split("\n").map((l) => JSON.parse(l)); } catch { return []; } };
 
 beforeAll(() => {
@@ -117,13 +125,14 @@ for await (const line of console) {
   if (q.text.includes("SLOW")) await Bun.sleep(150);
   if (q.text.includes("MUTE")) { console.log(JSON.stringify({ id: q.id, error: "nothing to say" })); continue; }
   writeFileSync(q.to, q.voice + ": " + q.text);
-  console.log(JSON.stringify({ id: q.id, seconds: 1 }));
+  console.log(JSON.stringify({ id: q.id, seconds: 1, words: [["Émile", 0.5]] }));
 }
 `);
   chmodSync(join(bin, "python"), 0o755);
   writeFileSync(join(home, "voice", "ready.json"), "{}");
   const r = await get("/api/listen/demo/c1.1/3");
   expect(r.headers.get("content-type")).toBe("audio/mpeg");
+  expect(JSON.parse(decodeURIComponent(r.headers.get("x-words")!))).toEqual([["Émile", 0.5]]);
   expect(await r.text()).toBe("bf_emma: The Argobba came first.");
   await until(() => asked().some((q) => q.text === "Say BREAK now."));      // as far as the next section, where it stops
   expect(asked().map((q) => q.text)).toEqual(["The Argobba came first.", "Then others came.", "The Long Road.", "Aside.", "In a box.", "More.", "Say BREAK now."]);
@@ -181,7 +190,7 @@ test("two tabs add words without losing each other's", async () => {
 });
 
 test("audio that's cleared while it's made is heard, but doesn't come back", async () => {
-  const slow = structuredClone(book), dir = join(home, "books", "slow"), audio = () => { try { return readdirSync(join(home, "audio", "slow")).length; } catch { return 0; } };
+  const slow = structuredClone(book), dir = join(home, "books", "slow"), audio = () => { try { return readdirSync(join(home, "audio", "slow")).filter((f) => f.endsWith(".mp3")).length; } catch { return 0; } };
   slow.id = "slow";
   slow.chapters = [{ ...slow.chapters[0]!, epigraph: null, sections: [{ id: "c1.1", title: "SLOW one", page: 1, blocks: [p("a", [["SLOW two. SLOW three. SLOW four. SLOW five.", ""]])] as any }] }];
   mkdirSync(dir); writeFileSync(join(dir, "book.json"), JSON.stringify(slow));

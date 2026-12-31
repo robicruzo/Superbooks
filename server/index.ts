@@ -665,7 +665,7 @@ export function serve(port: number, home = defaultHome()) {
 
   /** The voice and its settings, and a sentence of a section. */
   async function aloud(req: Request, kind: string, id: string, item: string, n: string): Promise<Response> {
-    const sound = (what: Bun.BodyInit) => new Response(what, { headers: { "content-type": "audio/mpeg", "x-content-type-options": "nosniff", "cache-control": "no-store" } });
+    const sound = (what: Bun.BodyInit, more = {}) => new Response(what, { headers: { ...more, "content-type": "audio/mpeg", "x-content-type-options": "nosniff", "cache-control": "no-store" } });
     if (kind === "voice" && !id) {
       if (req.method === "GET") return json(voice.state());
       if (req.method !== "PUT") return json({ error: "Not found" }, 404);
@@ -688,8 +688,8 @@ export function serve(port: number, home = defaultHome()) {
         return typeof b?.text === "string" && b.text.length <= 300 ? sound(await voice.try(b.text)) : json({ error: "Bad request" }, 400);
       }
       if (kind === "listen" && req.method === "GET" && /^[\w-]+$/.test(id) && !epubs.has(id) && /^\d{1,6}$/.test(n)) {
-        const book = await load(id), file = book && await voice.read(book, item, Number(n));
-        if (file) return sound(file);
+        const book = await load(id), read = book && await voice.read(book, item, Number(n));
+        if (read) return sound(read.sound, { "x-words": encodeURIComponent(JSON.stringify(read.words)) });
       }
     } catch (e) {
       if (e instanceof Silent) return json({ problem: "silent" }, 422);

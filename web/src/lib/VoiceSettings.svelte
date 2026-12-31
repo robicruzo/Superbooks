@@ -63,9 +63,9 @@
   <button class="quiet" onclick={() => hear(voice.voice)}>{tr`Play a sample`}</button>
 </fieldset>
 <fieldset class="choice">
-  <legend>{tr`Color on the sentence being read`} <kbd>H</kbd></legend>
+  <legend>{tr`Color on the line being read`} <kbd>H</kbd></legend>
   {#each [[false, tr`Off`], [true, tr`On`]] as const as [is, name] (is)}<label><input type="radio" name="tint" value={is} checked={app.tint === is} onchange={() => app.setTint(is)} />{name}</label>{/each}
-  <p>{tr`By sentence, on slides and full screen. The page itself always has it.`}</p>
+  <p>{tr`By sentence, on slides and full screen, it moves down line by line with the voice. The rest of the sentence stays lit.`}</p>
 </fieldset>
 <fieldset class="choice said">
   <legend>{tr`How words are said`}</legend>

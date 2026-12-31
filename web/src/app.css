@@ -868,6 +868,8 @@ textarea::placeholder { color: var(--soft); }
 ::highlight(now) { color: var(--ink); }
 .pic::highlight(now) { color: transparent; }
 .goal.still { opacity: 0; }
+/* Or what's selected would be as faint as the rest, even where it's lit. Hidden text stays hidden. */
+.focusing:not(.redacted) article ::selection { color: var(--ink); background: light-dark(#0064e640, #6ea0ff66); }
 /* A word chosen with the keys, which shows even where the rest is hidden. */
 .wording article ::selection { color: var(--paper); background: var(--plum); }
 .wording .pop kbd { padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; font: 13px/1.4 var(--sans); }
@@ -1212,7 +1214,8 @@ nav.listing button[aria-current] { color: var(--plum); }
 @media (max-width: 520px) { .vocab { padding: 32px 20px 80px; } .pop.word-pop { width: min(380px, 92vw); } }
 
 /* Reading aloud */
-::highlight(heard), ::highlight(voice) { background-color: color-mix(in srgb, var(--plum) 20%, transparent); }
+::highlight(heard) { background-color: color-mix(in srgb, var(--plum) 20%, transparent); }
+::highlight(voice) { background-color: color-mix(in srgb, var(--plum) 34%, transparent); }
 .player { position: fixed; inset: auto 0 0; z-index: 12; display: flex; align-items: center; gap: 4px 16px; min-height: 64px; padding: 8px 24px; border-top: 1px solid var(--line); background: var(--raised); font: 15px/1.4 var(--sans); }
 body:has(.shell:not(.focusing)) .player { left: 290px; }
 body:has(.player) { padding-bottom: 64px; }

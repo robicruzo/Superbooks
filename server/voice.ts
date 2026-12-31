@@ -4,12 +4,13 @@
  *        ready.json          written last, so that half a voice isn't taken for one
  *        samples/            each voice saying the same sentence
  *  voice.json                the voice you chose, and how names are said
- *  audio/<book>/<sha>.mp3    each sentence that's been read, by its words and its voice */
+ *  audio/<book>/<sha>.mp3    each sentence that's been read, by its words and its voice
+ *              <sha>.json    when each of its words begins */
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { alike, following, pronounced, script, spoken, VOICES, type Choice, type Line, type Said, type VoiceName, type VoiceState } from "./listen";
+import { alike, following, pronounced, script, spoken, VOICES, type Choice, type Line, type Said, type Timed, type VoiceName, type VoiceState } from "./listen";
 import type { Book } from "./types";
 
 const WORKER = join(import.meta.dir, "..", "importer", "voice.py");
@@ -47,7 +48,7 @@ export const voiceEnv = (dir: string, online = false) => ({ PATH: process.env.PA
 /** The program that speaks, started when it's first needed. One sentence at a time. */
 export class Speaker {
   private p: Bun.Subprocess<"pipe", "pipe", "pipe"> | null = null;
-  private asked = new Map<number, { done: () => void; fail: (e: Error) => void }>();
+  private asked = new Map<number, { done: (words: Timed) => void; fail: (e: Error) => void }>();
   private n = 0;
   private idle: Timer | undefined;
   constructor(private dir: string) {}
@@ -64,8 +65,8 @@ export class Speaker {
         const lines = (rest + text.decode(bytes, { stream: true })).split("\n");
         rest = lines.pop()!;
         for (const line of lines) {
-          const said = JSON.parse(line) as { id?: number; error?: string }, job = this.asked.get(said.id ?? -1);
-          if (said.error) job?.fail(new Silent(said.error)); else job?.done();
+          const said = JSON.parse(line) as { id?: number; error?: string; words?: Timed }, job = this.asked.get(said.id ?? -1);
+          if (said.error) job?.fail(new Silent(said.error)); else job?.done(said.words ?? []);
         }
       }
     })().catch(() => p.kill("SIGKILL")).then(() => Promise.all([p.exited, heard])).then(() => {
@@ -75,12 +76,12 @@ export class Speaker {
     });
     return p;
   }
-  async say(text: string, voice: VoiceName, rest: number, to: string): Promise<void> {
+  async say(text: string, voice: VoiceName, rest: number, to: string): Promise<Timed> {
     clearTimeout(this.idle);
     const p = this.p ?? this.start(), id = ++this.n;
     let late: Timer | undefined;
     try {
-      await new Promise<void>((done, fail) => {
+      return await new Promise<Timed>((done, fail) => {
         this.asked.set(id, { done, fail });
         late = setTimeout(() => { fail(new Error("The voice took too long")); this.stop(); }, LIMIT);
         p.stdin.write(`${JSON.stringify({ id, text, voice, rest, to })}\n`);
@@ -100,6 +101,7 @@ export class Speaker {
   }
 }
 
+export interface Sound { sound: Blob; words: Timed }
 /** "since": how often the audio had been cleared when it was asked for. */
 interface Job { book: string; line: Line; voice: VoiceName; said: Said[]; since: string }
 
@@ -107,7 +109,7 @@ export class Voice {
   readonly dir: string;
   private audio: string;
   private speaker: Speaker;
-  private making = new Map<string, Promise<Blob>>();
+  private making = new Map<string, Promise<Sound>>();
   private line: Promise<unknown> = Promise.resolve();
   private wanted = 0;      // sentences somebody is waiting for
   private ahead: Job[] = [];
@@ -158,7 +160,7 @@ export class Voice {
   }
 
   /** One sentence of a section, made now if it hasn't been. The ones after it follow. */
-  async read(book: Book, section: string, n: number): Promise<Blob | null> {
+  async read(book: Book, section: string, n: number): Promise<Sound | null> {
     const lines = this.lines(book, section), line = lines[n];
     if (!line) return null;
     const { voice, said } = this.choice, since = this.since(book.id), job = (line: Line): Job => ({ book: book.id, line, voice, said, since });
@@ -188,20 +190,23 @@ export class Voice {
     this.line = now.catch(() => { /* whoever asked is told */ });
     return now;
   }
-  private make(job: Job): Promise<Blob> {
+  private make(job: Job): Promise<Sound> {
     const { text, file } = this.file(job);
-    if (existsSync(file)) return Promise.resolve(Bun.file(file));
+    const times = file.replace(/mp3$/, "json");
+    // One kept from before its words were timed is made again.
+    if (existsSync(file) && existsSync(times)) return Bun.file(times).json().catch(() => []).then((words) => ({ sound: Bun.file(file), words }));
     const going = this.making.get(file);
     if (going) return going;
     const now = this.next(async () => {
       if (this.closed) throw new Error("Superbooks is stopping");
       const part = join(this.dir, "making.mp3");
-      await this.speaker.say(text, job.voice, job.line.rest, part);
+      const words = await this.speaker.say(text, job.voice, job.line.rest, part);
       // Cleared meanwhile: whoever waits for it hears it, but it isn't kept.
-      if (job.since !== this.since(job.book)) return new Blob([await Bun.file(part).arrayBuffer()]);
+      if (job.since !== this.since(job.book)) return { sound: new Blob([await Bun.file(part).arrayBuffer()]), words };
       mkdirSync(join(this.audio, job.book), { recursive: true });
+      writeFileSync(times, JSON.stringify(words));
       renameSync(part, file);
-      return Bun.file(file);
+      return { sound: Bun.file(file), words };
     }).finally(() => this.making.delete(file));
     this.making.set(file, now);
     return now;

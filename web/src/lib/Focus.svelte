@@ -167,12 +167,32 @@
     } else for (const el of step.els) el.classList.add("now");
     if (screen && (step.kind === "sentence" || step.kind === "back")) { step.p.classList.add("said"); step.p.classList.toggle("ended", step.kind === "back" || closes(step)); step.p.classList.toggle("closing", step.slide?.n === step.slide?.of); step.p.classList.toggle("split", (step.slide?.of ?? 1) > 1); }
     for (const el of step.slide?.els ?? []) if (el !== step.p) el.classList.add("now");
-    if (app.tint && voiced()) CSS.highlights?.set("voice", new Highlight(r));
+    heard();
     return r;
   }
 
+  /** A color on the line that's being read, or the part of it that's in the sentence. It moves down with the voice. */
+  let rowsOf: { step: Step; el: HTMLElement; rows: [number, number][]; on: number } | undefined;
+  function heard() {
+    if (!app.tint || !now || !voiced() || app.clear) return;
+    const step = now, line = listener.line, kept = rowsOf?.step === step && rowsOf.el.isConnected && CSS.highlights?.has("voice") ? rowsOf : undefined;
+    const el = kept?.el ?? step.els.map((x) => (x.matches(".text") ? x : x.querySelector<HTMLElement>(":scope > .text[data-b]"))).find((x) => x);
+    if (!line?.e || !el || el.dataset.b !== line.b) { if (!kept) CSS.highlights?.set("voice", new Highlight(range(step))); return; }
+    const text = masked(el), rows = kept?.rows ?? lines(el, line.s, line.e), at = line.s + listener.heard(text.slice(line.s, line.e));
+    const on = Math.max(0, rows.findLastIndex(([s]) => s <= at)), [s, e] = rows[on] ?? [line.s, line.e];
+    if (kept?.on === on) return;
+    rowsOf = { step, el, rows, on };
+    CSS.highlights?.set("voice", new Highlight(stretch(el, s, s + text.slice(s, e).trimEnd().length)));
+  }
+  $effect(() => {
+    if (!app.tint || !listener.playing) return;
+    const often = setInterval(heard, 80);
+    return () => clearInterval(often);
+  });
+
   /** Text at the size of the slides, or smaller if what's on this one is too tall for the screen. A long table stays large enough to read, and the key moves down it. */
   function fit() {
+    rowsOf = undefined;
     if (full) { article.style.setProperty("--zoom", String(size)); if (now && lined()) light(now); }
     if (!slides) return;
     const zoom = Math.min(innerWidth * 0.85 / 660, innerHeight / 500) * size, room = innerHeight - 168;
