@@ -38,28 +38,29 @@ const into = (mark: string): Run => (view, from, to) => view.dispatch(turn(view.
 
 const newRule: Run = (view, from, to) => { place(view, from, to, "---", 4); };
 /** Where a new note's link will go. What was typed stays there until the note is made, and moves with the text around it. */
-interface Place { from: number; to: number; typed: string }
-const begin = StateEffect.define<Place | null>();
-export const making = StateField.define<Place | null>({
-  create: () => null,
-  update(at, t) {
-    if (at && t.docChanged) at = { ...at, from: t.changes.mapPos(at.from, 1), to: t.changes.mapPos(at.to, -1) };
-    for (const e of t.effects) if (e.is(begin)) at = e.value;
-    // It was undone, or written over.
-    return at && t.state.sliceDoc(at.from, at.to) === at.typed ? at : null;
+interface Place { id: number; from: number; to: number; typed: string }
+const begin = StateEffect.define<Place>(), end = StateEffect.define<number>();
+let count = 0;
+export const making = StateField.define<Place[]>({
+  create: () => [],
+  update(all, t) {
+    if (t.docChanged) all = all.map((at) => ({ ...at, from: t.changes.mapPos(at.from, 1), to: t.changes.mapPos(at.to, -1) }));
+    for (const e of t.effects) if (e.is(begin)) all = [...all, e.value]; else if (e.is(end)) all = all.filter((at) => at.id !== e.value);
+    // The others were undone, or written over.
+    return all.filter((at) => t.state.sliceDoc(at.from, at.to) === at.typed);
   },
 });
 const link = (make: NewNote): Run => (view, from, to) => {
-  const place = { from, to, typed: view.state.sliceDoc(from, to) };
-  let at: Place | null | undefined;
+  const id = ++count, place = { id, from, to, typed: view.state.sliceDoc(from, to) };
+  let at: Place | undefined;
   closeCompletion(view);
   view.dispatch({ effects: begin.of(place) });
-  void make(() => view.dom.isConnected && !!(at = view.state.field(making, false))).then((made) => {
-    if (!made) { if (view.dom.isConnected) view.dispatch({ effects: begin.of(null) }); return; }
+  void make(() => view.dom.isConnected && !!(at = view.state.field(making, false)?.find((p) => p.id === id))).then((made) => {
+    if (!made) { if (view.dom.isConnected) view.dispatch({ effects: end.of(id) }); return; }
     const insert = `[${made.name.replace(/[[\]\\]/g, "\\$&")}](${made.to})`, { head } = view.state.selection.main;
     view.dispatch({
       changes: { from: at!.from, to: at!.to, insert }, selection: head === at!.to ? { anchor: at!.from + insert.length } : undefined,
-      effects: begin.of(null), userEvent: "input.complete", annotations: isolateHistory.of("full"),
+      effects: end.of(id), userEvent: "input.complete", annotations: isolateHistory.of("full"),
     });
     made.open();
   });

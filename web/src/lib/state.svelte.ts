@@ -6,7 +6,7 @@ import type { Word } from "../../../server/words";
 import { TAGS } from "../../../server/address";
 import { left, nothing, pace } from "../../../server/pace";
 import { Clock } from "./clock";
-import { Queue } from "./queue";
+import { passing, Queue } from "./queue";
 import { recallKey } from "./recall";
 
 export const COLORS = ["yellow", "blue", "green", "orange"] as const;
@@ -49,7 +49,7 @@ class App {
   recast = async (_what: "cut" | "join", _sections: string[]): Promise<void> => {};
   into = "";      // the folder it was brought to
   /** What Calibre's catalogue is showing. */
-  catalogue = $state({ query: "", all: false, fresh: false, by: "added", page: 1 });
+  catalogue = $state({ query: "", all: false, fresh: false, by: "added", page: 1, y: 0 });
   error = $state("");
   unsaved = $state(false);
   stuck = $state(false);      // the server won't take something you wrote
@@ -231,17 +231,19 @@ class App {
   }
   /** Deletes the open book with everything written in it, and goes to the library, where it can be undone. Returns what went wrong, if anything did. */
   async dropBook(id: string): Promise<string> {
+    const mine = (url: string) => url.split("/")[3] === id && !/^\/api\/(papers|vault)\//.test(url);
     const title = short(this.book!), failed = tr`This couldn’t be deleted. Check that Superbooks is running, then try again.`;
     try {
       this.clock.end();
       await queue.flush();      // so that undoing it brings back the last of it too
       if (this.unsaved) return failed;
+      if (queue.owes(mine)) return tr`Something you wrote in this book couldn’t be saved, so the book wasn’t deleted. Shorten it or copy it elsewhere, then try again.`;
       const r = await fetch(`/api/books/${id}`, { method: "DELETE" });
       if (!r.ok) return failed;
       const { trash } = await r.json();
       this.clock.drop();
       flushSync(() => { history.pushState(null, "", "#/"); this.route = []; });
-      queue.forget((url) => url.split("/")[3] === id && !url.startsWith("/api/papers/"));
+      queue.forget(mine);
       this.gone = { title, trash };
       return "";
     } catch { return failed; }
@@ -531,8 +533,7 @@ export const queue: Queue = new Queue({
   },
 });
 export const save = (url: string, body: unknown, wait?: number, then?: (answer: any) => void) => {
-  // Nothing is kept about a book that isn't on the shelf yet.
-  if (!/^\/api\/\w+\/import-/.test(url)) queue.save(url, body, wait, then);
+  if (!passing(url)) queue.save(url, body, wait, then);
 };
 /** What's still to be saved at an address. */
 export const waiting = queue.waiting;

@@ -83,6 +83,11 @@ norm = lambda t: "".join(re.findall(r"[^\W_]+", (t or "").casefold()))
 letters = lambda t: re.sub(r"\s+", "", (t or "").replace("\xad", ""))
 
 
+def equation(el):
+    """The signs of an equation. The same can be there twice, once more as the source it was made from."""
+    return words("".join(t for t in el.xpath('.//text()[not(ancestor::*[starts-with(local-name(), "annotation")])]')))
+
+
 # ---- looks
 
 def sheet(css):
@@ -140,7 +145,7 @@ class Item:
     """One paragraph, picture or table, in the order of the book."""
     def __init__(self, what, page, path="", chars=None, **more):
         self.what, self.page, self.path, self.chars = what, page, path, chars or []
-        self.ids, self.sig, self.kind, self.level, self.quote, self.into, self.mk, self.took = [], "", "body", 9, 0, 0, None, ""
+        self.ids, self.sig, self.kind, self.level, self.quote, self.into, self.mk = [], "", "body", 9, 0, 0, None
         self.note = self.head = self.hang = self.center = self.right = self.gap = self.explicit = self.more = False
         self.size, self.box, self.key = 1, None, None
         self.__dict__.update(more)
@@ -161,13 +166,16 @@ class Pages:
         self.spine = [self.manifest.get(r.get("idref"), (None, None))[0] for r in self.opf.iter("{*}itemref")]
         self.nav = next((n for n, i in self.manifest.values() if "nav" in i.get("properties", "").split()), None)
         self.pending, self.gap = [], False
+        self.unread = self.moved = 0
         for n, name in enumerate(self.spine):
-            if name and name in self.names and name not in self.starts and name != self.nav: self.page(n, name)
+            if name and (name in self.starts or name == self.nav): continue
+            if name in self.names: self.page(n, name)
+            else: self.unread += 1
 
     def page(self, n, name):
         tree = html(self.z, name); self.starts[name] = len(self.items); self.pending = []
         body = tree.find("body") if tree is not None else None
-        if body is None: return
+        if body is None: self.unread += 1; return
         sheets = []
         for a in tree.iter("link", "style"):
             if a.tag == "style": sheets.append(sheet(a.text or "")); continue
@@ -188,7 +196,8 @@ class Pages:
         """Every word on the page, read without any of what follows, to compare with."""
         out = []
         def walk(e):
-            if not isinstance(e.tag, str) or e.tag in SKIP or e.tag in ("svg", "math") or self.hidden(e): return
+            if not isinstance(e.tag, str) or e.tag in SKIP or e.tag == "svg" or self.hidden(e): return
+            if e.tag == "math": out.append(equation(e)); return
             out.append(e.text or "")
             for c in e: walk(c); out.append(c.tail or "")
         walk(el)
@@ -254,7 +263,8 @@ class Pages:
         ids = [i for i in (el.get("id"), el.get("name") if el.tag == "a" else None) if i]
         out = [(None, "id", i) for i in ids]
         if el.tag == "br": return [*out, ("\n", marks, link)]
-        if el.tag in ("img", "image", "svg", "math"): return [*out, (None, "pic", el)]
+        if el.tag == "math": return [*out, (equation(el), marks, link)]
+        if el.tag in ("img", "image", "svg"): return [*out, (None, "pic", el)]
         inner = self.looks.marks(el, marks)
         if el.tag == "a" and el.get("href"): link = (el.get("href"), "noteref" in f"{el.get('role', '')} {el.get('epub:type', '')}")
         if el.text: out += self.inline(el.text, inner, link)
@@ -271,6 +281,9 @@ class Pages:
             if el.tag == "p" and not len(self.items) == self.starts[self.name]: self.gap = True
             return
         path = self.root.getpath(el); look = self.looks.of(el)
+        # Pictures go below the words, so one that has words after it moves.
+        words_at = max((n for n, x in enumerate(got) if x[0] and x[0].strip()), default=-1)
+        self.moved += sum(1 for n, x in enumerate(got) if x[0] is None and x[1] == "pic" and n < words_at)
         if chars:
             tag, row = el.tag, self.rows.get((self.n, path), {})
             i = self.add(Item("text", self.n, path, chars, sig=c["sig"], quote=c["quote"], into=max(0, len(c["lists"]) - 1), size=size(look.get("font-size"))))
@@ -294,10 +307,6 @@ class Pages:
         for p in pics: self.picture(p, path)
 
     def picture(self, el, path):
-        if el.tag == "math":
-            text = words("".join(el.itertext()))
-            if text: self.add(Item("text", self.n, path, [(text, ((), ()))], sig="math", said=None, cues="")); self.items[-1].took = "math"
-            return
         images = [el] if el.tag != "svg" else list(el.iter("{*}image", "image"))
         for im in images:
             src = im.get("src") or im.get("href") or im.get("xlink:href") or im.get("{http://www.w3.org/1999/xlink}href") or ""
@@ -738,11 +747,11 @@ class Maker:
                 "answers": {}, "answersIntro": [], **({"terms": self.terms} if self.terms else {}), "chapters": chapters, "start": start}
         cover = self.cover(book)
         (self.out / "book.json").write_text(json.dumps(book, ensure_ascii=False, separators=(",", ":")))
-        (self.out / "source.json").write_text(json.dumps({"blocks": self.source, "text": self.compare(), "pictures": self.lost, "look": self.look(book), "parts": self.parts, "items": len(self.items), "cover": cover, "language": self.meta("language")}, ensure_ascii=False, separators=(",", ":")))
+        (self.out / "source.json").write_text(json.dumps({"blocks": self.source, "text": self.compare(), "pictures": self.lost, "look": self.look(book), "parts": self.parts, "items": len(self.items), "unread": self.pages.unread, "moved": self.pages.moved, "cover": cover, "language": self.meta("language")}, ensure_ascii=False, separators=(",", ":")))
 
     def leave(self, i):
         """What was removed on purpose isn't missing."""
-        if i.what == "text" and i.took != "math": self.dest.append(i.text)
+        if i.what == "text": self.dest.append(i.text)
         elif i.what == "table": self.dest += ["".join(ch for ch, _ in c) for r in i.rows for c in r]
 
     def titled(self, section, heads):
@@ -787,7 +796,7 @@ class Maker:
                 put("table", n, to, rows=[[self.runs(c, n) for c in r] for r in i.rows], lay=i.lay, **({"hd": i.hd} if i.hd else {}))
                 self.dest += ["".join(ch for ch, _ in c) for r in i.rows for c in r]; n = to; continue
             text, chars, more, t = i.text, i.chars, {}, "p"
-            if i.took != "math": self.dest.append(text)
+            self.dest.append(text)
             kind = i.kind
             if kind in ("heading", "subheading"):
                 t = "h2" if kind == "heading" and i.level == levels[0] else "h3"; chars = flat(chars)

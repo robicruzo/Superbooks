@@ -110,6 +110,10 @@ export interface Imported {
   text?: { same: boolean; missing: number; added: number };
   /** Pictures that couldn't be read. */
   lost?: number;
+  /** Files of the EPUB that weren't there or couldn't be read, and pictures that stood among words and are now below them. */
+  unread?: number; moved?: number;
+  /** Which version of the preview this is. Sent along with a change, so that nothing is changed or added that wasn't seen. */
+  seen?: string;
   /** Read by its markup alone. */
   plain?: boolean;
   /** The sections whose title is in the text, and not only in the contents. */

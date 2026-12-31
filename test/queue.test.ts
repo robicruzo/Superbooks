@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serve } from "../server/index";
 import { blankPaper } from "../server/papers";
-import { Queue } from "../web/src/lib/queue";
+import { passing, Queue } from "../web/src/lib/queue";
 
 // The page's queue and the real server, with a network between them that can be slow, lose things or go down.
 const home = mkdtempSync(join(tmpdir(), "superbooks-")), dir = join(home, "notes");
@@ -316,4 +316,20 @@ test("what's typed while a note is renamed has a draft, and follows it", async (
   release();
   expect(await a.q.flush()).toBe(true);
   expect([file("Early"), file("Late"), file("Late (other copy)"), drafts.size]).toEqual([null, "one two", null, 0]);
+});
+
+test("a refused note is still owed to its book, and nothing to another", async () => {
+  const kept = new Map<string, string>();
+  const q = new Queue({ by: "t", fetch: async () => new Response("{}", { status: 400 }), drafts: { get: (k) => kept.get(k) ?? null, set: (k, v) => void kept.set(k, v), remove: (k) => void kept.delete(k), keys: () => [...kept.keys()] },
+    on: { state() {}, refused() {}, step() {}, kept() {}, recovered() {}, stale() {} } });
+  q.save("/api/notes/a/1", { body: "typed" }, 0);
+  q.save("/api/last/b/1", {}, 0);
+  expect(await q.flush()).toBe(false);
+  expect(["a", "b"].map((id) => q.owes((url) => url.split("/")[3] === id))).toEqual([true, false]);
+});
+
+test("only a book that's being previewed keeps nothing", () => {
+  const id = `import-${crypto.randomUUID().slice(0, 13)}`;
+  expect([`/api/notes/${id}/c1`, `/api/last/${id}/1.1`, `/api/star/${id}`].map(passing)).toEqual([true, true, true]);
+  expect(["/api/vault/import-notes", `/api/vault/${id}`, "/api/vault/import-x%2Fa", "/api/notes/book-import-x/1", "/api/papers/import-2020/note"].map(passing)).toEqual([false, false, false, false, false]);
 });

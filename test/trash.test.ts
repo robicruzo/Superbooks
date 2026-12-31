@@ -69,3 +69,23 @@ test("only a book on the shelf can be deleted, and only one in the trash restore
   for (const restore of [null, "", "..", "../books/b", "zz"]) expect(await send("PUT", "books", { restore })).toBe(404);
   expect(await ids()).toEqual(["a", "b"]);
 });
+
+test("one that was cut short is finished or undone the next time", async () => {
+  const run = (home: string, code: string) => Bun.spawnSync(["bun", "-e", `import { Store } from "./server/store"; import { Trash } from "./server/trash"; const home = ${JSON.stringify(home)}, shelf = home + "/books", store = new Store(home), trash = new Trash(home, store); ${code}`]).stdout.toString().trim();
+  // It stops as a deleted book leaves the shelf or its notes go, and as one comes back.
+  for (const [name, code, there] of [
+    ["before it's moved", `store.written = () => process.exit(); trash.drop(shelf, "a")`, true],
+    ["before it's forgotten", `store.forget = () => process.exit(); trash.drop(shelf, "a")`, false],
+    ["before its notes are back", `const name = trash.drop(shelf, "a"); store.putBack = () => process.exit(); trash.restore(shelf, name)`, true],
+  ] as const) {
+    const home = mkdtempSync(join(tmpdir(), "superbooks-crash-"));
+    mkdirSync(join(home, "books", "a"), { recursive: true });
+    run(home, `store.putNote("a", "1", "My note"); ${code}`);
+    const now = JSON.parse(run(home, `trash.recover(shelf); console.log(JSON.stringify(store.saved("a").notes))`));
+    expect([name, existsSync(join(home, "books", "a")), now]).toEqual([name, there, there ? { 1: "My note" } : {}]);
+    expect(existsSync(join(home, "books", "a", "written.json"))).toBe(false);
+    if (there) run(home, `trash.drop(shelf, "a")`);
+    expect(JSON.parse(run(home, `trash.restore(shelf, "a"); console.log(JSON.stringify(store.saved("a").notes))`))).toEqual({ 1: "My note" });
+    rmSync(home, { recursive: true });
+  }
+});

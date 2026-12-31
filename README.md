@@ -90,7 +90,7 @@ Any other EPUB can be added [from the shelf](#adding-an-epub-from-the-shelf). An
 
 ## Adding an EPUB from the shelf
 
-Press `A` on the shelf, click **Add book**, or drop an EPUB on the page. It opens as it will look in the reader, under a bar with its title, author and folder. `⌘↵` adds it. Nothing joins your library before that, and your EPUB file isn't changed. An EPUB you leave without adding waits on the shelf for a week.
+Press `A` on the shelf, click **Add book**, or drop an EPUB on the page. It opens as it will look in the reader, under a bar with its title, author and folder. `⌘↵` adds it. Nothing joins your library before that, and your EPUB file isn't changed. An EPUB you leave without adding waits on the shelf until a week after you last opened it. If files are missing from it, or a picture had to move below its paragraph, the bar says so.
 
 To leave out what you don't need, such as the title page or the contents, point at a chapter or section in the sidebar and click its ×. The × on a chapter removes all of it. Notes and the EPUB's cover still work when their pages are removed, and `⌘Z` brings a section back.
 

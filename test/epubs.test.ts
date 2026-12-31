@@ -1,8 +1,9 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
+import { Epubs } from "../server/epubs";
 import { serve } from "../server/index";
 import type { Book, Imported } from "../server/types";
 import { zip } from "../server/zip";
@@ -377,4 +378,77 @@ test("makes one page of the sections that are chosen, and takes it apart again",
   expect((await book()).chapters[0]!.sections.map((s) => s.id)).toEqual(["c1.2", "c1.4", "c1.5"]);
   expect((await (await join("c1.2", "c1.4", "c1.5")).json() as any).now.text.same).toBe(true);
   expect(shape(await book())[0]).toEqual(["Chapter 1", "c1.2 Chapter 1: 2|Words of 2.|4|Words of 4.|5|Words of 5."]);
+});
+
+test("says which files are missing, and what moved", async () => {
+  const whole = await bring(await epub({ "one.xhtml": page("<h1>Chapter 1</h1><p>Here.</p>") }));
+  expect([whole.unread, whole.moved]).toEqual([0, 0]);
+  const book = await epub({ "one.xhtml": page(`<h1>Chapter 1</h1><p>Left <img src="a.png" alt="A sign"/> right.</p><p>Last.<img src="a.png" alt="A sign"/></p>`), "two.xhtml": "" }, { more: { "OEBPS/a.png": PNG } });
+  const dir = mkdtempSync(join(home, "zip-")), file = join(dir, "a.epub");
+  writeFileSync(file, new Uint8Array(await (await epub({ "one.xhtml": page("<p>Here.</p>"), "two.xhtml": page("<p>Gone.</p>") })).arrayBuffer()));
+  expect(Bun.spawnSync(["zip", "-dq", file, "OEBPS/two.xhtml"]).exitCode).toBe(0);
+  expect((await bring(new Blob([readFileSync(file)]))).unread).toBe(1);
+  const i = await bring(book);
+  expect([i.unread, i.moved]).toEqual([1, 1]);
+});
+
+test("keeps an equation where it stands", async () => {
+  const math = `<math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">x=1</annotation></semantics></math>`;
+  const i = await bring(await epub({ "one.xhtml": page(`<h1>Chapter 1</h1><p>If ${math}, then stop.</p><p>${math}</p>`) }));
+  expect(i.text!.same).toBe(true);
+  expect(blocks(await get(`/api/books/${i.id}`)).filter((b) => b.t === "p").map(said)).toEqual(["If x=1, then stop.", "x=1"]);
+});
+
+test("changes and adds only the preview that was seen", async () => {
+  const i = await bring(await epub({ "one.xhtml": page("<h1>Chapter 1</h1><p>First.</p>"), "two.xhtml": page("<h1>Chapter 2</h1><p>Second.</p>"), "three.xhtml": page("<h1>Chapter 3</h1><p>Third.</p>") }));
+  const last = (await get(`/api/books/${i.id}`)).chapters.at(-1).sections[0].id, as = { title: "Seen", author: "", folder: "", cover: "own" };
+  const cut = await (await put(`/api/imports/${i.id}/cut`, { sections: [last], seen: i.seen })).json() as any;
+  expect(cut.now.seen).not.toBe(i.seen);
+  for (const [what, body] of [["cut", { sections: ["1.1"] }], ["undo", {}], ["add", as]] as const) {
+    const r = await put(`/api/imports/${i.id}/${what}`, { ...body, seen: i.seen });
+    expect([what, r.status, await r.json()]).toEqual([what, 409, { error: "Changed" }]);
+  }
+  // Two that are sent at once: the second hasn't seen what the first did.
+  const undone = put(`/api/imports/${i.id}/undo`, { seen: cut.now.seen }), added = put(`/api/imports/${i.id}/add`, { ...as, seen: cut.now.seen });
+  expect([(await undone).status, (await added).status]).toEqual([200, 409]);
+  const now = await get(`/api/imports/${i.id}`);
+  expect(now.seen).toBe(i.seen);
+  expect((await put(`/api/imports/${i.id}/add`, { ...as, seen: now.seen })).status).toBe(200);
+});
+
+test("a book that's added again doesn't get the address of the one that was deleted", async () => {
+  const add = async () => { const i = await bring(await epub({ "one.xhtml": page("<h1>Chapter 1</h1><p>First.</p>") })); return ((await (await put(`/api/imports/${i.id}/add`, { title: "Twice", author: "", folder: "" })).json()) as any).id; };
+  const first = await add(), ch = (await get(`/api/books/${first}`)).chapters[0].id;
+  const { trash } = await (await fetch(`${base}/api/books/${first}`, { method: "DELETE" })).json() as any, second = await add();
+  expect(second).not.toBe(first);
+  // A tab that's still open.
+  expect((await put(`/api/notes/${first}/${ch}`, { body: "Late" })).status).toBe(404);
+  expect((await get(`/api/saved/${second}`)).notes).toEqual({});
+  expect((await put("/api/books", { restore: trash })).status).toBe(200);
+});
+
+test("all of an import has one limit, and the classifier leaves some of it", async () => {
+  const home = mkdtempSync(join(tmpdir(), "superbooks-slow-")), dir = join(home, "models", "slow");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "about.json"), JSON.stringify({ weights: "w", sha: "s", added: 1 })); writeFileSync(join(dir, "predict.py"), "import time\ntime.sleep(60)");
+  const run = async (limit: number) => {
+    const all = new Epubs(home, undefined, limit), began = Date.now(), file = new Request("http://x", { method: "PUT", body: await epub({ "one.xhtml": page("<h1>Chapter 1</h1><p>First.</p>") }) });
+    const i = await all.info(await all.begin(file, "a.epub"), async () => null);
+    return { i: i!, took: Date.now() - began };
+  };
+  const slow = await run(6000);
+  expect([slow.i.state, slow.i.plain]).toEqual(["ready", true]);
+  expect(slow.took).toBeLessThan(6000);
+  const none = await run(1);
+  expect([none.i.state, none.i.problem]).toEqual(["failed", "size"]);
+  rmSync(home, { recursive: true });
+}, 20_000);
+
+test("one that's left alone for a week goes, without a restart", async () => {
+  const [old, looked] = [await bring(await epub({ "one.xhtml": page("<p>First.</p>") })), await bring(await epub({ "one.xhtml": page("<p>Second.</p>") }))];
+  const then = new Date(Date.now() - 8 * 24 * 3600_000);
+  for (const { id } of [old, looked]) utimesSync(join(home, "imports", id, "state.json"), then, then);
+  await get(`/api/imports/${looked.id}`);
+  expect((await get("/api/imports")).map((i: any) => i.id)).toEqual([looked.id]);
+  expect(existsSync(join(home, "imports", old.id))).toBe(false);
 });

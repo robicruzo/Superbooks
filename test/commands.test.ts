@@ -101,3 +101,23 @@ test("renaming leaves code as it's written", () => {
   expect(relink(`${old} \`${old}\` ${old}\n> ~~~\n> ${old}\n> ~~~\n- ~~~\n  ${old}\n- ${old}`, "note", "Old", "New")).toBe(`${now} \`${old}\` ${now}\n> ~~~\n> ${old}\n> ~~~\n- ~~~\n  ${old}\n- ${now}`);
   expect(relink("[a [b]](#/notes/Old) [`Old`](#/notes/Old)", "note", "Old", "New")).toBe("[a [b]](#/notes/New) [`Old`](#/notes/New)");
 });
+
+test("two new notes at once each get their own link", async () => {
+  const answers: (() => void)[] = [];
+  const make: NewNote = (wanted) => new Promise((done) => { const name = `N${answers.length + 1}`; answers.push(() => done(wanted() ? { name, to: `#/notes/${name}`, open: () => {} } : null)); });
+  for (const first of [0, 1]) {
+    answers.length = 0;
+    const view: any = { dom: { isConnected: true }, state: EditorState.create({ doc: "/new", selection: { anchor: 4 }, extensions: [making, history()] }) };
+    view.dispatch = (t: any) => { view.state = view.state.update(t).state; };
+    const choose = () => { const end = view.state.doc.length, { from, options } = commands(() => false, make)(new CompletionContext(view.state, end, false))!; (options[0]!.apply as any)(view, options[0], from, end); };
+    choose(); view.dispatch({ changes: { from: 4, insert: " then /new" } }); choose();
+    for (const n of [first, 1 - first]) { answers[n]!(); await Bun.sleep(1); }
+    expect(view.state.doc.toString()).toBe("[N1](#/notes/N1) then [N2](#/notes/N2)");
+  }
+});
+
+test("code ends with as many backticks as it began with", () => {
+  const old = "[Old](#/notes/Old)", now = "[New](#/notes/New)";
+  for (const code of [`\`\`a \` ${old}\`\``, `\`${old} \`\` b\``, `\`\`\` \`\`${old}\`\` \`\`\``]) expect(relink(`${old} ${code} ${old}`, "note", "Old", "New")).toBe(`${now} ${code} ${now}`);
+  expect(relink(`\\\`${old}\\\` and \`\`open ${old}`, "note", "Old", "New")).toBe(`\\\`${now}\\\` and \`\`open ${now}`);
+});

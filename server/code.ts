@@ -31,7 +31,8 @@ function blocks(lines: string[]): boolean[] {
     return !!open;
   });
 }
-const INLINE = /(`+)[^`\n]+\1/g;
+/** It ends with as many backticks as it begins with, and can have more or fewer of them inside. */
+const INLINE = /(?<![\\`])(`+)(?!`).+?(?<!`)\1(?!`)/g;
 
 /** A note without its code and equations. It keeps its lines, so that they can still be counted. */
 export function uncoded(note: string): string {

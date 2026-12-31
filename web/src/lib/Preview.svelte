@@ -21,6 +21,15 @@
     return () => clearTimeout(timer);
   });
 
+  /** Another tab changed it. Shows what it has become, and says so. */
+  async function differs() {
+    const now = await fetch(`/api/imports/${id}`).then((r) => r.json()) as Imported;
+    await app.reopen(id);
+    info = now;
+    problem = tr`This preview was changed in another tab, and now shows that version. Look it over, then try again.`;
+    if (!app.section(app.route[1] ?? "") && now.start) go(`${id}/${now.start}`);
+  }
+
   $effect(() => {
     void fetch(`/api/imports/${id}`).then(async (r) => { if (r.ok) { info = await r.json(); title = info!.title ?? ""; author = info!.author ?? ""; cover = info!.cover ?? "own"; } });
     void fetch("/api/folders").then(async (r) => { if (r.ok) { app.folders = await r.json(); if (!app.folders.includes(folder)) folder = ""; } });
@@ -32,7 +41,8 @@
     if (busy || !title.trim()) return;
     busy = true; problem = "";
     try {
-      const r = await fetch(`/api/imports/${id}/add`, { method: "PUT", body: JSON.stringify({ title, author, folder, cover }) });
+      const r = await fetch(`/api/imports/${id}/add`, { method: "PUT", body: JSON.stringify({ title, author, folder, cover, seen: info?.seen }) });
+      if (r.status === 409) { await differs(); busy = false; return; }
       if (!r.ok) throw new Error();
       app.into = "";
       location.replace(`#/${(await r.json()).id}`);
@@ -66,7 +76,8 @@
     busy = true; problem = "";
     const timer = setTimeout(() => (slow = true), 500);
     try {
-      const r = await fetch(`/api/imports/${id}/${what}`, { method: "PUT", body: JSON.stringify(body ?? {}) });
+      const r = await fetch(`/api/imports/${id}/${what}`, { method: "PUT", body: JSON.stringify({ ...body as object, seen: info?.seen }) });
+      if (r.status === 409 && (await r.clone().json()).error === "Changed") { await differs(); return null; }
       if (!r.ok) throw new Error();
       const done = await r.json() as { at: string | null; sections?: boolean; now: Imported };
       await app.reopen(id);
@@ -96,6 +107,8 @@
   {#if choosing && info}<Covers {id} own={(info.cover ?? "own") === "own"} title={words.title} author={words.author} bind:look={cover} />{/if}
   {#if info?.twin}<p>{info.twin.same ? tr`This EPUB is already in your library:` : tr`You may already have this book:`} <a href="#/{info.twin.id}">{info.twin.title.split(":")[0]}</a>{lang === "am" ? "።" : "."} {tr`Adding it makes a second copy.`}</p>{/if}
   {#if info?.text && !info.text.same}<p>{info.text.missing ? tr`Some words didn’t come through: ${info.text.missing}.` : tr`The order of the text may differ from the EPUB’s.`}</p>{/if}
+  {#if info?.unread}<p>{info.unread === 1 ? tr`1 file of this EPUB is missing or couldn’t be read, so some of the book may not be here.` : tr`${info.unread} files of this EPUB are missing or couldn’t be read, so some of the book may not be here.`}</p>{/if}
+  {#if info?.moved}<p>{info.moved === 1 ? tr`1 picture stood before or among the words of its paragraph, and is now below it.` : tr`${info.moved} pictures stood before or among the words of their paragraphs, and are now below them.`}</p>{/if}
   {#if info?.lost}<p>{info.lost === 1 ? tr`1 picture couldn’t be read.` : tr`${info.lost} pictures couldn’t be read.`}</p>{/if}
   {#if problem}<p role="alert">{problem}</p>{/if}
   <div class="look">

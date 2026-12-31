@@ -11,6 +11,10 @@ const TEXT = /^\/api\/(?:notes|vault|papers|answers|highlights)\//;
 const SMALL = /^\/api\/(?:(?:tags|star|bookmarks|last|time|done|marks)\/|papers\/[^/]+\/(?:groups|last)$)/;
 /** These can move to another address. */
 const MOVES = /^\/api\/vault\/./;
+/** What's looked at before it's on the shelf goes by a name like this. A note can begin with the same word. */
+const PREVIEW = /^\/api\/(?!vault\/)\w+\/import-[\da-f]{8}-[\da-f]{4}(?:\/|$)/;
+/** Nothing is kept about a book that isn't on the shelf yet. */
+export const passing = (url: string) => PREVIEW.test(url);
 const field = (url: string) => (url.startsWith("/api/vault/") ? "text" : "body");
 /** Where a draft goes when the server no longer knows what it was written on. */
 const LOST = "/api/vault/Recovered%20notes";
@@ -95,6 +99,8 @@ export class Queue {
     this.timers.set(url, setTimeout(() => this.send(url), wait));
     this.o.on.step(url, "typing");
   }
+  /** Whether something you wrote still isn't saved, at an address like this. */
+  owes = (at: (url: string) => boolean): boolean => [...this.pending.keys()].some((url) => TEXT.test(url) && at(url));
   /** What it was written on is being deleted, and this goes with it. */
   forget(gone: (url: string) => boolean) {
     for (const url of new Set([...this.pending.keys(), ...this.sent.keys()])) if (gone(url)) {

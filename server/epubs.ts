@@ -7,7 +7,7 @@
  *               book/        the book, as it would be on the shelf, with source.json: where each block came from
  *
  *  The work is done by importer/epub.py and a classifier in models/<name>/, in processes that end with it. */
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { COLORS, DESIGNS } from "./covers";
@@ -30,6 +30,8 @@ interface Source {
   text: { same: boolean; missing: number; added: number }; pictures: { name: string; alt: string }[]; look: [string, string][]; language: string;
   /** Where each section begins and ends. */
   parts: Record<string, [number, number]>; items: number;
+  /** Files of the EPUB that weren't there or couldn't be read, and pictures that stood among the words of a paragraph. */
+  unread?: number; moved?: number;
   /** "own", or the design and color it was given. */
   cover: string;
 }
@@ -55,12 +57,13 @@ export class Epubs {
   private pythons: { reads?: string; counts?: string } = {};
   private sources = new Map<string, { at: number; source: Source }>();
 
-  constructor(private home: string) {
+  /** "taken" has names that a new book can't have, though they aren't on the shelf. */
+  constructor(private home: string, private taken: () => Set<string> = () => new Set(), private limit = LIMIT) {
     // What a restart left: a finished one can be gone on with, a saved one gets its log, and the rest goes.
     for (const id of existsSync(this.root) ? readdirSync(this.root) : []) {
       if (!/^import-[\w-]+$/.test(id)) continue;
       const dir = join(this.root, id), kept = read<Kept>(join(dir, "state.json"));
-      if (existsSync(join(dir, "book", "book.json")) && existsSync(join(dir, "book", "source.json")) && existsSync(join(dir, "book.epub")) && kept && Date.now() - statSync(join(dir, "state.json")).mtimeMs < KEPT) this.all.set(id, { ...kept, id, state: "ready", job: Promise.resolve(), stop: new AbortController() });
+      if (existsSync(join(dir, "book", "book.json")) && existsSync(join(dir, "book", "source.json")) && existsSync(join(dir, "book.epub")) && kept && !this.old(id)) this.all.set(id, { ...kept, id, state: "ready", job: Promise.resolve(), stop: new AbortController() });
       else this.clean(id);
     }
   }
@@ -69,8 +72,15 @@ export class Epubs {
   private dir = (id: string) => join(this.root, id);
   file = (id: string) => join(this.dir(id), "book", "book.json");
   fig = (id: string, name: string) => join(this.dir(id), "book", "fig", name);
+  /** Whether it was left alone for too long. */
+  private old = (id: string) => Date.now() - statSync(join(this.dir(id), "state.json")).mtimeMs > KEPT;
   /** All of them, the ones that failed until that's been told. */
-  list = () => [...this.all.values()].map(({ id, name, state }) => ({ id, name, state }));
+  list() {
+    for (const { id, state } of [...this.all.values()]) if (state === "ready" && this.old(id)) this.drop(id);
+    return [...this.all.values()].map(({ id, name, state }) => ({ id, name, state }));
+  }
+  /** Which version of a preview this is. Taking a change back leads to the one from before. */
+  private version = ({ steps, times }: Import) => `${steps.length}.${times.at(-1) ?? 0}`;
   /** The ones that can be opened. */
   has = (id: string) => this.all.get(id)?.state === "ready";
 
@@ -113,14 +123,14 @@ export class Epubs {
   }
 
   /** Runs one program to its end, or ends it and what it started. */
-  private async run(it: Import, cmd: string[], more: { cwd?: string; env?: Record<string, string>; to?: string } = {}): Promise<string> {
+  private async run(it: Import, cmd: string[], more: { cwd?: string; env?: Record<string, string>; to?: string; until?: number } = {}): Promise<string> {
     const p = Bun.spawn(cmd, {
       cwd: more.cwd ?? this.dir(it.id), detached: true, stdin: "ignore", stderr: "pipe", stdout: more.to ? Bun.file(more.to) : "pipe",
       env: { PATH: process.env.PATH ?? "", HOME: homedir(), PYTHONDONTWRITEBYTECODE: "1", PYTHONIOENCODING: "utf-8", ...more.env },
     });
     let late = false;
     const end = () => { try { process.kill(-p.pid, "SIGKILL"); } catch { /* it has ended */ } };
-    const timer = setTimeout(() => { late = true; end(); }, LIMIT);
+    const timer = setTimeout(() => { late = true; end(); }, Math.max(0, (more.until ?? Date.now() + this.limit) - Date.now()));
     it.stop.signal.addEventListener("abort", end);
     try {
       const [said, errors, code] = await Promise.all([more.to ? "" : new Response(p.stdout as ReadableStream).text(), new Response(p.stderr).text(), p.exited]);
@@ -158,13 +168,15 @@ export class Epubs {
     const dir = this.dir(it.id), epub = join(dir, "book.epub"), rows = join(dir, "rows.jsonl"), given = join(dir, "given.json"), next = join(dir, "next");
     const reads = await this.python("reads");
     if (!reads) throw new Problem("python");
-    const python = async (...args: string[]) => { const { problem } = JSON.parse(await this.run(it, [reads, "-I", CONVERTER, ...args])) as { problem?: string }; if (problem) throw new Problem(problem); };
+    // All of it together has this long. The classifier has to leave some for the rest, which can do without it.
+    const until = Date.now() + this.limit;
+    const python = async (...args: string[]) => { const { problem } = JSON.parse(await this.run(it, [reads, "-I", CONVERTER, ...args], { until })) as { problem?: string }; if (problem) throw new Problem(problem); };
     if (first) {
       await python("check", epub);
       const model = this.model(), counts = model && await this.python("counts");
       it.plain = true;
       if (model && counts) try {
-        await this.run(it, [counts, join(model.dir, "predict.py"), epub, "--rows"], { cwd: model.dir, env: { LXML_PYTHON: reads }, to: rows });
+        await this.run(it, [counts, join(model.dir, "predict.py"), epub, "--rows"], { cwd: model.dir, env: { LXML_PYTHON: reads }, to: rows, until: until - this.limit / 4 });
         it.model = model.name; it.plain = false;
       } catch (e) {
         if (it.stop.signal.aborted) throw e;
@@ -198,8 +210,9 @@ export class Epubs {
       if (it.state === "failed") this.all.delete(id);
       return { id, name: it.name, state: it.state, problem: it.problem };
     }
-    const b = await Bun.file(this.file(id)).json() as Book, s = this.source(id);
-    return { id, name: it.name, state: "ready", title: b.title === "Untitled" ? it.name.replace(/\.epub$/i, "") : b.title, author: b.author, start: b.start, look: s.look, text: s.text, lost: s.pictures.length, plain: it.plain, titles: Object.keys(s.blocks).filter((k) => holder(k) === k), steps: it.steps.length, cover: s.cover, calibre: !!it.calibre, twin: await twin(b, it.sha) };
+    const b = await Bun.file(this.file(id)).json() as Book, s = this.source(id), today = new Date();
+    try { utimesSync(join(this.dir(id), "state.json"), today, today); } catch { /* it has just gone */ }      // it isn't left alone
+    return { id, name: it.name, state: "ready", title: b.title === "Untitled" ? it.name.replace(/\.epub$/i, "") : b.title, author: b.author, start: b.start, look: s.look, text: s.text, lost: s.pictures.length, unread: s.unread ?? 0, moved: s.moved ?? 0, seen: this.version(it), plain: it.plain, titles: Object.keys(s.blocks).filter((k) => holder(k) === k), steps: it.steps.length, cover: s.cover, calibre: !!it.calibre, twin: await twin(b, it.sha) };
   }
 
   /** What a block is taken for, and the others that look like it in the EPUB. */
@@ -218,9 +231,11 @@ export class Epubs {
 
   /** Changes what a block is, with the ones like it, or removes or joins sections, or takes back the last change. Says where that block is now,
    *  or for sections the one to go on from. */
-  async correct(id: string, change: { block: string; kind: Kind; all: boolean } | { what: "cut" | "join"; sections: string[] } | "undo"): Promise<{ at: string | null; sections?: boolean } | null> {
+  async correct(id: string, change: { block: string; kind: Kind; all: boolean } | { what: "cut" | "join"; sections: string[] } | "undo", seen?: string): Promise<{ at: string | null; sections?: boolean } | "changed" | null> {
     const it = this.all.get(id);
     if (!it || it.state !== "ready") return null;
+    const all = "kind" in Object(change) && (change as { all: boolean }).all ? (await this.block(id, (change as { block: string }).block))?.others ?? [] : [];
+    if (seen !== undefined && seen !== this.version(it)) return "changed";
     let moved: Place | undefined, from: number | undefined;
     const before = [...it.steps], times = [...it.times];
     if (change === "undo") {
@@ -246,9 +261,8 @@ export class Epubs {
     } else {
       const { blocks } = this.source(id), b = blocks[change.block];
       if (!b) return null;
-      const all = change.all ? (await this.block(id, change.block))!.others.map((o) => blocks[o.at.split("/").at(-1)!]!) : [];
       moved = b.at[0]!;
-      it.steps = [...it.steps, [b, ...all].map((x) => ({ at: x.at, kind: change.kind }))]; it.times = [...it.times, Date.now()];
+      it.steps = [...it.steps, [b, ...all.map((o) => blocks[o.at.split("/").at(-1)!]!)].map((x) => ({ at: x.at, kind: change.kind }))]; it.times = [...it.times, Date.now()];
     }
     // The book from before stays until there's another, so a change that can't be made changes nothing.
     const now = this.line.then(() => (it.stop.signal.aborted ? undefined : this.convert(it)));
@@ -276,24 +290,28 @@ export class Epubs {
   }
 
   /** Puts it on the shelf under a name of its own. It's there whole or not at all. */
-  async add(id: string, as: { title: string; author: string; folder: string; cover: string }): Promise<string | null> {
+  async add(id: string, as: { title: string; author: string; folder: string; cover: string }, seen?: string): Promise<{ id: string } | "changed" | null> {
     const it = this.all.get(id);
     if (!it || it.state !== "ready") return null;
     await this.line;
     if (!this.has(id)) return null;
+    if (seen !== undefined && seen !== this.version(it)) return "changed";
+    const now = this.version(it);
     const dir = this.dir(id), shelf = join(this.home, "books"), log = await this.log(it).catch((e) => { console.error("Import:", e); return null; });
     if (!this.has(id)) return null;
     const last = as.author.split(/, | and /)[0]!.trim().split(" ").at(-1) ?? "";
     const base = [slug(last), slug(as.title.split(":")[0]!)].filter(Boolean).join("-").slice(0, 60).replace(/-$/, "") || `book-${it.sha.slice(0, 8)}`;
     const free = /^(import|article)-/.test(base) ? `book-${base}` : base;
+    const taken = this.taken();
     let to = free;
-    for (let n = 2; existsSync(join(shelf, to)); n++) to = `${free}-${n}`;
+    for (let n = 2; taken.has(to) || existsSync(join(shelf, to)); n++) to = `${free}-${n}`;
     const book = read<Book>(this.file(id))!;
     // Everything that can fail comes before the one step that puts it there.
     const cover = this.fig(id, "cover.png"), was = readFileSync(cover);
     if (as.cover !== "own") {
       const png = await this.draw(as.cover, as.title, as.author);
       if (!this.has(id)) return null;
+      if (now !== this.version(it)) return "changed";
       writeFileSync(cover, new Uint8Array(png));
     }
     if (log) write(join(dir, "log.json"), { ...log, book: to, title: as.title });
@@ -304,7 +322,7 @@ export class Epubs {
     catch (e) { renameSync(join(dir, "source.json"), join(dir, "book", "source.json")); rmSync(join(dir, "log.json"), { force: true }); write(this.file(id), book); writeFileSync(cover, was); throw e; }
     this.all.delete(id); this.sources.delete(id);
     this.clean(id);
-    return to;
+    return { id: to };
   }
 
   /** What was corrected, with what the classifier had to go by. Kept apart from it, for whoever wants to learn from it later. */

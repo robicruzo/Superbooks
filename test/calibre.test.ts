@@ -110,3 +110,25 @@ test("sees what's new in Calibre, waits its turn, and says when there's no libra
   expect(await get("/api/calibre")).toEqual({ problem: "none" });
   point(library);
 });
+
+test("sees what Calibre keeps in the file beside its database", async () => {
+  const other = join(home, "Other Library");
+  mkdirSync(other); writeFileSync(join(other, "metadata.db"), readFileSync(join(library, "metadata.db")));
+  const db = new Database(join(other, "metadata.db"));
+  db.run("PRAGMA journal_mode = WAL"); db.run("UPDATE books SET title = 'Before' WHERE id = 2");
+  point(other);
+  try {
+    expect((await list()).find((b) => b.id === 2)!.title).toBe("Before");
+    db.run("UPDATE books SET title = 'After' WHERE id = 2");
+    expect((await list()).find((b) => b.id === 2)!.title).toBe("After");
+  } finally { db.close(); point(library); }
+});
+
+test("a book that came from Calibre is that one, and no other with its title", async () => {
+  mkdirSync(join(home, "books", "x"), { recursive: true });
+  const shelve = (calibre?: string) => writeFileSync(join(home, "books", "x", "book.json"), JSON.stringify({ id: "x", title: "Outside", author: "", edition: "", calibre, pageOffset: 0, answers: {}, answersIntro: [], chapters: [{ id: "1", label: "", title: "One", sections: [{ id: "1.1", title: "One", page: 1, blocks: [] }] }] }));
+  shelve(); expect((await named("Outside")).here).toBe("x");
+  await Bun.sleep(5);
+  shelve("uuid-of-another"); expect((await named("Outside")).here).toBeUndefined();
+  rmSync(join(home, "books", "x"), { recursive: true });
+});

@@ -7,6 +7,7 @@ import { define } from "./dictionary";
 import { lineText, validDraft } from "./draft";
 import { bookMarkdown, exportMarkdown, paperMarkdown, fileName, hasNotes } from "./export";
 import { Calibre } from "./calibre";
+import { sameBook } from "./same";
 import { Epubs, KINDS as BLOCKS, problemOf } from "./epubs";
 import { equation } from "./math";
 import { Notes, relink, settle, type Settled } from "./notes";
@@ -62,8 +63,9 @@ export function serve(port: number, home = defaultHome()) {
   const articles = new Articles(join(home, "articles"));
   const notes = new Notes(join(home, "notes"));
   const pdfs = new Pdfs(join(home, "papers"));
-  const epubs = new Epubs(home), calibre = new Calibre(home);
   const trash = new Trash(home, store);
+  trash.recover(shelf);
+  const epubs = new Epubs(home, () => trash.names()), calibre = new Calibre(home);
   const open = new Map<string, { at: number; book: Book }>(), outlines = new Map<string, { at: number; book: Promise<Outline | null> }>();
   const bookFile = (id: string) => (/^[\w-]+$/.test(id) ? Bun.file(id.startsWith("article-") ? articles.file(id) : id.startsWith("import-") ? epubs.file(id) : join(shelf, id, "book.json")) : null);
 
@@ -189,23 +191,15 @@ export function serve(port: number, home = defaultHome()) {
     return out;
   }
 
-  /** Whether two books seem to be the same, by their titles and the names of their authors. */
-  const alike = (() => {
-    const plain = (s: string) => s.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").replace(/^(the|a|an) /, "").trim();
-    const title = (t: string) => plain(t.split(":")[0]!), names = (a: string) => plain(a).split(" ").filter((w) => w.length > 2);
-    const key = (b: { title: string; author: string }) => ({ title: title(b.title), names: names(b.author) });
-    return { key, same: (a: ReturnType<typeof key>, b: ReturnType<typeof key>) => !!a.title && a.title === b.title && (!a.names.length || !b.names.length || a.names.some((w) => b.names.includes(w))) };
-  })();
   /** A book on the shelf that seems to be the one being imported. */
   async function twin(b: Book, sha: string): Promise<Imported["twin"]> {
-    const mine = alike.key(b);
     let near: Imported["twin"] = null;
     for (const id of existsSync(shelf) ? readdirSync(shelf) : []) {
       const o = await about(id);
       if (!o) continue;
       const is = { id, title: o.title, author: o.author, same: o.epub === sha };
       if (is.same) return is;
-      if (alike.same(mine, alike.key(o))) near ??= is;
+      if (sameBook(b, o)) near ??= is;
     }
     return near;
   }
@@ -215,8 +209,9 @@ export function serve(port: number, home = defaultHome()) {
       if (!id && req.method === "GET") {
         const all = calibre.list();
         if (!all) return json({ problem: "none" });
-        const shelved = (await Promise.all((existsSync(shelf) ? readdirSync(shelf) : []).map(about))).flatMap((o) => (o ? [{ id: o.id, calibre: o.calibre, key: alike.key(o) }] : []));
-        return json({ books: all.map(({ uuid, path: _, name: __, ...b }): CalibreBook => { const key = alike.key(b); return { ...b, here: (shelved.find((o) => o.calibre === uuid) ?? shelved.find((o) => alike.same(key, o.key)))?.id }; }) });
+        const shelved = (await Promise.all((existsSync(shelf) ? readdirSync(shelf) : []).map(about))).flatMap((o) => (o ? [{ id: o.id, calibre: o.calibre, title: o.title, author: o.author }] : []));
+        const known = new Map(shelved.flatMap((o) => (o.calibre ? [[o.calibre, o.id] as const] : []))), others = shelved.filter((o) => !o.calibre);
+        return json({ books: all.map(({ uuid, path: _, name: __, ...b }): CalibreBook => ({ ...b, here: known.get(uuid) ?? others.find((o) => sameBook(b, o))?.id })) });
       }
       const book = /^\d{1,15}$/.test(id) ? calibre.find(Number(id)) : undefined;
       if (book && item === "cover" && req.method === "GET") {
@@ -254,20 +249,23 @@ export function serve(port: number, home = defaultHome()) {
     }
     if (method !== "PUT") return missing();
     const body = await req.json().catch(() => null) as any;
+    // The preview that was on the screen. Another tab may have changed it since.
+    const seen = isText(body?.seen) ? body.seen : undefined, refused = (e: unknown) => { console.error("Import:", e); return null; };
     if ((item === "cut" || item === "join") && Array.isArray(body?.sections) && body.sections.every(isText)) {
-      const done = await epubs.correct(id, { what: item, sections: body.sections }).catch((e) => { console.error("Import:", e); return null; });
-      return done ? json({ ...done, now: await epubs.info(id, twin) }) : json({ error: "Not changed" }, 409);
+      const done = await epubs.correct(id, { what: item, sections: body.sections }, seen).catch(refused);
+      return done === "changed" ? json({ error: "Changed" }, 409) : done ? json({ ...done, now: await epubs.info(id, twin) }) : json({ error: "Not changed" }, 409);
     }
     if (item === "undo" || item === "fix" && isText(body?.block) && BLOCKS.includes(body.kind)) {
-      const done = await epubs.correct(id, item === "undo" ? "undo" : { block: body.block, kind: body.kind, all: body.all === true }).catch((e) => { console.error("Import:", e); return null; });
-      return done ? json({ ...done, now: await epubs.info(id, twin) }) : json({ error: "Not changed" }, 409);
+      const done = await epubs.correct(id, item === "undo" ? "undo" : { block: body.block, kind: body.kind, all: body.all === true }, seen).catch(refused);
+      return done === "changed" ? json({ error: "Changed" }, 409) : done ? json({ ...done, now: await epubs.info(id, twin) }) : json({ error: "Not changed" }, 409);
     }
     if (item === "add" && ["title", "author", "folder"].every((k) => isText(body?.[k]) && body[k].length <= 300) && body.title.trim() && (body.cover === undefined || body.cover === "own" || Epubs.look(body.cover)) && (!body.folder || allFolders(await summaries()).includes(body.folder))) {
-      let to: string | null;
-      try { to = await epubs.add(id, { title: body.title.trim(), author: body.author.trim(), folder: body.folder, cover: body.cover ?? "own" }); }
+      let to: { id: string } | "changed" | null;
+      try { to = await epubs.add(id, { title: body.title.trim(), author: body.author.trim(), folder: body.folder, cover: body.cover ?? "own" }, seen); }
       catch (e) { console.error("Import:", e); return json({ error: "Not saved" }, 500); }
+      if (to === "changed") return json({ error: "Changed" }, 409);
       open.delete(id); outlines.delete(id);
-      return to ? json({ id: to }) : missing();
+      return to ? json({ id: to.id }) : missing();
     }
     return json({ error: "Bad request" }, 400);
   }

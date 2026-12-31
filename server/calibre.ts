@@ -29,7 +29,8 @@ export class Calibre {
   books(): Kept[] | null {
     const dir = this.library();
     if (!dir) return null;
-    const file = join(dir, "metadata.db"), { mtimeMs, size } = statSync(file), key = `${file} ${mtimeMs} ${size}`;
+    // A database can keep its latest changes in a file beside it.
+    const file = join(dir, "metadata.db"), key = [file, `${file}-wal`].map((f) => { const s = statSync(f, { throwIfNoEntry: false }); return `${f} ${s?.mtimeMs} ${s?.size}`; }).join(" ");
     if (this.hit?.key === key) return this.hit.books;
     const db = new Database(file, { readonly: true });
     try {

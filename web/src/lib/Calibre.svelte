@@ -21,7 +21,13 @@
       if (!books) problem = now.problem === "none" ? tr`There’s no Calibre library on this computer.` : tr`Calibre’s library couldn’t be read. It may be busy, so try again in a moment.`;
     } catch { problem = tr`Superbooks isn’t running. Start it from your terminal, then reload.`; }
   }
-  onMount(() => { void load(); });
+  onMount(async () => {
+    await load();
+    if (!at.y) return;
+    await tick();
+    scrollTo(0, at.y);      // back from a book that was looked at
+    at.y = 0;
+  });
   /** Back from Calibre, perhaps with a new book there. If it can't be read just now, what's here stays. */
   let looking = false;
   async function again() {
@@ -101,7 +107,7 @@
       <ul>
         {#each shelf.books as b (b.id)}
           <li class={{ shut: !b.epub }} title={[b.title, b.tags.join(", ")].filter(Boolean).join("\n")}>
-            {#if b.epub}<button class="card" onclick={() => adder?.bring(b)}>{@render face(b)}</button>
+            {#if b.epub}<button class="card" onclick={() => { at.y = scrollY; void adder?.bring(b); }}>{@render face(b)}</button>
             {:else}<div class="card">{@render face(b)}<span>{b.formats.length ? tr`No EPUB, only ${b.formats.join(", ")}` : tr`No EPUB`}</span></div>{/if}
             {#if b.here}<a class="here" href="#/{b.here}">{tr`In your library`}</a>{/if}
           </li>
