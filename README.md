@@ -251,7 +251,7 @@ Press `D` in any section, or choose **Read the page full screen** in the sidebar
 
 Press `S` in any section, or choose **Read as slides** in the sidebar. The page fills the screen and shows one paragraph at a time, in large text. The keys are the ones above, except `B`. `+` and `-` change the size of the text. `Esc` or `S` takes you back to the page, where you left off. Move the mouse to see the keys listed; they hide when it’s still.
 
-`R` hides the sentences that aren’t lit, so that only the one you’re on can be read. Press it again to show them. While they’re hidden, `T` shows the ones you’ve already read, in faint text, and hides only what’s still to come. Both choices are remembered.
+`R` hides the sentences that aren’t lit, so that only the one you’re on can be read. Press it again to show them, or hold it to see them only until you let go. While they’re hidden, `T` shows the ones you’ve already read, in faint text, and hides only what’s still to come. Both choices are remembered.
 
 To go a line at a time instead of a sentence, choose **A line** in **Settings**, under **Text on slides**. `Space` and `←` then move by line. The lines break in the same places at every slide size. Pictures, tables and code still show whole, and the choice holds whether or not the rest is hidden.
 
@@ -270,10 +270,10 @@ superbooks voice on
 It downloads about 1 GB. After that everything runs on your Mac, offline, and nothing you read is sent anywhere. `superbooks voice off` removes the voice and all the audio.
 
 - Click a sentence to go on from there. If you scroll away the page stays put, and the player has a link back.
-- The player at the bottom has pause, back one sentence, speed and a time to stop. `L` pauses and goes on too, and so do your keyboard's media keys.
+- The player at the bottom has pause, back one sentence, speed and a time to stop. `L` pauses and goes on too, and so do your keyboard's media keys. After a pause of half a minute or more, the voice goes a few words back, so that you can pick up the thread.
 - It works by sentence, on slides and full screen too. `L` starts at the lit sentence, and the light moves with the voice. Step or click, and the voice goes there. It doesn't stop after paragraphs, but it does when you meet a goal. The voice passes over pictures and tables; step onto one and it waits until you press `L`. If you show a line at a time, the whole sentence shows while it's read.
 - `H` puts a color on the line being read, by sentence, on slides and full screen. It moves down with the voice, and the rest of the sentence stays lit. It's also in **Settings**, under **Listening**.
-- `W` picks the first word of the paragraph you're on, and the voice waits. `←` and `→` go to another word, `↑` and `↓` to another sentence. `V` adds the word to your vocab, `S` fixes how it sounds, and `Tab` goes to the highlight colors. When you're done, or press `Esc`, the voice goes on from the very point where it stopped. A new sound counts from the next sentence. `W` works without the voice too.
+- `W` picks the word you've just heard, and the voice waits. Without the voice, it's the first word of the paragraph you're on. `←` and `→` go to another word, `↑` and `↓` to another sentence. `V` adds the word to your vocab, `S` fixes how it sounds, and `Tab` goes to the highlight colors. When you're done, or press `Esc`, the voice goes on from the very point where it stopped. A new sound counts from the next sentence.
 - At the end of a section it goes on to the next, introductions too, but not into notes, bibliographies or an index. Those have the button as well, if you want them. You can open other pages, or another book, while it reads.
 - Your place is kept as you listen, for reading as well.
 - Headings and text are read. Note numbers are skipped, and so are footnotes, pictures and their captions, tables, code, equations, exercises, proofs and solutions. Words in scripts other than Latin and Greek are left out.
@@ -336,7 +336,8 @@ The sidebar shows how long the book will still take you, how long you've spent o
 
 - Time left starts from 238 words a minute, the average for adults reading nonfiction in English (Brysbaert, 2019). It moves to your own pace as you read, first in all your books and then in each one.
 - The clock runs while a section is open and on the screen. After three minutes without a key, a scroll or a movement of the mouse, it takes it that you've left, and doesn't count the gap.
-- By sentence and on slides, each paragraph is timed. On the page, a section is timed when you choose **Complete and continue**. What was skipped through isn't counted towards your pace.
+- By sentence and on slides, each paragraph is timed. On the page, a section is timed when you choose **Complete and continue**, or **Finish book**. What was skipped through isn't counted towards your pace.
+- Below **Next**, at the end of a section, is about how long the next one will take. It's left out where the next one has exercises.
 - Footnotes, exercises, solutions, what code prints, front matter and indexes aren't part of the time left. Reference books show only the time you've spent.
 - Nothing from before this was added is included. The times are kept in `superbooks.db`.
 

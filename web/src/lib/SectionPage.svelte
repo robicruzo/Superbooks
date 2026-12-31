@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { tr, word as named } from "./lang";
+  import { lasting, tr, word as named } from "./lang";
   import { tick, untrack } from "svelte";
   import type { Highlight, Section, Span } from "../../../server/types";
-  import { before, size } from "../../../server/pace";
+  import { ahead, before, pace, size } from "../../../server/pace";
   import AddWord from "./AddWord.svelte";
   import SayWord from "./SayWord.svelte";
   import Blocks from "./Blocks.svelte";
@@ -11,7 +11,7 @@
   import Focus from "./Focus.svelte";
   import Inline from "./Inline.svelte";
   import { askable, draftKey, heading, withAnswer } from "./recall";
-  import { app, COLORS, go } from "./state.svelte";
+  import { apart, app, COLORS, go } from "./state.svelte";
   import { tabs } from "./tabs.svelte";
   import { listener } from "./listen.svelte";
   import { caret, credits, nodes, picture, selectedSpans } from "./text";
@@ -24,6 +24,14 @@
   const cut = $derived(section.cardsAt ? section.blocks.findIndex((b) => b.id === section.cardsAt) + 1 : 0);
   const arriving = app.focusing;      // from the section before, rather than by turning it on here
   const isDone = $derived(app.done.has(section.id));
+  /** The book ends here: only an index and the like come after. So the page stays when you're done with it. */
+  const closing = $derived(!app.book!.reference && !app.book!.article && !apart(app.book!) && !section.extra && app.sections.slice(index + 1).every((s) => s.extra));
+  const whole = $derived(closing && app.sections.every((s) => s.extra || s === section || app.done.has(s.id)));
+  /** How long the next section is. It doesn't change while you're here. */
+  const length = $derived.by(() => {
+    const to = next;
+    return to ? untrack(() => { const m = ahead(app.book!, to, pace(app.saved.all, app.saved.time)); return m === null ? "" : m < 5 ? tr`under 5 min` : tr`about ${lasting(m)}`; }) : "";
+  });
 
   let article = $state<HTMLElement>(undefined!);
   let picked = $state<{ spans: Span[]; x: number; y: number } | null>(null);
@@ -197,11 +205,12 @@
   }
 
   function finish() {
+    const stay = closing && !isDone;
     timed();
     keepGist();
     if (!app.book!.reference && !section.extra) app.setDone(section.id, true);
     if (app.book!.article) go("articles");
-    if (next) go(`${app.book!.id}/${next.id}`);
+    if (next && !stay) go(`${app.book!.id}/${next.id}`);
   }
 </script>
 
@@ -246,14 +255,14 @@
     </div>{/if}
     {#if !app.book!.reference && !section.extra && !app.preview}<div class="finish">
       {#if isDone}
-        <span>{app.book!.article ? tr`This is in your archive.` : tr`You completed this section.`}</span><button class="quiet" onclick={() => app.setDone(section.id, false)}>{app.book!.article ? tr`Move it back to your list` : tr`Mark as not done`}</button>
+        <span>{app.book!.article ? tr`This is in your archive.` : whole ? tr`You finished this book.` : tr`You completed this section.`}</span><button class="quiet" onclick={() => app.setDone(section.id, false)}>{app.book!.article ? tr`Move it back to your list` : tr`Mark as not done`}</button>
       {:else}
-        <button class="button" onclick={finish}>{app.book!.article ? tr`Done, move to archive` : next ? tr`Complete and continue` : tr`Complete`}</button>
+        <button class="button" onclick={finish}>{app.book!.article ? tr`Done, move to archive` : whole ? tr`Finish book` : next && !closing ? tr`Complete and continue` : tr`Complete`}</button>
       {/if}
     </div>{/if}
     <div class="ways">
       {#if prev}<a href="#/{app.book!.id}/{prev.id}"><small>{tr`Previous`}</small>{prev.title}</a>{:else}<span></span>{/if}
-      {#if next}<a href="#/{app.book!.id}/{next.id}"><small>{tr`Next`}</small>{next.title}</a>{/if}
+      {#if next}<a href="#/{app.book!.id}/{next.id}"><small>{tr`Next`}</small>{next.title}{#if length}<small>{length}</small>{/if}</a>{/if}
     </div>
   </footer>
 
@@ -286,4 +295,4 @@
     </div>
   {/if}
 </article>
-{#if app.focusing}{#key app.slides ? "slides" : app.full}<Focus {article} {section} {block} {arriving} last={!next} {asks} bind:gist picking={!!picked} onword={choose} onend={finish} />{/key}{/if}
+{#if app.focusing}{#key app.slides ? "slides" : app.full}<Focus {article} {section} {block} {arriving} last={!next} {closing} {whole} done={isDone} {length} after={next?.title ?? ""} {asks} bind:gist picking={!!picked} onword={choose} onend={finish} />{/key}{/if}

@@ -44,6 +44,8 @@ export const alike = (name: string) => bare(name).trim().toLowerCase();
 
 /** Words as they were said, each with when it begins, in seconds. */
 export type Timed = [word: string, at: number][];
+/** Where to go on after a long pause: a few words back, but no more than two seconds. */
+export const rejoin = (words: Timed, now: number): number => words.find(([w, t]) => t >= now - 2 && t <= now && /[\p{L}\p{N}]/u.test(w))?.[1] ?? now;
 /** Where in a sentence those words are. One that's said in another way than it's written is passed over. */
 export function places(text: string, words: Timed): [place: number, at: number][] {
   const flat = (s: string) => bare(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");

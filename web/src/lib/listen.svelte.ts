@@ -1,5 +1,5 @@
 /** Reading aloud: a sentence after another, each a sound of its own, on to the next section. It goes on while you're on other pages. */
-import { following, places, script, type Line, type Said, type Timed, type VoiceName, type VoiceState } from "../../../server/listen";
+import { following, places, rejoin, script, type Line, type Said, type Timed, type VoiceName, type VoiceState } from "../../../server/listen";
 import type { Book } from "../../../server/types";
 import { shared } from "./half";
 import { tr } from "./lang";
@@ -11,6 +11,9 @@ const READY = 3;
 /** Safari only lets a page play sounds on an element that began to play at a click. This one is played then, and can't be heard. */
 const HUSH = "data:audio/wav;base64,UklGRiwAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQgAAAAAAAAAAAAAAA==";
 class Skip extends Error {}
+
+/** A pause after which you may have lost the thread. */
+const LONG = 30_000;
 
 class Listener {
   voice = $state.raw<VoiceState | null>(null);
@@ -36,6 +39,7 @@ class Listener {
   private clip: HTMLAudioElement | undefined;
   private sounds = new Map<string, Promise<{ url: string; words: Timed }>>();
   private turn = 0;
+  private paused = 0;      // when it was
   private skipped = 0;
   private hushed = false;      // paused here, to go on with another sentence
 
@@ -91,24 +95,28 @@ class Listener {
   }
   to(n: number) { this.n = Math.min(Math.max(n, 0), this.lines.length - 1); void this.play(); }
   back() { this.away = false; this.to(this.n - 1); }
-  toggle() {
+  /** After a long pause it goes a few words back, unless it's to be "exact". */
+  toggle(exact = false) {
     if (this.playing) { this.pause(); return; }
     this.away = false;
     this.quiet();
     if (typeof this.sleep === "number" && Date.now() >= this.sleep) this.sleep = null;
     const a = this.audio;
-    if (a && a.src.startsWith("blob:") && !a.ended && !this.problem && this.on === this.key(this.section, this.n)) { this.claim(); this.playing = true; void a.play().catch(() => this.pause()); }
-    else void this.play();
+    if (a && a.src.startsWith("blob:") && !a.ended && !this.problem && this.on === this.key(this.section, this.n)) {
+      this.claim(); this.playing = true;
+      if (!exact && Date.now() - this.paused >= LONG) a.currentTime = rejoin(this.words, a.currentTime);
+      void a.play().catch(() => this.pause());
+    } else void this.play();
   }
   /** Waits where it is, even in the middle of a sentence. */
   hold() { if (this.held) return; this.going = this.playing; this.held = true; this.pause(); }
   release() {
     if (!this.held) return;
     this.held = false;
-    if (this.going && this.book && !this.playing) this.toggle();
+    if (this.going && this.book && !this.playing) this.toggle(true);
     this.going = false;
   }
-  pause() { this.turn++; this.playing = this.waiting = false; this.audio?.pause(); }
+  pause() { if (this.playing) this.paused = Date.now(); this.turn++; this.playing = this.waiting = false; this.audio?.pause(); }
   close() {
     this.pause();
     this.going = false;
@@ -129,10 +137,14 @@ class Listener {
   private words: Timed = [];
   /** The words of the sentence that's heard, which on the page is "text", and how far into it the voice is. */
   heard(text: string): number {
+    const a = this.audio;
+    return this.word(text) ?? (a?.duration && !this.found?.at.length ? Math.floor(text.length * Math.min(a.currentTime / a.duration, 0.99)) : 0);
+  }
+  /** The word that's being said, if that's known. */
+  word(text: string): number | undefined {
     const a = this.audio, now = a && this.on === this.key(this.section, this.n) ? a.currentTime : 0;
     if (this.words !== this.found?.words || this.found.text !== text) this.found = { words: this.words, text, at: places(text, this.words) };
-    const { at } = this.found;
-    return at.length ? at.findLast(([, t]) => t <= now)?.[0] ?? 0 : a?.duration ? Math.floor(text.length * Math.min(now / a.duration, 0.99)) : 0;
+    return this.found.at.findLast(([, t]) => t <= now)?.[0];
   }
   private found: { words: Timed; text: string; at: [number, number][] } | undefined;
   private key = (section: string, n: number) => `${this.book?.id}/${encodeURIComponent(section)}/${n}`;

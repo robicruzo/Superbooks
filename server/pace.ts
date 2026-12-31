@@ -62,6 +62,14 @@ export function left(book: Book | Size, done: Set<string>, section?: string | nu
   return n;
 }
 
+/** Minutes for a section you haven't begun, as roughly as they can be known. Null where it wouldn't mean much: an index, or a section with exercises, whose words aren't counted. */
+export function ahead(book: Book, section: Section, rate: number): number | null {
+  const words = (size(book).sections.get(section.id) ?? []).reduce((n, [, w]) => n + w, 0);
+  if (book.reference || !words || section.blocks.some((b) => b.t === "box" && (b.kind === "exercise" || b.kind === "solution"))) return null;
+  const m = Math.round(words / rate);
+  return m > 20 ? Math.round(m / 5) * 5 : m;
+}
+
 /** "6 h 20 min". An estimate over an hour is given to five minutes, since it's no more exact than that. */
 export function lasting(minutes: number, rough = false): string {
   let m = Math.round(minutes);

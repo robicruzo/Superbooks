@@ -17,7 +17,7 @@
     const was = listener.playing;
     if (was) listener.pause();
     void tick().then(() => { box?.scrollIntoView({ block: "nearest" }); field?.focus({ preventScroll: true }); });
-    return () => { listener.quiet(); if (was && listener.book && !listener.playing) listener.toggle(); };
+    return () => { listener.quiet(); if (was && listener.book && !listener.playing) listener.toggle(true); };
   });
 
   async function hear() { trouble = ""; if (!await listener.hear({ text: sounds.trim() || word })) trouble = tr`The voice couldn’t say this.`; }

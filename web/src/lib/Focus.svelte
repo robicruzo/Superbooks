@@ -9,7 +9,7 @@
   import { app } from "./state.svelte";
   import { caret, lines, masked, nodes, stretch } from "./text";
 
-  let { article, section, block, arriving, last, asks, gist = $bindable(), picking, onword, onend }: { article: HTMLElement; section: Section; block?: string; arriving: boolean; last: boolean; asks: boolean; gist: string; picking: boolean; onword: (word: Range) => void; onend: () => void } = $props();
+  let { article, section, block, arriving, last, closing, whole, done, length, after, asks, gist = $bindable(), picking, onword, onend }: { article: HTMLElement; section: Section; block?: string; arriving: boolean; last: boolean; closing: boolean; whole: boolean; done: boolean; length: string; after: string; asks: boolean; gist: string; picking: boolean; onword: (word: Range) => void; onend: () => void } = $props();
 
   /** One press of the key: a sentence, something seen whole, a paragraph looked back on, or the section's end. */
   interface Step { kind: "sentence" | "whole" | "back" | "end"; id: string; s: number; e: number; els: HTMLElement[]; left: number; p: HTMLElement; slide?: Slide }
@@ -43,7 +43,7 @@
   let asked = false;      // once is enough, if it was waved away
   let choosing = $state(false);      // a goal
   let shown = $state(false);      // the keys, until ? is pressed again
-  const quiet = $derived(!stirred && !shown && !writing && !choosing && !app.recalling && !listener.held);
+  const quiet = $derived(!stirred && !shown && !writing && !choosing && !app.recalling && !listener.held && !(closing && now?.kind === "end"));
   const GOALS = [{ of: 5, unit: "paragraphs" }, { of: 10, unit: "paragraphs" }, { of: 5, unit: "minutes" }, { of: 15, unit: "minutes" }] as const;
   const left = $derived(app.goal?.unit === "minutes" ? Math.ceil((app.goal.of * 60 - app.goal.done) / 60) : 0);
   function choose(goal: (typeof GOALS)[number] | null) {
@@ -87,7 +87,7 @@
       if (app.stops && !voiced() && (all.length > 2 || all.length === 2 && text.length > 320)) out.push({ kind: "back", id, s: text.length, e: text.length, els: [p], left: 0, p });
     }
     const turn = article.querySelector<HTMLElement>(".turn");
-    if (turn) out.push({ kind: "end", id: "", s: 0, e: 0, els: [turn], left: 0, p: turn });
+    if (turn) out.push({ kind: "end", id: "", s: 0, e: 0, els: [closing ? out.at(-1)?.p ?? turn : turn], left: 0, p: turn });      // a book's last lines stay lit
     return slides ? deal(out) : out;
   }
 
@@ -124,6 +124,9 @@
         out.push({ ...step, slide: { els: [...first ? before : [], ...step.kind === "whole" ? step.els : [p], ...last ? after : []], part, n: n + 1, of: parts.length } });
       });
     }
+    // A book's last slide stays too.
+    const close = out.at(-1), before = out.at(-2);
+    if (closing && close?.kind === "end" && before) close.slide = before.slide;
     return out;
   }
 
@@ -246,6 +249,7 @@
     if (step.kind !== "end" && !app.clear) localStorage.setItem(key, JSON.stringify([step.id, at]));
     // A paragraph looked back on stays where it is, if all of it is in view.
     if (step.kind === "back" && box.top > 40 && box.bottom < room - 110) return;
+    if (step.kind === "end" && closing && box.bottom > 60 && box.bottom < room - 60) return;
     // The whole page keeps still while what's lit is well in view.
     if (full && box.top > 70 && box.bottom < room * 0.75) return;
     const top = full ? box.top - room * (app.clear || box.height > room * 0.5 ? 0.12 : 0.25) : box.height > room * 0.7 || step.kind === "back" ? box.top - 60 : box.top + box.height / 2 - room * 0.45;
@@ -341,13 +345,14 @@
       while (here(all[i + by])) i += by;
     }
     if (!more && by > 0 && met(all[i + 1])) return;
+    if (by > 0 && now?.kind === "end" && closing && !done) { onend(); return; }
     if (by > 0 && now?.kind === "end") { localStorage.removeItem(key); if (last) app.present(false); onend(); return; }
     const to = i < 0 ? all[0] : all[i + by];
     show(to, true, by < 0 ? Infinity : undefined);
     lead();
     if (by > 0 && to?.kind === "end" && asks && app.recall && !asked) app.recalling = true;
   }
-  /** A word at a time through the paragraph you're on, from its first, while the voice waits. "far" goes by sentence. */
+  /** A word at a time through the paragraph you're on, from its first or the one you've just heard, while the voice waits. "far" goes by sentence. */
   let on: { el: HTMLElement; s: number } | undefined;
   function word(by: -1 | 0 | 1, far = false) {
     const step = full && (app.clear || away()) ? inView(steps()) : now;
@@ -357,6 +362,12 @@
     const all = [...text.matchAll(/(?=[\p{M}\p{N}]*\p{L})[\p{L}\p{M}\p{N}]+(?:[’'‐-][\p{L}\p{M}\p{N}]+)*/gu)].map((m) => ({ s: m.index, r: stretch(el, m.index, m.index + m[0].length) }))
       .filter(({ s, r }) => s >= part.s && s < part.e && !r.startContainer.parentElement!.closest("math, .pic"));
     let i = by ? all.findIndex((w) => w.s === on!.s) + by : 0;
+    // While it's read aloud, from the word you've just heard.
+    const line = listener.line;
+    if (!by && voiced() && step === now && line?.e && line.b === el.dataset.b) {
+      const said = line.s + (listener.word(text.slice(line.s, line.e)) ?? 0);
+      i = Math.max(0, all.findLastIndex((w) => w.s <= said), all.findIndex((w) => w.s >= line.s));
+    }
     if (far) {
       const firsts = sentences(text).map(([s, e]) => all.findIndex((w) => w.s >= s && w.s < e)).filter((n) => n >= 0), was = i - by;
       i = (by > 0 ? firsts.find((n) => n > was) : firsts.findLast((n) => n < was)) ?? -1;
@@ -410,6 +421,23 @@
     app.setRedacted(!app.redacted);
     if (app.redacted && app.clear) pickUp(false);
     (document.activeElement as HTMLElement | null)?.blur();
+  }
+
+  /** R held down shows the text only until you let go. */
+  let peek = 0;
+  function press(e: KeyboardEvent) {
+    if (e.repeat) return;
+    peek = app.redacted ? performance.now() : 0;
+    redact();
+  }
+  function cover() {
+    peek = 0;
+    app.setRedacted(true);
+    if (app.clear) pickUp(true);
+  }
+  function lift(e: KeyboardEvent) {
+    if (e.key.toLowerCase() !== "r" || !peek) return;
+    if (performance.now() - peek > 400) cover(); else peek = 0;
   }
 
   function turnTrail() {
@@ -475,7 +503,7 @@
     const act = e.key === "ArrowRight" || e.key === " " && !e.shiftKey ? () => move(1) : e.key === "ArrowLeft" || e.key === " " ? () => move(-1) : e.key === "ArrowUp" ? again
       : e.key === "n" && (now?.kind === "back" || !app.stops && now?.kind === "sentence" && closes(now)) ? () => { writing = true; }
       : e.key === "a" && asks && now?.kind === "end" ? turnRecall : e.key === "g" ? () => { choosing = true; } : e.key === "p" ? turnStops : e.key === "l" && hears ? aloud : e.key === "h" && hears ? turnTint : e.key === "w" ? () => word(0) : e.key === "?" ? turnKeys : e.key === "s" ? () => app.present(!slides) : e.key === "d" ? () => app.present(!full, true)
-      : screen ? (e.key === "r" ? redact : e.key === "t" && app.redacted ? turnTrail : e.key === "+" || e.key === "=" ? () => resize(0.05) : e.key === "-" ? () => resize(-0.05) : undefined) : e.key === "b" ? turnBig : undefined;
+      : screen ? (e.key === "r" ? () => press(e) : e.key === "t" && app.redacted ? turnTrail : e.key === "+" || e.key === "=" ? () => resize(0.05) : e.key === "-" ? () => resize(-0.05) : undefined) : e.key === "b" ? turnBig : undefined;
     if (act) { e.preventDefault(); if (now || e.key === "s" || e.key === "d") act(); }      // not before the place has been found
   }
 
@@ -517,6 +545,7 @@
     const watch = new ResizeObserver(fit);
     if (slides) watch.observe(article);
     return () => {
+      if (peek) app.setRedacted(true);
       listener.release(); cancelAnimationFrame(frame); clearInterval(clock); app.recalling = false; clearTimeout(rest); watch.disconnect(); dark();
       if (!screen) return;
       const here = app.from, was = here ? steps().find((x) => x.id === here) : now;
@@ -540,7 +569,7 @@
   const attend = (el: HTMLElement) => el.focus({ preventScroll: true });
 </script>
 
-<svelte:window onkeydown={keys} onpointerdowncapture={() => (held = listener.held)} onclick={click} onresize={fit} onmousemove={stir} onscroll={scrolled} onwheel={() => (byHand = true)} ontouchmove={() => (byHand = true)} />
+<svelte:window onkeydown={keys} onkeyup={lift} onblur={() => { if (peek) cover(); }} onpointerdowncapture={() => (held = listener.held)} onclick={click} onresize={fit} onmousemove={stir} onscroll={scrolled} onwheel={() => (byHand = true)} ontouchmove={() => (byHand = true)} />
 
 {#snippet choice()}<button onclick={turnStops}><kbd>P</kbd> {app.stops ? tr`don’t stop after paragraphs` : tr`stop after paragraphs`}</button>{/snippet}
 
@@ -586,11 +615,11 @@
     <p><strong>{tr`What was the point?`}</strong></p>
     <p class="keys-list"><kbd>Space</kbd> {tr`go on`} <kbd>↑</kbd> {tr`read it again`} <kbd>N</kbd> {tr`write it down`} {@render ear()} {@render choice()}</p>
   {:else if now?.kind === "end"}
-    <p><strong>{app.book!.article ? tr`That’s the end of this article.` : tr`That’s the end of this section.`}</strong></p>
-    <p class="keys-list"><kbd>Space</kbd> {app.book!.article ? tr`move it to the archive` : last ? tr`finish` : tr`go on to the next one`} <kbd>Esc</kbd> {tr`stop here`}{#if asks} <button onclick={turnRecall}><kbd>A</kbd> {app.recall ? app.book!.article ? tr`stop asking about articles` : tr`stop asking about sections` : app.book!.article ? tr`ask me what each article was about` : tr`ask me what each section was about`}</button>{/if}</p>
+    <p><strong>{app.book!.article ? tr`That’s the end of this article.` : closing ? done ? whole ? tr`You finished this book.` : tr`You completed this section.` : tr`That’s the end of this book.` : tr`That’s the end of this section.`}</strong></p>
+    <p class="keys-list"><kbd>Space</kbd> {app.book!.article ? tr`move it to the archive` : closing && !done ? whole ? tr`finish the book` : tr`finish` : closing ? last ? tr`leave` : tr`go on to “${after}”` : last ? tr`finish` : length ? tr`go on to the next one, ${length}` : tr`go on to the next one`} <kbd>Esc</kbd> {tr`stop here`}{#if asks} <button onclick={turnRecall}><kbd>A</kbd> {app.recall ? app.book!.article ? tr`stop asking about articles` : tr`stop asking about sections` : app.book!.article ? tr`ask me what each article was about` : tr`ask me what each section was about`}</button>{/if}</p>
   {:else if now}
     {#if !screen}<p>{now.kind === "whole" ? "\u00a0" : now.left ? now.left === 1 ? tr`1 more sentence in this paragraph` : tr`${now.left} more sentences in this paragraph` : tr`Last sentence of this paragraph`}</p>{/if}
-    {#if screen || shown || moves < 4}<p class="keys-list"><kbd>Space</kbd> {tr`next`} <kbd>←</kbd> {tr`back`} <kbd>↑</kbd> {tr`start of the paragraph`} {@render ear()} {@render choice()} {@render aim()} {#if screen}<button onclick={redact}><kbd>R</kbd> {app.reveal === "line" ? app.redacted ? tr`show the other lines` : tr`hide the other lines` : app.redacted ? tr`show the other sentences` : tr`hide the other sentences`}</button>{#if app.redacted} <button onclick={turnTrail}><kbd>T</kbd> {app.trail ? tr`hide what you’ve read too` : tr`show what you’ve read`}</button>{/if} <kbd>+</kbd><kbd>-</kbd> {tr`size`}{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? tr`smaller text` : tr`bigger text`}</button>{/if} {@render help()} <kbd>Esc</kbd> {tr`leave`}</p>{/if}
+    {#if screen || shown || moves < 4}<p class="keys-list"><kbd>Space</kbd> {tr`next`} <kbd>←</kbd> {tr`back`} <kbd>↑</kbd> {tr`start of the paragraph`} {@render ear()} {@render choice()} {@render aim()} {#if screen}<button onclick={redact}><kbd>R</kbd> {app.reveal === "line" ? app.redacted ? tr`show the other lines, or hold to peek` : tr`hide the other lines` : app.redacted ? tr`show the other sentences, or hold to peek` : tr`hide the other sentences`}</button>{#if app.redacted} <button onclick={turnTrail}><kbd>T</kbd> {app.trail ? tr`hide what you’ve read too` : tr`show what you’ve read`}</button>{/if} <kbd>+</kbd><kbd>-</kbd> {tr`size`}{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? tr`smaller text` : tr`bigger text`}</button>{/if} {@render help()} <kbd>Esc</kbd> {tr`leave`}</p>{/if}
   {/if}
 </div>
 {#if now?.slide && now.slide.of > 1 && app.endMark !== "count"}<p class={["part-of", { away: app.countRests && !stirred }]} aria-label={tr`Part ${now.slide.n} of ${now.slide.of} of this paragraph`}>{now.slide.n}/{now.slide.of}</p>{/if}

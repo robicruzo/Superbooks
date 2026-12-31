@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serve } from "../server/index";
 import { replace, settle } from "../server/voice";
-import { following, places, pronounced, script, spoken } from "../server/listen";
+import { following, places, pronounced, rejoin, script, spoken } from "../server/listen";
 import type { Book } from "../server/types";
 
 const p = (id: string, r: unknown[], more = {}) => ({ t: "p", id, page: 1, r, ...more });
@@ -71,6 +71,12 @@ test("the words that are heard are found on the page", () => {
     .toEqual([["As", 0], ["the", 1], ["ʿulamāʾ".slice(1), 2], ["of", 3], ["don’t", 6], ["n’t", 7], ["ask", 8], ["a", 9], ["tale", 10]]);
   expect(at("Argobba bahar sea", ["Argo", "bah", "bahar", "sea"])).toEqual([["Argobba", 0], ["bahar", 1], ["sea", 3]]);
   expect(places("ሰላም", [["peace", 0]])).toEqual([]);
+});
+
+test("after a long pause it goes a few words back, within the sentence", () => {
+  const said: [string, number][] = [["One", 0], ["two", 1], [",", 1.5], ["three", 1.8], ["four", 3.4]];
+  expect([0.5, 2.5, 3.45, 9].map((t) => rejoin(said, t))).toEqual([0, 1, 1.8, 9]);
+  expect(rejoin([], 3)).toBe(3);
 });
 
 test("words like \"denied\" are made from the ones the dictionary has", async () => {

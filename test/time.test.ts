@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bookMarkdown, fileName } from "../server/export";
 import { serve } from "../server/index";
-import { AVERAGE, before, brief, lasting, left, nothing, pace, plausible, size } from "../server/pace";
+import { ahead, AVERAGE, before, brief, lasting, left, nothing, pace, plausible, size } from "../server/pace";
 import type { Book, BookSummary } from "../server/types";
 import { sortBooks, sortFolders } from "../web/src/lib/sort";
 
@@ -26,6 +26,14 @@ beforeAll(() => {
 });
 afterAll(async () => { await app.stop(); rmSync(home, { recursive: true }); });
 const put = (path: string, body: unknown) => fetch(base + path, { method: "PUT", body: JSON.stringify(body) });
+
+test("the next section's length is a rough one, and left out where it would mislead", () => {
+  const b = book("gamma"), [one, , index] = b.chapters.flatMap((c) => c.sections);
+  expect([ahead(b, one!, 100), ahead(b, one!, 13), ahead(b, index!, 100)]).toEqual([4, 30, null]);
+  expect(ahead({ ...b, reference: true } as unknown as Book, one!, 100)).toBeNull();
+  const task = { ...one!, blocks: [...one!.blocks, { t: "box", id: "x", page: 1, kind: "exercise", title: "", blocks: [] }] } as unknown as typeof one;
+  expect(ahead(b, task!, 100)).toBeNull();
+});
 
 test("a pace starts from the average reader's and moves to yours", () => {
   expect(pace(nothing())).toBeCloseTo(AVERAGE);
