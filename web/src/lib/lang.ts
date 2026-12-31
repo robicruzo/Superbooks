@@ -18,6 +18,7 @@ export const word = (w: string): string => (lang === "am" && AMHARIC[w]) || w;
 
 export const books = (n: number) => (n === 1 ? tr`1 book` : tr`${n} books`);
 export const papers = (n: number) => (n === 1 ? tr`1 paper` : tr`${n} papers`);
+export const documents = (n: number) => (n === 1 ? tr`1 document` : tr`${n} documents`);
 export const highlights = (n: number) => (n === 1 ? tr`1 highlight` : tr`${n} highlights`);
 export const words = (n: number) => (n === 1 ? tr`1 word` : tr`${n} words`);
 

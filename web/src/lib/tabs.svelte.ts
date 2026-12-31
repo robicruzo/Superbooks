@@ -114,7 +114,7 @@ class Tabs {
     if (i < 0) return;
     const at = this.here;
     if (id === `notes/${localStorage.getItem("note")}`) localStorage.removeItem("note");
-    const home = id.startsWith("notes/") ? "notes" : id.startsWith("papers/") ? "papers" : app.book?.id !== id ? "" : app.book.course ? "courses" : app.book.programming ? "programming" : "";
+    const home = id.startsWith("notes/") ? "notes" : id.startsWith("papers/") ? (app.papers?.find((p) => `papers/${p.id}` === id)?.doc ? "papers/documents" : "papers") : app.book?.id !== id ? "" : app.book.course ? "courses" : app.book.programming ? "programming" : "";
     this.set(this.list.filter((t) => t.id !== id));
     this.setTrail(id);
     if (at !== id) return;

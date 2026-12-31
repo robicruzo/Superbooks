@@ -95,6 +95,40 @@ test("keeps a PDF with what's marked in it", async () => {
   expect(existsSync(join(home, "other.pdf"))).toBe(true);
 });
 
+test("a document is read like a paper, but isn't in what's cited", async () => {
+  const { paper } = await (await send("/api/papers", { ...blankPaper(), kind: "other", title: "Documents", doc: true })).json() as any, at = `/api/papers/${paper.id}`;
+  expect([paper.doc, paper.id]).toEqual([true, "documents-2"]);      // "documents" is the page's own address
+  expect((await send("/api/papers", { ...blankPaper(), title: "Odd", doc: "yes" })).status).toBe(400);
+  await send(`${at}/pdf`, new TextEncoder().encode("%PDF-1.4 doc"));
+  await send(`${at}/text`, [[[700, "Turbines need oil."]]]);
+  await send(`${at}/last`, { section: "p.1", block: "y700" });
+  await send(`${at}/groups`, { groups: ["Machines"] });
+  await send(`${at}/note`, { body: "Oil it monthly" });
+  const mark = { id: "d1", section: "p.1", color: "blue", note: "", created: 5, spans: [{ b: "d1", s: 0, e: 8, q: "Turbines", p: 1, at: [[0.1, 0.2, 0.3, 0.02]] }] };
+  await send(`${at}/highlights/d1`, mark);
+  const bib = (q = "") => fetch(`${base}/api/papers/export${q}`).then((r) => r.text()), one = async () => (await get("/api/papers")).find((p: any) => p.id === paper.id);
+  expect([(await bib()).includes(paper.id), (await bib("?group=Machines")).includes(paper.id), (await bib(`?key=${paper.id}`)).includes(paper.id)]).toEqual([false, false, true]);
+  expect((await get("/api/find?q=turbines")).books).toMatchObject([{ id: `papers/${paper.id}` }]);
+  expect((await get("/api/find?q=monthly")).notes).toMatchObject([{ where: "Document" }]);
+  expect((await get("/api/mention?q=documents")).map((t: any) => t.kind)).toEqual(["document"]);
+  expect((await get("/api/targets?q=documents&from=")).map((t: any) => t.kind)).toContain("document");
+  expect((await get("/api/reading")).find((r: any) => r.id === `papers/${paper.id}`).site).toBe("Document, page 1");
+  const zip = Buffer.from(await fetch(`${base}/api/export?what=notes`).then((r) => r.arrayBuffer()));
+  expect([zip.includes("Documents/Documents.md"), zip.includes("Papers/Documents.md")]).toEqual([true, false]);
+
+  // Moving it to the papers and back keeps everything.
+  const was = await one();
+  for (const doc of [false, true]) {
+    await send(at, { ...was, doc });
+    expect(await one()).toEqual(doc ? was : (({ doc: _, ...rest }) => rest)(was));
+    expect((await get(`${at}/marks`)).highlights).toEqual([mark]);
+    expect((await bib()).includes(paper.id)).toBe(!doc);
+  }
+  await send(at, undefined, "DELETE");
+  await send(at, was);
+  expect(await one()).toEqual(was);      // Undo leaves it a document
+});
+
 test("a PDF comes with its text, or not at all", async () => {
   const { paper } = await (await send("/api/papers", { ...blankPaper(), title: "Whole", year: "2001" })).json() as any, at = `/api/papers/${paper.id}`;
   const both = (pdf: string, text: unknown) => { const f = new FormData(); f.set("pdf", new Blob([pdf])); f.set("text", JSON.stringify(text)); return real(`${base}${at}/pdf`, { method: "PUT", body: f }).then((r) => r.status); };

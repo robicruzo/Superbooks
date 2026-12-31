@@ -184,7 +184,7 @@ export class Finder {
     for (const n of this.store.notes()) await add(n.book, n.chapter, bare(n.body), `#/${n.book}/${n.chapter}.notes`, "Notes");
     for (const p of this.store.papers()) {
       const note = bare(p.note), text = [note, p.title, everyone(p.authors), p.within, p.abstract].filter(Boolean).join("\n"), low = fold(text);
-      if (q.each.every((w) => low.search(w) >= 0)) out.notes.push({ to: `#/papers/${p.id}`, where: `Paper: ${credit(p)}`, text: excerpt(text, q) });
+      if (q.each.every((w) => low.search(w) >= 0)) out.notes.push({ to: `#/papers/${p.id}`, where: [p.doc ? "Document" : "Paper", credit(p)].filter(Boolean).join(": "), text: excerpt(text, q) });
     }
     for (const r of this.store.remarks()) await add(r.book, r.section, r.note, `#/${r.book}/${r.section}/${r.block}`, "Note");
     return out;
@@ -220,8 +220,10 @@ export class Finder {
     const ahead = (b: Outline) => (words.length && fold(b.title).replace(/^(the|a|an) /, "").startsWith(words[0]!) ? 0 : 1);
     add = kind("book", 5);
     for (const b of books.filter((b) => has(`${b.title} ${b.author}`)).sort((x, y) => ahead(x) - ahead(y))) if (!add({ to: `#/${b.id}`, label: short(b), where: b.article?.site || b.author })) break;
-    add = kind("paper", 5);
-    for (const p of this.store.papers()) if (`papers/${p.id}` !== from && has(about(p)) && !add({ to: `#/papers/${p.id}`, label: p.title, where: credit(p) })) break;
+    for (const doc of [false, true]) {
+      add = kind(doc ? "document" : "paper", 5);
+      for (const p of this.store.papers()) if (!!p.doc === doc && `papers/${p.id}` !== from && has(about(p)) && !add({ to: `#/papers/${p.id}`, label: p.title, where: credit(p) })) break;
+    }
     if (!words.length) return out;
 
     // The book the note is about comes first.
@@ -260,7 +262,7 @@ export class Finder {
     const papers = this.store.papers().filter((p) => `papers/${p.id}` !== from && words.every((w) => fold(about(p)).includes(w)));
     return [...found.filter((f) => f.rank < 2 || found[0]!.rank === 2).slice(0, 8)
       .map(({ b }): Target => ({ kind: "book", to: `#/${b.id}`, label: short(b), where: b.article?.site || b.author, book: b.id })),
-      ...papers.slice(0, words.length ? 6 : 3).map((p): Target => ({ kind: "paper", to: `#/papers/${p.id}`, label: p.title, where: credit(p), book: inside.has(`papers/${p.id}`) ? `papers/${p.id}` : undefined }))];
+      ...papers.slice(0, words.length ? 6 : 3).map((p): Target => ({ kind: p.doc ? "document" : "paper", to: `#/papers/${p.id}`, label: p.title, where: credit(p), book: inside.has(`papers/${p.id}`) ? `papers/${p.id}` : undefined }))];
   }
 
   /** What's in a book to refer to: your highlights, its chapters, and passages with these words. */

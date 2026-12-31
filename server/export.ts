@@ -1,5 +1,5 @@
 import { every } from "./texts";
-import { inOrder, plainCite, type Paper } from "./papers";
+import { everyone, inOrder, plainCite, type Paper } from "./papers";
 import type { Block, Book, Graph, Highlight, PlateLine, Run, Saved } from "./types";
 
 const quote = (s: string) => s.split("\n").map((l) => `> ${l}`).join("\n");
@@ -58,7 +58,7 @@ export function exportMarkdown(book: Book, saved: Saved, only?: string, home = "
 
 /** A paper's citation, your notes on it, and what you highlighted in its PDF. */
 export function paperMarkdown(p: Paper, highlights: Highlight[], home = ""): string {
-  const out = [`# ${p.title}`, "", plainCite(p, "apa"), ""];
+  const out = [`# ${p.title}`, "", ...(p.doc ? [[everyone(p.authors), p.year].filter(Boolean).join(", ")].filter(Boolean) : [plainCite(p, "apa")]), ""];
   if (p.note.trim()) out.push(p.note.trim().replaceAll("](#/", `](${home}/#/`), "");
   if (highlights.length) out.push("## Highlights", "");
   for (const h of inOrder(highlights)) {

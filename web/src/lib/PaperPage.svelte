@@ -40,23 +40,25 @@
 </script>
 
 <main class="vocab papers">
-  <a class="up" href="#/papers">{tr`Papers`}</a>
+  {#if paper.doc}<a class="up" href="#/papers/documents">{tr`Documents`}</a>{:else}<a class="up" href="#/papers">{tr`Papers`}</a>{/if}
   <h1>{paper.title}</h1>
   {#if editing}
     <PaperForm {paper} onsave={save} oncancel={() => { editing = false; other = null; }} />
     {#if other}<p class="none" role="alert">{tr`Already in your papers:`} <a href="#/papers/{other.id}">{other.title}</a></p>{/if}
   {:else}
     {#if paper.authors.length}<p class="by">{everyone(paper.authors)}</p>{/if}
-    <p class="none">{#if paper.within}<i>{paper.within}</i>{:else}{paper.publisher}{/if}{#if paper.year}{paper.within || paper.publisher ? ", " : ""}{paper.year}{/if}{#if place}{paper.within || paper.publisher || paper.year ? ", " : ""}{place}{/if}</p>
+    {#if paper.doc}{#if paper.year}<p class="none">{paper.year}</p>{/if}{:else}<p class="none">{#if paper.within}<i>{paper.within}</i>{:else}{paper.publisher}{/if}{#if paper.year}{paper.within || paper.publisher ? ", " : ""}{paper.year}{/if}{#if place}{paper.within || paper.publisher || paper.year ? ", " : ""}{place}{/if}</p>{/if}
     <BookTags {paper} />
     <div class="bar">
       {#if paper.pdf}<a class="button" href="#/papers/{paper.id}">{tr`Read`}</a>{/if}
       <label class={paper.pdf ? "quiet pdf" : "button pdf"}>{paper.pdf ? tr`Replace PDF` : tr`Attach PDF`}<input type="file" accept="application/pdf,.pdf" onchange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ""; if (f) onfile(f); }} /></label>
-      {#if paper.doi || paper.url}<a class="button second" href={paper.doi ? doiLink(paper.doi) : paper.url} target="_blank" rel="noreferrer">{tr`Open the paper’s page`}</a>{/if}
+      {#if !paper.doc && (paper.doi || paper.url)}<a class="button second" href={paper.doi ? doiLink(paper.doi) : paper.url} target="_blank" rel="noreferrer">{tr`Open the paper’s page`}</a>{/if}
       <button class="quiet" onclick={() => (editing = true)}>{tr`Edit details`}</button>
+      {#if paper.pdf || paper.doc}<button class="quiet" onclick={() => app.putPaper({ ...paper, doc: !paper.doc })}>{paper.doc ? tr`Move to Papers` : tr`Move to Documents`}</button>{/if}
       <button class="quiet" onclick={ondrop}>{tr`Delete`}</button>
     </div>
     {@render note()}
+    {#if !paper.doc}
     {#if !paper.doi && !paper.authors.length}
       <form class="tools" onsubmit={fill}>
         <input aria-label={tr`DOI or link`} placeholder={tr`Paste its DOI to fill in the details`} bind:value={doi} autocomplete="off" spellcheck="false" />
@@ -74,6 +76,7 @@
       </div>
       <p>{#each cite(paper, style) as [text, italic]}{#if italic}<i>{text}</i>{:else}{text}{/if}{/each}</p>
     </section>
+    {/if}
   {/if}
   <PaperNotes {paper} />
 </main>

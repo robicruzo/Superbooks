@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { papers as many, tr } from "./lang";
+  import { documents, papers as many, tr } from "./lang";
   import PaperForm from "./PaperForm.svelte";
   import PaperPage from "./PaperPage.svelte";
   import Tags from "./Tags.svelte";
@@ -9,12 +9,18 @@
   import { blankPaper, byline, doiIn, doisIn, everyone, type Found, type Paper } from "../../../server/papers";
 
   let { page, spot = [] }: { page?: string; spot?: string[] } = $props();
-  const papers = $derived(app.papers ?? []);
-  const open = $derived(page && page !== "add" ? papers.find((p) => p.id === page) : undefined);
+  const papers = $derived((app.papers ?? []).filter((p) => !!p.doc === docs));
+  const open = $derived(page && page !== "add" && page !== "documents" ? app.papers?.find((p) => p.id === page) : undefined);
+  // Papers are catalogued and cited. Documents are only read.
+  const docs = $derived(page === "documents" || !!app.papers?.find((p) => p.id === page)?.doc);
+  const home = $derived(docs ? "papers/documents" : "papers");
+  const total = (doc: boolean) => (app.papers ?? []).filter((p) => !!p.doc === doc).length;
+  $effect(() => { void docs; untrack(() => { query = said = ""; had = null; picked = []; grouping = false; room = 50; added = 0; odd = []; }); });
 
   let busy = $state(false), said = $state(""), had = $state.raw<Paper | null>(null), field = $state<HTMLInputElement>();
   let query = $state(""), room = $state(50), gone = $state.raw<Paper[]>([]);      // those just deleted, the last one first
-  let by = $state(localStorage.getItem("papers") ?? "added");
+  let sorts = $state({ papers: localStorage.getItem("papers") ?? "added", documents: localStorage.getItem("documents") ?? "added" });
+  const by = $derived(sorts[docs ? "documents" : "papers"]), undoable = $derived(gone.find((p) => !!p.doc === docs));
 
   async function add(what: { doi: string } | Found): Promise<Paper | null> {
     if (busy) return null;
@@ -26,7 +32,7 @@
     return now.paper;
   }
   /** The box looks through your papers, unless what's in it is a DOI or a link. Then it adds that one. */
-  const adding = $derived(!!doiIn(query) || /^https?:\/\//i.test(query.trim()));
+  const adding = $derived(!docs && (!!doiIn(query) || /^https?:\/\//i.test(query.trim())));
   async function enter(e: Event) {
     e.preventDefault();
     if (!adding) { if (query.trim() && shown[0]) go(`papers/${shown[0].id}`); return; }
@@ -51,7 +57,7 @@
     files = files.filter((f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name));
     if (reading || !files.length) return;
     said = ""; had = null; gone = []; added = 0; odd = [];
-    const trouble: typeof odd = [];
+    const trouble: typeof odd = [], doc = docs;
     let last = "";
     const { readPdf } = await import("./pdf");
     for (const [i, file] of files.entries()) {
@@ -59,7 +65,12 @@
       const got = await readPdf(file).catch((e) => (e?.name === "PasswordException" ? "locked" : null));
       if (!got || got === "locked") { trouble.push({ name: file.name, why: got ? tr`It’s locked with a password.` : tr`It couldn’t be read as a PDF.` }); continue; }
       let paper = onto, known = true;
-      if (!paper) {
+      if (!paper && doc) {
+        // Nothing is looked up for a document.
+        const now = await app.addPaper({ ...blankPaper(), kind: "other", title: got.title, doc });
+        if (typeof now === "string") { trouble.push({ name: file.name, why: now }); continue; }
+        paper = "had" in now ? now.had : now.paper;
+      } else if (!paper) {
         const dois = doisIn(got.start).slice(0, 4), found = dois.length ? await app.addPaper({ dois, page: got.start.slice(0, 200_000) }) : "";
         if (typeof found === "string") {
           const now = await app.addPaper({ ...blankPaper(), title: got.title });
@@ -67,7 +78,7 @@
           paper = "had" in now ? now.had : now.paper; known = false;
         } else if ("had" in found) {
           paper = found.had;
-          if (paper.pdf) { trouble.push({ name: file.name, why: tr`Already in your papers`, id: paper.id }); continue; }
+          if (paper.pdf) { trouble.push({ name: file.name, why: paper.doc ? tr`Already in your documents` : tr`Already in your papers`, id: paper.id }); continue; }
         } else paper = found.paper;
       }
       if (!(await app.attachPdf(paper.id, file, got.pages))) { trouble.push({ name: file.name, why: tr`This couldn’t be saved. Check that Superbooks is running, then try again.` }); continue; }
@@ -85,7 +96,7 @@
     void take([...e.dataTransfer!.files], open && !open.pdf ? open : undefined);
   }
 
-  function drop(p: Paper) { tabs.close(`papers/${p.id}`); app.dropPaper(p.id); gone = [p, ...gone]; go("papers"); }
+  function drop(p: Paper) { const to = home; tabs.close(`papers/${p.id}`); app.dropPaper(p.id); gone = [p, ...gone]; go(to); }
 
   const surname = (p: Paper) => p.authors[0]?.family || p.authors[0]?.given || "";
   const plain = (s: string) => s.replace(/^(The|A|An) /, "");
@@ -118,7 +129,7 @@
 
 {#snippet trouble()}
   {#if said}<p class="none" role="alert">{said}</p>{/if}
-  {#if had}<p class="none" role="status">{tr`Already in your papers:`} <a href="#/papers/{had.id}">{had.title}</a></p>{/if}
+  {#if had}<p class="none" role="status">{had.doc ? tr`Already in your documents:` : tr`Already in your papers:`} <a href="#/papers/{had.id}">{had.title}</a></p>{/if}
 {/snippet}
 
 {#snippet news()}
@@ -144,18 +155,24 @@
       {@render trouble()}
     {:else}
       <a class="up" href="#/">{tr`Library`}</a>
-      <h1>{tr`Papers`}</h1>
+      <h1>{docs ? tr`Documents` : tr`Papers`}</h1>
       {#if app.papers}
-        {#if page}<p class="none">{tr`That paper isn’t here. It may have been deleted.`}</p>{/if}
+        <nav class="tabs" aria-label={tr`Lists`}>
+          <a href="#/papers" aria-current={docs ? undefined : "page"}>{tr`Papers`} <span>{total(false)}</span></a>
+          <a href="#/papers/documents" aria-current={docs ? "page" : undefined}>{tr`Documents`} <span>{total(true)}</span></a>
+        </nav>
+      {/if}
+      {#if app.papers}
+        {#if page && page !== "documents"}<p class="none">{tr`That paper isn’t here. It may have been deleted.`}</p>{/if}
         <form class="tools" onsubmit={enter}>
-          <input type="search" aria-label={tr`Search your papers, or paste a DOI to add one`} placeholder={tr`Search, or paste a DOI`} bind:value={query} bind:this={field} autocomplete="off" spellcheck="false"
+          <input type="search" aria-label={docs ? tr`Search your documents` : tr`Search your papers, or paste a DOI to add one`} placeholder={docs ? tr`Search your documents` : tr`Search, or paste a DOI`} bind:value={query} bind:this={field} autocomplete="off" spellcheck="false"
             oninput={() => { grouping = false; said = ""; had = null; room = 50; }} onkeydown={(e) => { if (e.key === "Escape") { e.preventDefault(); query = said = ""; had = null; } }} />
           {#if adding || busy}<button class="button" disabled={busy}>{busy ? tr`Fetching…` : tr`Add paper`}</button>{/if}
           <label class="button second pdf">{tr`Add PDFs`}<input type="file" accept="application/pdf,.pdf" multiple onchange={(e) => { const all = [...e.currentTarget.files ?? []]; e.currentTarget.value = ""; void take(all); }} /></label>
         </form>
         {@render news()}
         {@render trouble()}
-        {#if gone[0]}<p class="none" role="status">{tr`Deleted “${gone[0].title}”.`} <button class="quiet" onclick={() => { app.putPaper(gone[0]!); gone = gone.slice(1); }}>{tr`Undo`}</button></p>{/if}
+        {#if undoable}<p class="none" role="status">{tr`Deleted “${undoable.title}”.`} <button class="quiet" onclick={() => { const p = undoable!; app.putPaper(p); gone = gone.filter((x) => x !== p); }}>{tr`Undo`}</button></p>{/if}
         {#if grouping}
           <Tags papers onrename={(was, now) => { picked = picked.flatMap((g) => (g === was ? now ?? [] : g)); }} onclose={() => (grouping = false)} />
         {:else}
@@ -167,25 +184,25 @@
         {/if}
         <div class="tools">
           {#if papers.length > 1}
-            <select aria-label={tr`Sort by`} bind:value={by} onchange={() => localStorage.setItem("papers", by)}>
-              <option value="added">{tr`Date added`}</option><option value="title">{tr`Title`}</option><option value="author">{tr`Author`}</option><option value="year">{tr`Year`}</option><option value="within">{tr`Journal`}</option>
+            <select aria-label={tr`Sort by`} value={by} onchange={(e) => { const to = e.currentTarget.value; sorts[docs ? "documents" : "papers"] = to; localStorage.setItem(docs ? "documents" : "papers", to); }}>
+              <option value="added">{tr`Date added`}</option><option value="title">{tr`Title`}</option><option value="author">{tr`Author`}</option><option value="year">{tr`Year`}</option>{#if !docs}<option value="within">{tr`Journal`}</option>{/if}
             </select>
           {/if}
-          <a class="quiet" href="#/papers/add">{tr`Add by hand`}</a>
-          {#if papers.length}<button class="quiet" onclick={() => (grouping = true)}>{tr`Groups`}</button>{/if}
-          {#if inAll.length}<a class="quiet" href="/api/papers/export?{new URLSearchParams(picked.map((g) => ["group", g]))}" download onclick={download}>{picked.length ? tr`Export BibTeX (${inAll.length})` : tr`Export BibTeX`}</a>{/if}
-          {#if shown.length}<span class="count" role="status">{many(shown.length)}</span>{/if}
+          {#if !docs}<a class="quiet" href="#/papers/add">{tr`Add by hand`}</a>{/if}
+          {#if app.papers.length}<button class="quiet" onclick={() => (grouping = true)}>{tr`Groups`}</button>{/if}
+          {#if inAll.length && !docs}<a class="quiet" href="/api/papers/export?{new URLSearchParams(picked.map((g) => ["group", g]))}" download onclick={download}>{picked.length ? tr`Export BibTeX (${inAll.length})` : tr`Export BibTeX`}</a>{/if}
+          {#if shown.length}<span class="count" role="status">{(docs ? documents : many)(shown.length)}</span>{/if}
         </div>
         <ul class="articles">
           {#each shown.slice(0, room) as p (p.id)}
             <li>
               <a class="what" href="#/papers/{p.id}">{p.title}</a>
-              <span class="none">{#if p.pdf}<span class="has">PDF</span>{/if}{#if p.authors.length}{byline(p.authors)}{p.within || p.publisher || p.year ? ", " : ""}{/if}{#if p.within}<i>{p.within}</i>{:else}{p.publisher}{/if}{(p.within || p.publisher) && p.year ? ", " : ""}{p.year}</span>
+              <span class="none">{#if docs}{[byline(p.authors), p.year].filter(Boolean).join(", ")}{:else}{#if p.pdf}<span class="has">PDF</span>{/if}{#if p.authors.length}{byline(p.authors)}{p.within || p.publisher || p.year ? ", " : ""}{/if}{#if p.within}<i>{p.within}</i>{:else}{p.publisher}{/if}{(p.within || p.publisher) && p.year ? ", " : ""}{p.year}{/if}</span>
               <button class="quiet" aria-label={tr`Delete ${p.title}`} onclick={() => drop(p)}>{tr`Delete`}</button>
             </li>
           {/each}
         </ul>
-        {#if !papers.length}<p class="none">{tr`No papers yet. Drop a PDF here or paste a DOI above, and the title, authors and journal are filled in for you.`}</p>{:else if !shown.length}<p class="none">{query.trim() && !adding || inAll.length ? tr`No papers match.` : tr`No paper is in all of these.`}</p>{/if}
+        {#if !papers.length}<p class="none">{docs ? tr`No documents yet. Drop a PDF here to read it, highlight it and take notes. It’s for what you read but don’t cite, such as reports and manuals.` : tr`No papers yet. Drop a PDF here or paste a DOI above, and the title, authors and journal are filled in for you.`}</p>{:else if !shown.length}<p class="none">{query.trim() && !adding || inAll.length ? docs ? tr`No documents match.` : tr`No papers match.` : tr`Nothing is in all of these.`}</p>{/if}
         {#if shown.length > room}<button class="quiet" onclick={() => (room += 200)}>{tr`Show more (${shown.length - room})`}</button>{/if}
         {/if}
       {/if}

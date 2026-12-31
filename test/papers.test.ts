@@ -187,6 +187,7 @@ test("a paper is in up to 30 groups", async () => {
 test("a copied quote cites its paper and leads back to its page", () => {
   const h = { id: "h1", section: "p.3", spans: [{ q: "Rain *fell*" }, { q: "all day" }] };
   const text = cited("kebede-1999", h, "Page 3");
+  expect(cited("kebede-1999", h, "Page 3", "A_b")).toBe(text.replace("[@kebede-1999]", "A\\_b"));
   expect(text).toBe("> Rain \\*fell\\* all day\n>\n> [@kebede-1999], [Page 3](#/papers/kebede-1999/p.3/h1)\n\n");
   expect(citedIn(text)).toEqual(["kebede-1999"]);
   expect(citedIn("> ~~~\n> > ~~~\n> [@no]\n> ~~~\n[@yes]")).toEqual(["yes"]);

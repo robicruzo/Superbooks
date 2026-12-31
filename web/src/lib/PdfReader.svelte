@@ -103,7 +103,7 @@
         });
         // Not from under someone who's already writing in the notes.
         if (!document.activeElement?.closest("input, textarea, [contenteditable]")) box.focus({ preventScroll: true });
-      } catch { if (!gone) failed = tr`This PDF couldn’t be opened. You can put another copy in its place from the paper’s details.`; }
+      } catch { if (!gone) failed = tr`This PDF couldn’t be opened. You can put another copy in its place from its details.`; }
     })();
     // A page that fits keeps fitting.
     const fit = new ResizeObserver(() => { if (ready && box.clientWidth && ["auto", "page-width"].includes(viewer.currentScaleValue)) { const v = viewer.currentScaleValue; viewer.currentScaleValue = v; } });
@@ -268,7 +268,7 @@
     const at = under(h.spans.at(-1)!);
     editing = null;
     clearTimeout(hush);
-    const copied = await navigator.clipboard.writeText(cited(paper.id, h, tr`Page ${h.spans[0]!.p!}`)).then(() => true, () => false);
+    const copied = await navigator.clipboard.writeText(cited(paper.id, h, tr`Page ${h.spans[0]!.p!}`, paper.doc ? paper.title : undefined)).then(() => true, () => false);
     told = { copied, at };
     hush = setTimeout(() => (told = null), copied ? 1500 : 5000);
   }
@@ -309,7 +309,7 @@
 
 <main class={["reader", { split: notes, listing: contents && !!text?.contents.length, dark }]}>
   <header>
-    <a class="up" href="#/papers">{tr`Papers`}</a>
+    <a class="up" href={paper.doc ? "#/papers/documents" : "#/papers"}>{paper.doc ? tr`Documents` : tr`Papers`}</a>
     <h1 title={paper.title}>{paper.title}</h1>
     <a class="quiet" href="#/papers/{paper.id}/details">{tr`Details`}</a>
     <button class="quiet" aria-pressed={notes} onclick={setNotes}>{tr`Notes`}</button>
@@ -329,7 +329,7 @@
     {#if from && !reading}<button class="quiet" onclick={back}>{tr`Back to page ${from.page}`}</button>{/if}
     {#if !reading}<button class="quiet" aria-pressed={dark} onclick={setDark}>{tr`Dark pages`}</button>{/if}
     <span class="group within">
-      <input type="search" aria-label={tr`Find in this paper`} placeholder={tr`Find in this paper`} bind:value={query} bind:this={finder} disabled={!ready || scan} oninput={() => look(false)}
+      <input type="search" aria-label={tr`Find in this PDF`} placeholder={tr`Find in this PDF`} bind:value={query} bind:this={finder} disabled={!ready || scan} oninput={() => look(false)}
         onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); look(true, e.shiftKey); } else if (e.key === "Escape") { e.stopPropagation(); endFind(); } }} />
       <span class="none" role="status">{!query.trim() || !hits ? "" : hits.total ? tr`${hits.current} of ${hits.total}` : tr`Not found`}</span>
     </span>
@@ -349,7 +349,7 @@
           {#each COLORS as c}<button class="swatch {c}" aria-label={tr`Highlight in ${named(c)}`} title={tr`Highlight in ${named(c)}`} onpointerdown={(e) => e.preventDefault()} onclick={() => add(c)}></button>{/each}
           <button class="quiet" onpointerdown={(e) => e.preventDefault()} onclick={() => edit(add("yellow"))}>{tr`Add note`}</button>
           <button class="quiet" onpointerdown={(e) => e.preventDefault()} onclick={() => quote(add("yellow"))}>{tr`Quote in notes`}</button>
-          <button class="quiet" onpointerdown={(e) => e.preventDefault()} onclick={() => copy(add("yellow"))}>{tr`Copy cited quote`}</button>
+          <button class="quiet" onpointerdown={(e) => e.preventDefault()} onclick={() => copy(add("yellow"))}>{paper.doc ? tr`Copy quote with a link` : tr`Copy cited quote`}</button>
         </div>
       {:else if edited && editing}
         <div class="pop" role="dialog" aria-label={tr`Edit highlight`} {@attach put(editing.at)}>
@@ -360,7 +360,7 @@
             <button class="quiet" onclick={() => (editing = null)}>{tr`Done`}</button>
           </div>
           <button class="quiet" onclick={() => quote(edited)}>{tr`Quote in notes`}</button>
-          <button class="quiet" onclick={() => copy(edited)}>{tr`Copy cited quote`}</button>
+          <button class="quiet" onclick={() => copy(edited)}>{paper.doc ? tr`Copy quote with a link` : tr`Copy cited quote`}</button>
         </div>
       {:else if told}
         <div class="pop bar" role="status" {@attach put(told.at)}>{told.copied ? tr`Copied` : tr`It couldn’t be copied. Try again.`}</div>

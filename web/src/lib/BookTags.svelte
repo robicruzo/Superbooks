@@ -31,6 +31,6 @@
       <datalist id="tag-names">{#each known.filter((k) => !tags.includes(k)) as k (k)}<option value={k}></option>{/each}</datalist>
       <button type="button" class="quiet" onclick={close}>{tr`Done`}</button>
     </form>
-    {#if full}<p role="alert">{paper ? tr`A paper can be in up to ${TAGS} groups.` : tr`A book can have up to ${TAGS} tags.`}</p>{/if}
+    {#if full}<p role="alert">{paper ? tr`Each can be in up to ${TAGS} groups.` : tr`A book can have up to ${TAGS} tags.`}</p>{/if}
   {:else}{#if tags.length}{tags.join(", ")}{" · "}{/if}<button class="quiet" onclick={edit}>{paper ? (tags.length ? tr`Edit groups` : tr`Add to a group`) : tags.length ? tr`Edit tags` : tr`Add tags`}</button>{/if}
 </div>

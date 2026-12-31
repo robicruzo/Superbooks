@@ -4,7 +4,7 @@
   import { byline } from "../../../server/papers";
   import { apart, app } from "./state.svelte";
 
-  // Fills a folder, puts a tag on several books, or papers in a group.
+  // Fills a folder, puts a tag on several books, or papers and documents in a group.
   interface Item { id: string; title: string; author: string; folder?: string; tags?: string[] }
   let { papers = false, folder, above = "", tag, onclose }: { papers?: boolean; folder?: string; above?: string; tag?: string; onclose: () => void } = $props();
   const inIt = (b: Item) => (tag !== undefined ? !!b.tags?.includes(tag) : b.folder === folder);
@@ -32,8 +32,8 @@
 </script>
 
 <div class="choose">
-  <p>{#if papers}{tr`Tick the papers that go in “${tag}”.`}{:else if tag !== undefined}{tr`Tick the books to tag “${tag}”.`}{:else}{tr`Tick the books to keep in this folder. A book is in one folder at a time, so ticking it moves it here. Unticking moves it to ${above ? last(above) : word("your library")}.`}{/if}</p>
-  <input type="search" aria-label={papers ? tr`Find a paper` : tr`Find a book`} placeholder={papers ? tr`Find a paper` : tr`Find a book`} bind:value={query} {@attach focus} />
+  <p>{#if papers}{tr`Tick what goes in “${tag}”.`}{:else if tag !== undefined}{tr`Tick the books to tag “${tag}”.`}{:else}{tr`Tick the books to keep in this folder. A book is in one folder at a time, so ticking it moves it here. Unticking moves it to ${above ? last(above) : word("your library")}.`}{/if}</p>
+  <input type="search" aria-label={papers ? tr`Find a title` : tr`Find a book`} placeholder={papers ? tr`Find a title` : tr`Find a book`} bind:value={query} {@attach focus} />
   <div class="list">
     {#each shown as b (b.id)}
       <label>
@@ -41,7 +41,7 @@
         <strong>{papers ? b.title : b.title.split(":")[0]}</strong>
         <span>{b.author}{#if tag !== undefined}{#if b.tags?.length}{b.author && ". "}{b.tags.join(", ")}{/if}{:else if b.folder && b.folder !== folder}{tr`. Now in ${last(b.folder)}`}{/if}</span>
       </label>
-    {:else}<p>{papers ? tr`No papers match.` : tr`No books match.`}</p>{/each}
+    {:else}<p>{papers ? tr`Nothing matches.` : tr`No books match.`}</p>{/each}
   </div>
   {#if problem}<p role="alert">{problem}</p>{/if}
   <div class="arrange">

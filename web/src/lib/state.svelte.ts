@@ -218,7 +218,7 @@ class App {
     try {
       await queue.flush();
       const r = await fetch(papers ? "/api/groups" : "/api/tags", { method: "PUT", body: JSON.stringify(change) });
-      if (r.status === 422) return papers ? tr`A paper can be in up to ${TAGS} groups.` : tr`A book can have up to ${TAGS} tags.`;
+      if (r.status === 422) return papers ? tr`Each can be in up to ${TAGS} groups.` : tr`A book can have up to ${TAGS} tags.`;
       if (r.status === 409) return papers ? tr`There’s already a group with this name.` : tr`There’s already a tag with this name.`;
       if (!r.ok) throw new Error();
       if (papers) this.papers = await r.json(); else this.shelf = await r.json();

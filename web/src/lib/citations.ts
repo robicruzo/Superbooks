@@ -52,7 +52,7 @@ export const papersToCite = (closed: (c: CompletionContext, at: number) => boole
   if (typed === undefined || closed(c, c.pos - typed.length)) return null;
   if (typed === "@" || !get(known)) await refresh();
   const words = fold(typed.slice(1)).split(/\s+/).filter(Boolean);
-  const found = [...get(known)?.values() ?? []].filter((p) => { const t = fold(`${p.id} ${p.title} ${everyone(p.authors)} ${p.year}`); return words.every((w) => t.includes(w)); });
+  const found = [...get(known)?.values() ?? []].filter((p) => { if (p.doc) return false; const t = fold(`${p.id} ${p.title} ${everyone(p.authors)} ${p.year}`); return words.every((w) => t.includes(w)); });
   return found.length ? { from: c.pos - typed.length, filter: false, options: found.slice(0, 40).map((p) => ({
     label: p.title, detail: [byline(p.authors), p.year].filter(Boolean).join(", "),
     apply(view: EditorView, _: unknown, from: number, to: number) {

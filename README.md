@@ -313,6 +313,16 @@ The PDF opens as its real pages, in a tab, at the place you left it:
 - **Contents** lists the paper's sections beside the pages, from the PDF's own contents or, without one, from its headings.
 - Focus mode, slides and redaction don't work on PDFs. A scan can be read, but its text can't be selected or searched. A PDF locked with a password can't be added.
 
+### Documents
+
+**Documents**, the second tab on the Papers page, is for PDFs you read but don't cite, such as reports, manuals and handouts. They open in the same reader and have the same notes, highlights and groups.
+
+- A PDF goes to the tab you add it from. Superbooks doesn't look up a document, so nothing is sent to doi.org.
+- A document has a title, authors and a year. It has no citation, isn't offered after `[@`, and isn't in **Export BibTeX**. `@` and `[[` still link to it.
+- **Move to Documents** and **Move to Papers**, in **Details**, keep its notes, highlights and links. A paper's journal and other details are kept too, for if you move it back.
+
+### The text view
+
 **Text** shows the same paper as one column in your font and theme, with **−** and **+** for the size of the text:
 
 - Running headers and page numbers are left out, broken words and paragraphs are put back together, and footnotes are set apart after the text of their page.
@@ -321,7 +331,9 @@ The PDF opens as its real pages, in a tab, at the place you left it:
 - To highlight, go back to **Pages**.
 - The text is worked out from the PDF each time it's opened, so it can have mistakes, and the PDF itself is never changed. A scan, or a PDF whose text is too mixed up, has no text view, and Superbooks says so until you close the line.
 
-Groups work the way tags do for books, and a paper can be in several. Choose **Groups** to make one and tick its papers, or **Add to a group** on a paper's page. Pick a group above the list to see its papers.
+### Groups and citations
+
+Groups work the way tags do for books. A paper can be in several, and papers and documents can share one. Choose **Groups** to make one and tick what goes in it, or **Add to a group** on a paper's page. Pick a group above the list to see its papers.
 
 To cite a paper in any of your notes, type `[@` and choose it. The note keeps its key, as in `[@schotter-2014]`, and shows *(Schotter et al., 2014)*, which opens the paper.
 
@@ -336,7 +348,7 @@ About the catalogue:
 - Records have gaps: an abstract is often missing, and JSTOR's may give only the first page. **Edit details** corrects them, and **Add by hand** is for papers without a DOI.
 - Each paper has its own notes. `@` and `[[` find papers from any note, and **Linked from** lists the notes that mention one.
 - **Copy** puts the citation on the clipboard in APA, Chicago or MLA, with its italics. Titles keep the capitals they came with, so APA's may need lowering.
-- **Export BibTeX** downloads the whole catalogue, or only the group you picked. Your notes on papers are in the library's **Export**, under **Notes and highlights**.
+- **Export BibTeX** downloads every paper, or only the group you picked. Your notes on papers are in the library's **Export**, under **Notes and highlights**.
 - Papers are kept in `superbooks.db`, and their PDFs in `~/.superbooks/papers`. Superbooks doesn't download PDFs for you. To delete a paper, choose **Delete** beside it in the list or in its **Details**. **Undo** brings it back with its PDF, notes and highlights, until you leave the page. The PDF goes to `papers/.trash`.
 
 ## Writing notes

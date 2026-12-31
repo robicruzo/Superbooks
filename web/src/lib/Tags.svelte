@@ -1,17 +1,22 @@
 <script lang="ts">
-  import { books as many, papers as manyPapers, tr } from "./lang";
+  import { books as many, documents, papers as manyPapers, tr } from "./lang";
   import { untrack } from "svelte";
   import { apart, app, tagName } from "./state.svelte";
   import ChooseBooks from "./ChooseBooks.svelte";
 
-  // The tags on your books, or the groups your papers are in. "onrename" hears what one is called now, or null if it's gone.
+  // The tags on your books, or the groups your papers and documents are in. "onrename" hears what one is called now, or null if it's gone.
   let { papers = false, onrename, onclose }: { papers?: boolean; onrename: (was: string, now: string | null) => void; onclose: () => void } = $props();
   const books = $derived(papers ? app.papers!.map((p) => p.groups ?? []) : app.shelf!.filter((b) => !apart(b)).map((b) => b.tags ?? []));
   const tags = $derived([...new Set(books.flat())].sort((a, b) => a.localeCompare(b)));
   let fresh = $state(""), choosing = $state(""), at = $state(""), doing = $state<"" | "rename" | "delete">(""), name = $state(""), problem = $state(""), busy = $state(false);
   const count = (t: string) => books.filter((b) => b.includes(t)).length;
+  function size(t: string) {
+    if (!papers) return many(count(t));
+    const all = app.papers!.filter((p) => p.groups?.includes(t)), docs = all.filter((p) => p.doc).length;
+    return [all.length > docs && manyPapers(all.length - docs), docs && documents(docs)].filter(Boolean).join(", ");
+  }
   const say = untrack(() => papers)
-    ? { fresh: tr`New group`, choose: tr`Choose papers`, name: tr`Group name`, gone: tr`Delete this group? The papers stay.`, edit: tr`Add or remove papers`, none: tr`No groups yet. Name one, then tick the papers that go in it. A paper can be in several.` }
+    ? { fresh: tr`New group`, choose: tr`Choose what goes in`, name: tr`Group name`, gone: tr`Delete this group? What’s in it stays.`, edit: tr`Add or remove`, none: tr`No groups yet. Name one, then tick what goes in it. Papers and documents can share a group.` }
     : { fresh: tr`New tag`, choose: tr`Choose books`, name: tr`Tag name`, gone: tr`Delete this tag? The books stay.`, edit: tr`Add or remove books`, none: tr`No tags yet. Name one, then tick the books it fits. A book can have several.` };
   function start(what: typeof doing, tag: string) { doing = what; at = tag; name = tag; problem = ""; }
   async function change() {
@@ -40,7 +45,7 @@
       <ul>
         {#each tags as t (t)}
           <li>
-            <span>{t}<small>{(papers ? manyPapers : many)(count(t))}</small></span>
+            <span>{t}<small>{size(t)}</small></span>
             {#if doing && at === t}
               {#if doing === "rename"}
                 <form class="arrange" onsubmit={(e) => { e.preventDefault(); void change(); }}>

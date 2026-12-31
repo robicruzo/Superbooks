@@ -52,11 +52,13 @@ function validWord(w: any): w is Word {
 }
 
 function validPaper(p: any): p is Found {
-  return p && KINDS.includes(p.kind) && FIELDS.every((k) => isText(p[k])) && !!p.title.trim() && (!p.url || /^https?:\/\//i.test(p.url))
+  return p && KINDS.includes(p.kind) && FIELDS.every((k) => isText(p[k])) && !!p.title.trim() && [undefined, true, false].includes(p.doc) && (!p.url || /^https?:\/\//i.test(p.url))
     && Array.isArray(p.authors) && p.authors.length <= 500 && p.authors.every((a: any) => isText(a?.family) && isText(a.given));
 }
 /** Only what belongs in the catalogue. */
-const paperOf = (p: Found): Found => ({ ...Object.fromEntries(FIELDS.map((k) => [k, p[k].trim()])) as Record<typeof FIELDS[number], string>, kind: p.kind, authors: p.authors.map(({ family, given }) => ({ family, given })) });
+const paperOf = (p: Found): Found => ({ ...Object.fromEntries(FIELDS.map((k) => [k, p[k].trim()])) as Record<typeof FIELDS[number], string>, kind: p.kind, authors: p.authors.map(({ family, given }) => ({ family, given })), ...(p.doc ? { doc: true } : {}) });
+/** Addresses of the page itself. */
+const PLACES = ["add", "documents", "export"];
 
 export function serve(port: number, home = defaultHome()) {
   const store = new Store(home);
@@ -293,20 +295,20 @@ export function serve(port: number, home = defaultHome()) {
     }
     if (what === "notes" && !folder) for (const p of store.papers()) {
       const { highlights } = store.saved(`papers/${p.id}`);
-      if (p.note.trim() || highlights.length) yield [name("Papers", p.title), paperMarkdown(p, highlights, origin)];
+      if (p.note.trim() || highlights.length) yield [name(p.doc ? "Documents" : "Papers", p.title), paperMarkdown(p, highlights, origin)];
     }
   }
 
   /** What you're in the middle of, the latest first. */
   async function reading(most = 4): Promise<Reading[]> {
-    const out: Reading[] = [];
+    const out: Reading[] = [], documents = new Set(store.papers().filter((p) => p.doc).map((p) => `papers/${p.id}`));
     for (const { book: id, section, block } of store.recent()) {
       const b = await about(id), c = b?.chapters.find((c) => c.sections.some((s) => s.id === section)), s = c?.sections.find((s) => s.id === section);
       if (!b || !c || !s) continue;
       const done = new Set(store.saved(id).done);
       if (!b.reference && b.chapters.every((c) => c.sections.every((s) => s.extra || done.has(s.id)))) continue;
       const part = s.title === c.title ? "" : /^(\d+|[IVXLC]+)$/.test(s.title) ? `section ${s.title}` : s.title;
-      out.push({ id, title: b.title, site: b.paper ? `Paper, ${s.title.toLowerCase()}` : b.article && (b.article.site || "Article"), course: b.course?.code ?? b.programming?.about, section, block: block ?? "", where: b.article ? "" : [c.label || c.title, part].filter(Boolean).join(", ") });
+      out.push({ id, title: b.title, site: b.paper ? `${documents.has(id) ? "Document" : "Paper"}, ${s.title.toLowerCase()}` : b.article && (b.article.site || "Article"), course: b.course?.code ?? b.programming?.about, section, block: block ?? "", where: b.article ? "" : [c.label || c.title, part].filter(Boolean).join(", ") });
       if (out.length === most) break;
     }
     return out;
@@ -386,7 +388,7 @@ export function serve(port: number, home = defaultHome()) {
     else return json({ error: "Bad request" }, 400);
     const all = store.papers(), had = found.doi && all.find((p) => p.doi === found.doi);
     if (had) return json({ had: had.id });
-    const paper: Paper = { ...found, id: store.oldKey(found) ?? keyFor(found, (id) => all.some((p) => p.id === id) || store.retired(id)), added: Date.now(), note: "" };
+    const paper: Paper = { ...found, id: store.oldKey(found) ?? keyFor(found, (id) => PLACES.includes(id) || all.some((p) => p.id === id) || store.retired(id)), added: Date.now(), note: "" };
     store.newPaper(paper);
     return json({ paper });
   }
@@ -513,7 +515,7 @@ export function serve(port: number, home = defaultHome()) {
       if (req.method === "GET" && id === "export") {
         // All of them, the ones that are in these groups, or the ones a note cites.
         const groups = params.getAll("group"), keys = params.getAll("key"), name = (params.get("name") || groups.join(" ")).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 80) || "papers";
-        const all = catalogue().filter((p) => groups.every((g) => p.groups!.some((x) => sameTag(x, g))) && (!keys.length || keys.includes(p.id))).sort((a, b) => a.id.localeCompare(b.id));
+        const all = catalogue().filter((p) => groups.every((g) => p.groups!.some((x) => sameTag(x, g))) && (keys.length ? keys.includes(p.id) : !p.doc)).sort((a, b) => a.id.localeCompare(b.id));
         return new Response(all.map(bibtex).join("\n"), { headers: { "content-type": "application/x-bibtex; charset=utf-8", "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}.bib` } });
       }
       if (req.method === "GET" && !id) return json(catalogue());
