@@ -7,6 +7,7 @@
   import { app, go } from "./state.svelte";
   import { tabs } from "./tabs.svelte";
   import { blankPaper, byline, doiIn, doisIn, everyone, type Found, type Paper } from "../../../server/papers";
+  import { isbnGoneWrong, isbnIn, type ByIsbn } from "../../../server/isbn";
 
   let { page, spot = [] }: { page?: string; spot?: string[] } = $props();
   const papers = $derived((app.papers ?? []).filter((p) => !!p.doc === docs));
@@ -15,7 +16,7 @@
   const docs = $derived(page === "documents" || !!app.papers?.find((p) => p.id === page)?.doc);
   const home = $derived(docs ? "papers/documents" : "papers");
   const total = (doc: boolean) => (app.papers ?? []).filter((p) => !!p.doc === doc).length;
-  $effect(() => { void docs; untrack(() => { query = said = ""; had = null; picked = []; grouping = false; room = 50; added = 0; odd = []; }); });
+  $effect(() => { void docs; untrack(() => { query = said = ""; had = offer = null; picked = []; grouping = false; room = 50; added = 0; odd = []; }); });
 
   let busy = $state(false), said = $state(""), had = $state.raw<Paper | null>(null), field = $state<HTMLInputElement>();
   let query = $state(""), room = $state(50), gone = $state.raw<Paper[]>([]);      // those just deleted, the last one first
@@ -31,13 +32,29 @@
     if ("had" in now) { had = now.had; return null; }
     return now.paper;
   }
-  /** The box looks through your papers, unless what's in it is a DOI or a link. Then it adds that one. */
-  const adding = $derived(!docs && (!!doiIn(query) || /^https?:\/\//i.test(query.trim())));
+  /** The box looks through your papers, unless what's in it is a DOI, a link or an ISBN. A DOI is added. A book is shown first, since an ISBN can be on record as another. */
+  const book = $derived(!docs && (!!isbnIn(query) || isbnGoneWrong(query)));
+  let offer = $state.raw<ByIsbn | null>(null);
+  async function find(isbn: string) {
+    if (busy) return;
+    said = ""; offer = null;
+    had = isbnIn(isbn) ? app.papers?.find((p) => p.isbn === isbnIn(isbn) && p.kind !== "chapter") ?? null : null;
+    if (had) return;
+    if (!isbnIn(isbn)) { said = tr`That ISBN has a mistake in it. Check its numbers.`; return; }
+    busy = true;
+    const got = await app.findIsbn(isbn);
+    busy = false;
+    if (query !== isbn || docs) return;
+    if (typeof got === "string") said = got; else offer = got;
+  }
+  async function keep() { const now = offer && await add(offer.found); if (now) { offer = null; query = ""; picked = []; } field?.focus(); }
+  const adding = $derived(!docs && (!!doiIn(query) || /^https?:\/\//i.test(query.trim()) || book));
   async function enter(e: Event) {
     e.preventDefault();
     if (!adding) { if (query.trim() && shown[0]) go(`papers/${shown[0].id}`); return; }
     const was = query;
     gone = [];
+    if (book) { void find(was); return; }
     if (await add({ doi: was }) && query === was) { query = ""; picked = []; }
     field?.focus();
   }
@@ -165,13 +182,22 @@
       {#if app.papers}
         {#if page && page !== "documents"}<p class="none">{tr`That paper isn’t here. It may have been deleted.`}</p>{/if}
         <form class="tools" onsubmit={enter}>
-          <input type="search" aria-label={docs ? tr`Search your documents` : tr`Search your papers, or paste a DOI to add one`} placeholder={docs ? tr`Search your documents` : tr`Search, or paste a DOI`} bind:value={query} bind:this={field} autocomplete="off" spellcheck="false"
-            oninput={() => { grouping = false; said = ""; had = null; room = 50; }} onkeydown={(e) => { if (e.key === "Escape") { e.preventDefault(); query = said = ""; had = null; } }} />
-          {#if adding || busy}<button class="button" disabled={busy}>{busy ? tr`Fetching…` : tr`Add paper`}</button>{/if}
+          <input type="search" aria-label={docs ? tr`Search your documents` : tr`Search your papers, or paste a DOI or ISBN to add one`} placeholder={docs ? tr`Search your documents` : tr`Search, or paste a DOI or ISBN`} bind:value={query} bind:this={field} autocomplete="off" spellcheck="false"
+            oninput={() => { grouping = false; said = ""; had = offer = null; room = 50; }} onkeydown={(e) => { if (e.key === "Escape") { e.preventDefault(); query = said = ""; had = offer = null; } }} />
+          {#if adding || busy}<button class="button" disabled={busy}>{busy ? tr`Fetching…` : book ? tr`Find book` : tr`Add paper`}</button>{/if}
           <label class="button second pdf">{tr`Add PDFs`}<input type="file" accept="application/pdf,.pdf" multiple onchange={(e) => { const all = [...e.currentTarget.files ?? []]; e.currentTarget.value = ""; void take(all); }} /></label>
         </form>
         {@render news()}
         {@render trouble()}
+        {#if offer}
+          <section class="offer" aria-label={tr`Found on Open Library`}>
+            <h2>{offer.found.title}</h2>
+            {#if offer.found.authors.length}<p>{everyone(offer.found.authors)}</p>{/if}
+            <p class="none">{[offer.found.publisher, offer.found.year].filter(Boolean).join(", ")}</p>
+            {#if offer.by}<p class="none">{tr`On the title page: ${offer.by}`}</p>{/if}
+            <div class="bar"><button class="button" disabled={busy} onclick={keep}>{tr`Add this book`}</button><button class="quiet" onclick={() => { offer = null; field?.focus(); }}>{tr`Cancel`}</button></div>
+          </section>
+        {/if}
         {#if undoable}<p class="none" role="status">{tr`Deleted “${undoable.title}”.`} <button class="quiet" onclick={() => { const p = undoable!; app.putPaper(p); gone = gone.filter((x) => x !== p); }}>{tr`Undo`}</button></p>{/if}
         {#if grouping}
           <Tags papers onrename={(was, now) => { picked = picked.flatMap((g) => (g === was ? now ?? [] : g)); }} onclose={() => (grouping = false)} />

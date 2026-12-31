@@ -34,6 +34,8 @@ beforeAll(async () => {
   for (const t of ["authors", "series", "tags"]) db.run(`CREATE TABLE ${t} (id INTEGER PRIMARY KEY, name TEXT)`);
   for (const [t, c] of [["authors", "author"], ["series", "series"], ["tags", "tag"]]) db.run(`CREATE TABLE books_${t}_link (id INTEGER PRIMARY KEY, book INTEGER, ${c} INTEGER)`);
   db.run(`CREATE TABLE data (id INTEGER PRIMARY KEY, book INTEGER, format TEXT, name TEXT)`);
+  db.run(`CREATE TABLE identifiers (id INTEGER PRIMARY KEY, book INTEGER, type TEXT, val TEXT)`);
+  db.run("INSERT INTO identifiers (book, type, val) VALUES (6, 'google', 'x'), (6, 'isbn', '0-688-08599-7'), (8, 'isbn', '123')");
   const add = (id: number, title: string, path: string, formats: string[], cover = 0) => {
     db.run("INSERT INTO books VALUES (?, ?, ?, ?, ?, '2025-12-07 20:32:37.235793+00:00', '2026-02-06 16:05:08+00:00', 2.0, ?)", [id, `uuid-${id}`, title, path, cover, id === 6 ? "2011-06-15 12:00:00+00:00" : "0101-01-01 00:00:00+00:00"]);
     for (const f of formats) db.run("INSERT INTO data (book, format, name) VALUES (?, ?, 'file')", [id, f]);
@@ -104,7 +106,8 @@ test("a PDF without an EPUB goes to the documents, and changes nothing there", a
   expect(await (await fetch(`${base}/api/calibre/6/pdf`)).text()).toBe("%PDF-1.4 report");
 
   const { paper } = await (await put(6)).json() as any;
-  expect(paper).toMatchObject({ title: "A Report", year: "2011", doc: true, calibre: "uuid-6", authors: [{ family: "de Tocqueville", given: "Alexis" }, { family: "World Bank", given: "" }, { family: "Reader", given: "Ann" }] });
+  // Its ISBN comes along, but nothing is looked up by it.
+  expect(paper).toMatchObject({ title: "A Report", isbn: "9780688085995", publisher: "", year: "2011", doc: true, calibre: "uuid-6", authors: [{ family: "de Tocqueville", given: "Alexis" }, { family: "World Bank", given: "" }, { family: "Reader", given: "Ann" }] });
   expect(paper.pdf).toBeGreaterThan(Date.now() - 60_000);      // when it came here, not the file's own date
   expect(await (await fetch(`${base}/api/papers/${paper.id}/pdf`)).text()).toBe("%PDF-1.4 report");
   expect((await get("/api/find?q=rivers")).books).toMatchObject([{ id: `papers/${paper.id}` }]);

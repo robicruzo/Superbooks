@@ -17,6 +17,8 @@ export interface Paper {
   groups?: string[];
   /** A document rather than a paper: it's read the same way, but isn't in the catalogue to be cited. */
   doc?: boolean;
+  /** In 13 digits, for a book. */
+  isbn?: string;
   /** The book in Calibre it came from. */
   calibre?: string;
 }
@@ -217,7 +219,7 @@ export function bibtex(p: Paper): string {
   const fields: [string, string][] = [
     ["title", p.title && `{${tex(p.title)}}`], ["author", authors], [p.kind === "chapter" ? "booktitle" : "journal", tex(p.within)], ["year", tex(p.year)],
     ["volume", tex(p.volume)], ["number", tex(p.issue)], ["pages", tex(p.pages).replace(/\s*[-–—]+\s*/g, "--")], ["publisher", tex(p.publisher)],
-    ["doi", p.doi.replace(/[{}]/g, "")], ["url", p.doi ? "" : p.url.replace(/[{}]/g, "")]];
+    ["isbn", p.kind === "book" ? p.isbn ?? "" : ""], ["doi", p.doi.replace(/[{}]/g, "")], ["url", p.doi ? "" : p.url.replace(/[{}]/g, "")]];
   return `@${type}{${p.id},\n${fields.filter(([, v]) => v).map(([k, v]) => `  ${k} = {${v}}`).join(",\n")}\n}\n`;
 }
 

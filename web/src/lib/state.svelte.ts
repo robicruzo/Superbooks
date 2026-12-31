@@ -1,6 +1,7 @@
 import { flushSync } from "svelte";
 import { tr } from "./lang";
 import type { Found, Pages, Paper } from "../../../server/papers";
+import type { ByIsbn } from "../../../server/isbn";
 import type { ArticleSummary, Book, BookSummary, Chapter, Graph, Highlight, Mark, Reading, Saved, Section, Span, Spent } from "../../../server/types";
 import type { Word } from "../../../server/words";
 import { TAGS } from "../../../server/address";
@@ -340,6 +341,13 @@ class App {
       const r = await fetch(`/api/doi?${new URLSearchParams({ q: doi })}`);
       return refused(r.status) ?? (r.ok ? await r.json() : tr`This couldn’t be saved. Check that Superbooks is running, then try again.`);
     } catch { return tr`This couldn’t be saved. Check that Superbooks is running, then try again.`; }
+  }
+  /** The book with an ISBN, or why there's none. Nothing is changed by it. */
+  async findIsbn(isbn: string): Promise<ByIsbn | string> {
+    try {
+      const r = await fetch(`/api/isbn?${new URLSearchParams({ q: isbn })}`);
+      return r.ok ? await r.json() : r.status === 404 ? tr`Open Library has no book with that ISBN. You can fill in its details by hand.` : r.status === 502 ? tr`Open Library isn’t answering. Check your internet connection, then try again.` : tr`That ISBN has a mistake in it. Check its numbers.`;
+    } catch { return tr`Superbooks isn’t running. Start it from your terminal, then reload.`; }
   }
   /** Saves a change to a paper, or puts back one that was deleted. */
   putPaper(p: Paper) {

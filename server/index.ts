@@ -7,6 +7,7 @@ import { define } from "./dictionary";
 import { lineText, validDraft } from "./draft";
 import { bookMarkdown, exportMarkdown, paperMarkdown, fileName, hasNotes } from "./export";
 import { Calibre } from "./calibre";
+import { isbnIn, lookUpBook } from "./isbn";
 import { sameBook } from "./same";
 import { Epubs, KINDS as BLOCKS, problemOf } from "./epubs";
 import { equation } from "./math";
@@ -52,11 +53,11 @@ function validWord(w: any): w is Word {
 }
 
 function validPaper(p: any): p is Found {
-  return p && KINDS.includes(p.kind) && FIELDS.every((k) => isText(p[k])) && !!p.title.trim() && [undefined, true, false].includes(p.doc) && (p.calibre === undefined || isText(p.calibre)) && (!p.url || /^https?:\/\//i.test(p.url))
+  return p && KINDS.includes(p.kind) && FIELDS.every((k) => isText(p[k])) && !!p.title.trim() && [undefined, true, false].includes(p.doc) && [p.calibre, p.isbn].every((x) => x === undefined || isText(x)) && (!p.url || /^https?:\/\//i.test(p.url))
     && Array.isArray(p.authors) && p.authors.length <= 500 && p.authors.every((a: any) => isText(a?.family) && isText(a.given));
 }
 /** Only what belongs in the catalogue. */
-const paperOf = (p: Found): Found => ({ ...Object.fromEntries(FIELDS.map((k) => [k, p[k].trim()])) as Record<typeof FIELDS[number], string>, kind: p.kind, authors: p.authors.map(({ family, given }) => ({ family, given })), ...(p.doc ? { doc: true } : {}), ...(p.calibre ? { calibre: p.calibre } : {}) });
+const paperOf = (p: Found): Found => ({ ...Object.fromEntries(FIELDS.map((k) => [k, p[k].trim()])) as Record<typeof FIELDS[number], string>, kind: p.kind, authors: p.authors.map(({ family, given }) => ({ family, given })), ...(p.doc ? { doc: true } : {}), ...(p.calibre ? { calibre: p.calibre } : {}), ...(isbnIn(p.isbn ?? "") ? { isbn: isbnIn(p.isbn!)! } : {}) });
 /** Addresses of the page itself. */
 const PLACES = ["add", "documents", "calibre", "export"];
 
@@ -215,7 +216,7 @@ export function serve(port: number, home = defaultHome()) {
         const shelved = (await Promise.all((existsSync(shelf) ? readdirSync(shelf) : []).map(about))).flatMap((o) => (o ? [{ id: o.id, calibre: o.calibre, title: o.title, author: o.author }] : []));
         const known = new Map(shelved.flatMap((o) => (o.calibre ? [[o.calibre, o.id] as const] : []))), others = shelved.filter((o) => !o.calibre);
         const papers = store.papers(), from = new Map(papers.flatMap((p) => (p.calibre ? [[p.calibre, p.id] as const] : []))), rest = papers.filter((p) => !p.calibre).map((p) => ({ id: p.id, title: p.title, author: everyone(p.authors) }));
-        return json({ books: all.map(({ uuid, path: _, name: __, pdfName: ___, authors: ____, year: _____, ...b }): CalibreBook => {
+        return json({ books: all.map(({ uuid, path: _, name: __, pdfName: ___, authors: ____, year: _____, isbn: ______, ...b }): CalibreBook => {
           const paper = b.pdf ? from.get(uuid) ?? rest.find((p) => sameBook(b, p))?.id : undefined;
           return { ...b, here: paper ? `papers/${paper}` : known.get(uuid) ?? others.find((o) => sameBook(b, o))?.id };
         }) });
@@ -235,7 +236,7 @@ export function serve(port: number, home = defaultHome()) {
           if (!Buffer.from(await Bun.file(file).slice(0, 1024).arrayBuffer()).includes("%PDF-")) return json({ problem: "kind" }, 422);
           const had = store.papers().find((p) => p.calibre === book.uuid);
           if (had) return json({ had: had.id });
-          const paper = enter({ ...blankPaper(), kind: "other", title: book.title, authors: book.authors, year: book.year, doc: true, calibre: book.uuid });
+          const paper = enter({ ...blankPaper(), kind: "other", title: book.title, authors: book.authors, year: book.year, doc: true, calibre: book.uuid, ...(book.isbn ? { isbn: book.isbn } : {}) });
           // It isn't kept without its PDF.
           try { await pdfs.put(paper.id, Bun.file(file), pages); } catch (e) { store.dropPaper(paper.id); throw e; }
           return json({ paper: { ...paper, pdf: pdfs.at(paper.id) } });
@@ -532,6 +533,10 @@ export function serve(port: number, home = defaultHome()) {
     }
     if (kind === "doi" && req.method === "GET") {
       const doi = doiIn(params.get("q") ?? ""), found = doi && await lookUp(doi);
+      return typeof found === "string" || !found ? json({ error: "Nothing found" }, !found ? 400 : found === "unknown" ? 404 : 502) : json(found);
+    }
+    if (kind === "isbn" && req.method === "GET") {
+      const isbn = isbnIn(params.get("q") ?? ""), found = isbn && await lookUpBook(isbn);
       return typeof found === "string" || !found ? json({ error: "Nothing found" }, !found ? 400 : found === "unknown" ? 404 : 502) : json(found);
     }
     if (kind === "papers") {

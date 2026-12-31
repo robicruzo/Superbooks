@@ -332,6 +332,8 @@ Select a word or short phrase while reading and choose **Add to vocab**. On a Ma
 
 **Papers**, at the top right of the library, is a catalogue of journal articles and other papers. Paste a DOI, or a link with one in it, and choose **Add paper**. The title, authors, journal and the rest are filled in.
 
+For a book, paste its ISBN and choose **Find book**. You see the title, authors, publisher and year first, then choose **Add this book** or **Cancel**, since an ISBN is sometimes on record as a different book.
+
 To read a paper here, drop its PDF on the page, or choose **Add PDFs**. Superbooks looks for the DOI on its first pages and fills in the details. If it finds none, the paper is added with its title as best it can tell, and you can paste the DOI there. For a paper that's already in the catalogue, drop the PDF on its page.
 
 The PDF opens as its real pages, in a tab, at the place you left it:
@@ -348,8 +350,8 @@ The PDF opens as its real pages, in a tab, at the place you left it:
 **Documents**, the second tab on the Papers page, is for PDFs you read but don't cite, such as reports, manuals and handouts. They open in the same reader and have the same notes, highlights and groups.
 
 - A PDF goes to the tab you add it from. Superbooks doesn't look up a document, so nothing is sent to doi.org.
-- **From Calibre** lists the books in Calibre that have a PDF and no EPUB. A click copies the PDF into Documents, with its title, authors and year, and opens it.
-- A document has a title, authors and a year. It has no citation, isn't offered after `[@`, and isn't in **Export BibTeX**. `@` and `[[` still link to it.
+- **From Calibre** lists the books in Calibre that have a PDF and no EPUB. A click copies the PDF into Documents, with its title, authors, year and ISBN, and opens it. Nothing is looked up.
+- A document has a title, authors, a year and, for a book, an ISBN. It has no citation, isn't offered after `[@`, and isn't in **Export BibTeX**. `@` and `[[` still link to it.
 - **Move to Documents** and **Move to Papers**, in **Details**, keep its notes, highlights and links. A paper's journal and other details are kept too, for if you move it back.
 
 ### The text view
@@ -376,7 +378,9 @@ To cite a paper in any of your notes, type `[@` and choose it. The note keeps it
 About the catalogue:
 
 - The details come from doi.org, which is sent only the DOI. arXiv and JSTOR addresses work too, as long as the paper has a DOI.
-- Records have gaps: an abstract is often missing, and JSTOR's may give only the first page. **Edit details** corrects them, and **Add by hand** is for papers without a DOI.
+- A book's details come from [Open Library](https://openlibrary.org), which is sent only the ISBN, and only when you press the button. It lists editors and translators among the authors. When it has the title page's own words, such as “edited by”, they're shown too.
+- **Edit details** has **Fetch by ISBN**, for papers and documents. It shows what you have beside what was found, and changes only what you leave ticked. Nothing is kept until you choose **Save**.
+- Records have gaps: an abstract is often missing, and JSTOR's may give only the first page. **Edit details** corrects them, and **Add by hand** is for papers without a DOI or ISBN.
 - Each paper has its own notes. `@` and `[[` find papers from any note, and **Linked from** lists the notes that mention one.
 - **Copy** puts the citation on the clipboard in APA, Chicago or MLA, with its italics. Titles keep the capitals they came with, so APA's may need lowering.
 - **Export BibTeX** downloads every paper, or only the group you picked. Your notes on papers are in the library's **Export**, under **Notes and highlights**.

@@ -1129,6 +1129,16 @@ nav.listing button[aria-current] { color: var(--plum); }
 .details .all { grid-column: 1 / -1; }
 .details label { display: grid; align-content: start; gap: 4px; min-width: 0; color: var(--soft); font: 15px/1.4 var(--sans); }
 .details label > * { width: 100%; color: var(--ink); }
+.details .fetch { align-self: end; }
+.offer { margin: 0 0 24px; padding: 14px 16px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--side); font: 15px/1.5 var(--sans); overflow-wrap: anywhere; }
+.offer h2 { margin-bottom: 4px; }
+.offer .bar { margin-top: 12px; }
+.offer legend { padding: 0 6px; margin-left: -6px; font-weight: 600; }
+.details .offer { margin: 0; min-width: 0; }
+.details .offer label { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; color: var(--ink); }
+.details .offer label > span { display: grid; }
+.details .offer input { flex: none; width: auto; accent-color: var(--plum); }
+.offer s { color: var(--soft); }
 .details [aria-invalid="true"] { border-color: var(--plum); }
 .add { display: grid; gap: 14px; }
 .add .bar input { flex: 1 1 300px; min-width: 0; }
