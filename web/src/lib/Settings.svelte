@@ -19,6 +19,14 @@
   let libron = $state(app.font === "libron");
   new FontFace("Libron there", 'local("Libron-Regular"), local("Libron Regular"), local("Libron")').load().then(() => (libron = true), () => {});
 
+  /** Each has an address of its own. Without one in it, it's the first. */
+  const parts = $derived([
+    ["look", tr`Theme and color`], ["text", tr`Text of your books`], ...listener.voice?.on || listener.voice?.can ? [["listening", tr`Listening`]] : [],
+    ["sentence", tr`Reading by sentence`], ["slides", tr`Text on slides`], ["language", tr`Language`],
+  ] as [string, string][]);
+  const part = $derived(parts.find(([is]) => is === app.route[1])?.[0] ?? "look");
+  $effect(() => { void part; scrollTo(0, 0); });
+
   const REVEALS: { is: Reveal; name: string; what: string }[] = [
     { is: "sentence", name: tr`A sentence`, what: tr`Each press of Space shows the next whole sentence, however long it is.` },
     { is: "line", name: tr`A line`, what: tr`Each press of Space shows the next line, even in the middle of a sentence.` },
@@ -47,15 +55,12 @@
 <main class="vocab settings">
   <a class="up" href="#/">{tr`Library`}</a>
   <h1>{tr`Settings`}</h1>
-  <section>
-    <h2 id="language">{tr`Language`}</h2>
-    <p>{tr`Menus, buttons and messages. Your books stay in their own language.`}</p>
-    <fieldset class="choice" aria-labelledby="language">
-      {#each [["en", "English"], ["am", "አማርኛ"]] as const as [is, name] (is)}
-        <label lang={is}><input type="radio" name="lang" value={is} checked={lang === is} onchange={() => speak(is)} />{name}</label>
-      {/each}
-    </fieldset>
-  </section>
+  <nav class="parts" aria-label={tr`Settings`}>
+    {#each parts as [is, name] (is)}
+      <a href="#/settings/{is}" aria-current={part === is ? "page" : undefined}>{name}{#if is === "language"}<small lang={lang === "en" ? "am" : "en"}>{lang === "en" ? "አማርኛ" : "English"}</small>{/if}</a>
+    {/each}
+  </nav>
+  {#if part === "look"}
   <section>
     <h2>{tr`Theme and color`}</h2>
     <fieldset class="choice">
@@ -78,6 +83,7 @@
       <p>{tr`For section titles, buttons, your progress and your bookmarks.`}</p>
     </fieldset>
   </section>
+  {:else if part === "text"}
   <section>
     <h2>{tr`Text of your books`}</h2>
     <fieldset class="choice">
@@ -99,11 +105,13 @@
       <p>Every book, article and primer is set this way. A sentence can hold <em>a title in italics</em>, <strong>a word in bold</strong> or a year such as 1936, and it should still read easily after an hour. Pick the font and size that you stop noticing.</p>
     </div></div>
   </section>
-  {#if listener.voice?.on || listener.voice?.can}<section>
+  {:else if part === "listening"}
+  <section>
     <h2>{tr`Listening`}</h2>
-    {#if listener.voice.on}<VoiceSettings />
+    {#if listener.voice?.on}<VoiceSettings />
     {:else}<p>{tr`Superbooks can read your books aloud, in a voice that runs on this Mac. To set it up, run this in your terminal, then reload:`}</p><p><code>superbooks voice on</code></p><p>{tr`It downloads about 1 GB, once. After that it works offline.`}</p>{/if}
-  </section>{/if}
+  </section>
+  {:else if part === "sentence"}
   <section>
     <h2>{tr`Reading by sentence`}</h2>
     <p>{tr`These keys change the same choices while you read.`}</p>
@@ -117,6 +125,7 @@
       {#each [[false, tr`As on the page`], [true, tr`Bigger`]] as const as [is, name] (is)}<label><input type="radio" name="big" value={is} checked={app.big === is} onchange={() => app.setBig(is)} />{name}</label>{/each}
     </fieldset>
   </section>
+  {:else if part === "slides"}
   <section>
     <h2>{tr`Text on slides`}</h2>
     <p>{tr`The same choices count when you read the page full screen, with D.`}</p>
@@ -169,4 +178,15 @@
       {/each}
     </div>
   </section>
+  {:else if part === "language"}
+  <section>
+    <h2 id="language">{tr`Language`}</h2>
+    <p>{tr`Menus, buttons and messages. Your books stay in their own language.`}</p>
+    <fieldset class="choice" aria-labelledby="language">
+      {#each [["en", "English"], ["am", "አማርኛ"]] as const as [is, name] (is)}
+        <label lang={is}><input type="radio" name="lang" value={is} checked={lang === is} onchange={() => speak(is)} />{name}</label>
+      {/each}
+    </fieldset>
+  </section>
+  {/if}
 </main>

@@ -243,7 +243,7 @@ Press `S` in any section, or choose **Read as slides** in the sidebar. The page 
 
 `R` hides the sentences that aren’t lit, so that only the one you’re on can be read. Press it again to show them. While they’re hidden, `T` shows the ones you’ve already read, in faint text, and hides only what’s still to come. Both choices are remembered.
 
-To go a line at a time instead of a sentence, choose **A line** under **Settings** in the library. `Space` and `←` then move by line. The lines break in the same places at every slide size. Pictures, tables and code still show whole, and the choice holds whether or not the rest is hidden.
+To go a line at a time instead of a sentence, choose **A line** in **Settings**, under **Text on slides**. `Space` and `←` then move by line. The lines break in the same places at every slide size. Pictures, tables and code still show whole, and the choice holds whether or not the rest is hidden.
 
 Choose what stands in for the hidden text there too: bars, nothing, a ■ where the paragraph ends (there from the start, or only at the last sentence or line), or a box around the paragraph. The choice is kept in your browser.
 
@@ -269,17 +269,19 @@ It downloads about 1 GB. After that everything runs on your Mac, offline, and no
 
 If a word sounds wrong, select it and choose **Fix how it sounds**. Write it the way it sounds, like `denyed` for `denied`, choose **Hear it** to try, then save. If it was being read, that sentence is read again with the new sound. It counts in every book.
 
-**Settings** has five voices, and the list of the words you've fixed, where you can add names too: write `Argobba`, then the way it sounds. Audio is kept once it's made, about 30 MB for an hour, so it plays at once the next time. Settings shows how much there is and can clear it.
+**Settings**, under **Listening**, has five voices, and the list of the words you've fixed, where you can add names too: write `Argobba`, then the way it sounds. Audio is kept once it's made, about 30 MB for an hour, so it plays at once the next time. Settings shows how much there is and can clear it.
 
 ## Theme and color
 
-Under **Settings**, choose light or dark, a background (plain, cream, slate, or black and white) and a color for section titles, buttons, your progress and your bookmarks. Each background and color has a light and a dark version. The choices are kept in your browser. Highlights, links and code keep their own colors.
+**Settings** is in the library, in sections: theme and color, text of your books, listening, reading by sentence, text on slides, and language. Each has its own address, so you can keep a link to it.
+
+Under **Theme and color**, choose light or dark, a background (plain, cream, slate, or black and white) and a color for section titles, buttons, your progress and your bookmarks. Each background and color has a light and a dark version. The choices are kept in your browser. Highlights, links and code keep their own colors.
 
 ## Font and size
 
-The theme, and the choices you make with `P`, `B`, `R` and `T`, are under **Settings** too. A key and its setting are the same choice, so changing one changes the other.
+The theme, and the choices you make with `P`, `B`, `R` and `T`, are in **Settings** too. A key and its setting are the same choice, so changing one changes the other.
 
-**Settings** in the library also has the font and size of your books' text, with a **Default** button for each. They apply to every book, article and primer. Slides use the font but fit the size to the screen; change that with `+` and `-`. The fonts come with your Mac, except Libron, which is listed only if you've installed it. The choice is kept in your browser.
+**Text of your books** has the font and size of your books' text, with a **Default** button for each. They apply to every book, article and primer. Slides use the font but fit the size to the screen; change that with `+` and `-`. The fonts come with your Mac, except Libron, which is listed only if you've installed it. The choice is kept in your browser.
 
 ## Folders
 
