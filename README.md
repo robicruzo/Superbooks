@@ -244,6 +244,14 @@ The star on a cover, or beside a book's title when it's open, makes it a favorit
 - Capitals don't make a new tag: "philosophy" joins "Philosophy".
 - Both are kept in `superbooks.db`, so importing a book again doesn't undo them. Courses, Programming and articles don't have them.
 
+## Highlights
+
+**Highlights**, at the top right of the library, gathers everything you've highlighted in books, articles and papers, with the notes you wrote on it. Click one to go to its place, and come back to where you were in the list.
+
+- Search looks through the highlighted words, your notes on them, and the titles of the book and section.
+- Choose one book, article or paper from the list, or pick colors and tags. With two colors you see both; with two tags, only what has both.
+- **Newest first** lists them by month. **Title** puts each book's together, in reading order.
+
 ## Bookmarks and going back
 
 Point at a chapter in the sidebar and click its ribbon to bookmark it. Your bookmarks are listed above the contents; click **Bookmarks** to fold the list away. They're kept in `superbooks.db`.

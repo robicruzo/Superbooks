@@ -148,6 +148,13 @@ export interface Span {
 export interface Highlight {
   id: string; section: string; spans: Span[]; color: string; note: string; created: number;
 }
+/** A highlight on the page that gathers them all, with where it's from. */
+export interface Marked {
+  id: string; book: string; name: string; kind: "book" | "article" | "paper"; tags: string[];
+  /** The section it's in, or for a paper the page. */
+  where: string; page?: number;
+  to: string; text: string; note: string; color: string; created: number;
+}
 export type Mark = "right" | "missed";
 /** Points run from 0 to 100 along each axis. A line has two, a curve three (it bends through the middle one). */
 export interface GraphItem { t: "line" | "curve" | "point"; p: [x: number, y: number][]; label: string; color: string }

@@ -98,6 +98,11 @@ export class Store {
     for (const n of this.notes()) { const body = change(n.body); if (body !== n.body) this.db.query("UPDATE notes SET body = ? WHERE book = ? AND chapter = ?").run(body, n.book, n.chapter); }
     for (const p of this.papers()) { const note = change(p.note); if (note !== p.note) this.notePaper(p.id, note); }
   }
+  /** Every highlight there is. */
+  highlights(): (Highlight & { book: string })[] {
+    return (this.db.query("SELECT * FROM highlights ORDER BY created").all() as Row[])
+      .map((r) => ({ book: r.book, id: r.id, section: r.section, spans: JSON.parse(r.spans), color: r.color, note: r.note, created: r.created }));
+  }
   /** Every note written on a highlight, the latest first. */
   remarks(): { book: string; section: string; block: string; note: string }[] {
     return (this.db.query("SELECT book, section, spans, note FROM highlights WHERE trim(note) <> '' ORDER BY created DESC").all() as Row[])

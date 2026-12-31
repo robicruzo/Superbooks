@@ -471,7 +471,7 @@ figure.photo img { background: #fff; }
 /* The reader's highlights: a taller band with a colored edge, so they never pass for the author's */
 .yellow { --hl: light-dark(#fff3a3, #57501c); --edge: light-dark(#e3c521, #b9a533); }
 .blue { --hl: light-dark(#d3eafd, #1f4560); --edge: light-dark(#5da9e2, #5c9fce); }
-.hl.green, .swatch.green, .margin .green { --hl: light-dark(#d3f3dc, #1f4d32); --edge: light-dark(#52b876, #59b07a); }
+.hl.green, .swatch.green, .hue.green, .margin .green { --hl: light-dark(#d3f3dc, #1f4d32); --edge: light-dark(#52b876, #59b07a); }
 .orange { --hl: light-dark(#ffe1c7, #5c3a1f); --edge: light-dark(#ee9a55, #cc8448); }
 .hl { color: inherit; padding: 3px 0; background: var(--hl); border-bottom: 2px solid var(--edge); border-radius: 0; cursor: pointer; }
 .hl.char { background: linear-gradient(var(--char), var(--char)) center / 100% 62% no-repeat, var(--hl); }
@@ -943,7 +943,7 @@ textarea::placeholder { color: var(--soft); }
 .vocab .far { margin-left: auto; }
 .vocab kbd { padding: 1px 7px; border: 1px solid var(--line); border-radius: 4px; font: 14px/1.4 var(--sans); color: var(--soft); }
 .vocab em, .word-pop em { color: var(--soft); }
-.vocab mark { background: none; color: var(--plum); font-weight: 600; }
+.vocab mark:not(.hl) { background: none; color: var(--plum); font-weight: 600; }
 .vocab cite { display: block; font: 14px/1.5 var(--sans); }
 .today { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 24px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); }
 .today p { margin-right: auto; font-size: 20px; }
@@ -984,6 +984,14 @@ article .word-pop p { margin: 0 0 8px; }
 .papers i { font-style: italic; }
 .papers :is(.by, details p, .cited p) { overflow-wrap: anywhere; }
 .papers .by { margin-bottom: 4px; }
+.collected .picks { margin: 16px 0; }
+.collected .picks .hue { display: inline-block; width: 11px; height: 11px; margin-right: 7px; border-radius: 50%; background: var(--edge); }
+.collected .tools select { max-width: 240px; }
+.collected h2 { margin: 36px 0 16px; font-size: 21px; line-height: 1.3; }
+.collected h2 a { color: inherit; text-decoration: none; }
+.collected h2 a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.collected .kept { margin-bottom: 22px; }
+.collected .kept .none { margin-top: 6px; }
 .papers .picks { margin: 24px 0 16px; }
 .papers .booktags { max-width: 420px; margin: 0 0 16px; font: 15px/1.5 var(--sans); }
 .papers > .bar { margin: 0 0 28px; font: 15px/1.4 var(--sans); }

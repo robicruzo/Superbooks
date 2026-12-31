@@ -49,6 +49,8 @@ class App {
   recast = async (_what: "cut" | "join", _sections: string[]): Promise<void> => {};
   into = "";      // the folder it was brought to
   /** What Calibre's catalogue is showing. */
+  /** What the highlights page shows, kept while one of them is looked at. */
+  marked = $state({ query: "", by: "newest", book: "", colors: [] as string[], tags: [] as string[], room: 50, y: 0 });
   catalogue = $state({ query: "", all: false, fresh: false, by: "added", page: 1, y: 0 });
   error = $state("");
   unsaved = $state(false);

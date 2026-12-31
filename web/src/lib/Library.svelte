@@ -152,7 +152,7 @@
   <header>
     <h1>{#if folder}{trail.at(-1)}{:else}<Logo />{/if}</h1>
     {#if app.shelf?.length && exists && doing !== "choose"}<div class="seek"><input type="search" placeholder={tr`Search titles and text`} aria-label={tr`Search your library by title or author, and the text of every book`} bind:value={query} bind:this={field} oninput={() => { if (isVine(query)) growing = true; }} onkeydown={seek} /></div>{/if}
-    <div class="places"><a href="#/time">{tr`Reading time`}</a><a href="#/courses">{tr`Courses`}</a><a href="#/programming">{tr`Programming`}</a><a href="#/notes">{tr`Notes`}</a><a href="#/articles">{tr`Articles`}</a><a href="#/papers">{tr`Papers`}</a><a href="#/vocab">{tr`Vocab`}</a><a href="#/settings">{tr`Settings`}</a></div>
+    <div class="places"><a href="#/time">{tr`Reading time`}</a><a href="#/courses">{tr`Courses`}</a><a href="#/programming">{tr`Programming`}</a><a href="#/notes">{tr`Notes`}</a><a href="#/highlights">{tr`Highlights`}</a><a href="#/articles">{tr`Articles`}</a><a href="#/papers">{tr`Papers`}</a><a href="#/vocab">{tr`Vocab`}</a><a href="#/settings">{tr`Settings`}</a></div>
   </header>
   {#if app.gone}<p class="told" role="status">{stays || tr`Deleted “${app.gone.title}”.`} <button class="quiet" onclick={undo}>{tr`Undo`}</button></p>{/if}
   {#if !folder && !found && picks.length && doing !== "tags"}

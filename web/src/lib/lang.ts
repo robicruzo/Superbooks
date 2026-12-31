@@ -18,6 +18,7 @@ export const word = (w: string): string => (lang === "am" && AMHARIC[w]) || w;
 
 export const books = (n: number) => (n === 1 ? tr`1 book` : tr`${n} books`);
 export const papers = (n: number) => (n === 1 ? tr`1 paper` : tr`${n} papers`);
+export const highlights = (n: number) => (n === 1 ? tr`1 highlight` : tr`${n} highlights`);
 export const words = (n: number) => (n === 1 ? tr`1 word` : tr`${n} words`);
 
 const units = (s: string) => (lang === "am" ? s.replace("under a minute", "ከ1 ደቂቃ በታች").replace(/ h\b/, " ሰዓት").replace(/ min\b/, " ደቂቃ").replace(/ s\b/, " ሰከንድ") : s);

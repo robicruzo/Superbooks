@@ -7,6 +7,7 @@
   import Calibre from "./lib/Calibre.svelte";
   import Courses from "./lib/Courses.svelte";
   import Guard from "./lib/Guard.svelte";
+  import Highlights from "./lib/Highlights.svelte";
   import Library from "./lib/Library.svelte";
   import Missed from "./lib/Missed.svelte";
   import Notes from "./lib/Notes.svelte";
@@ -37,12 +38,13 @@
   const settings = $derived(app.route[0] === "settings");
   const calibre = $derived(app.route[0] === "calibre");
   const notes = $derived(app.route[0] === "notes");
-  const [bookId, page, block] = $derived(folder !== undefined || vocab || articles || papers || time || courses || programming || settings || notes || calibre ? [] : [app.route[0], app.route[1], app.route[2]]);
+  const marks = $derived(app.route[0] === "highlights");
+  const [bookId, page, block] = $derived(folder !== undefined || vocab || articles || papers || time || courses || programming || settings || notes || marks || calibre ? [] : [app.route[0], app.route[1], app.route[2]]);
 
   $effect(() => {
     app.error = "";
     let late = false;
-    (notes ? app.leave() : articles ? app.loadArticles() : papers ? app.loadPapers() : vocab ? app.loadWords() : bookId ? app.open(bookId) : app.loadShelf()).catch((e) => { if (!late) app.error = e instanceof TypeError ? tr`Superbooks isn’t running. Start it from your terminal, then reload.` : e.message; });
+    (notes || marks ? app.leave() : articles ? app.loadArticles() : papers ? app.loadPapers() : vocab ? app.loadWords() : bookId ? app.open(bookId) : app.loadShelf()).catch((e) => { if (!late) app.error = e instanceof TypeError ? tr`Superbooks isn’t running. Start it from your terminal, then reload.` : e.message; });
     return () => { late = true; };
   });
 
@@ -61,7 +63,7 @@
   $effect(() => { if ((app.slides || app.full) && (!bookId || ready && page && !section)) app.present(false); });
   $effect(() => {
     const name = section?.title ?? (chapter ? tr`Notes on ${chapter.title}` : page === "notes" ? tr`All notes` : page === "missed" ? (app.book?.graphs ? tr`Come back to these` : tr`Missed items`) : "");
-    document.title = notes ? (app.route[1] ? `${app.route.at(-1)} · Superbooks` : tr`Notes · Superbooks`) : articles ? tr`Articles · Superbooks` : papers ? app.papers?.find((p) => p.id === app.route[1])?.title ?? tr`Papers · Superbooks` : vocab ? tr`Vocab · Superbooks` : time ? tr`Reading time · Superbooks` : courses ? tr`Courses · Superbooks` : programming ? tr`Programming · Superbooks` : settings ? tr`Settings · Superbooks` : calibre ? tr`From Calibre · Superbooks` : app.book && name ? app.book.article && section ? name : `${name} · ${short(app.book)}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
+    document.title = notes ? (app.route[1] ? `${app.route.at(-1)} · Superbooks` : tr`Notes · Superbooks`) : marks ? tr`Highlights · Superbooks` : articles ? tr`Articles · Superbooks` : papers ? app.papers?.find((p) => p.id === app.route[1])?.title ?? tr`Papers · Superbooks` : vocab ? tr`Vocab · Superbooks` : time ? tr`Reading time · Superbooks` : courses ? tr`Courses · Superbooks` : programming ? tr`Programming · Superbooks` : settings ? tr`Settings · Superbooks` : calibre ? tr`From Calibre · Superbooks` : app.book && name ? app.book.article && section ? name : `${name} · ${short(app.book)}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
   });
 
   function keys(e: KeyboardEvent) {
@@ -115,6 +117,8 @@
   <Programming />
 {:else if notes}
   <NotesPage path={app.route.slice(1).join("/")} />
+{:else if marks}
+  <Highlights />
 {:else if calibre}
   <Calibre />
 {:else if settings}

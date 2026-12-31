@@ -11,6 +11,7 @@ import { sameBook } from "./same";
 import { Epubs, KINDS as BLOCKS, problemOf } from "./epubs";
 import { equation } from "./math";
 import { Notes, relink, settle, type Settled } from "./notes";
+import { marked } from "./marks";
 import { outline, type Outline } from "./outline";
 import { left, nothing } from "./pace";
 import { bibtex, doiIn, titled, FIELDS, keyFor, KINDS, lookUp, plainCite, type Found, type Pages, type Paper } from "./papers";
@@ -537,6 +538,7 @@ export function serve(port: number, home = defaultHome()) {
     }
     if (kind === "linked" && id === "papers" && req.method === "GET") return json(await finder.linkedPaper(item));
     if (kind === "linked" && id === "notes" && req.method === "GET") return json(await finder.linkedNote(item));
+    if (kind === "highlights" && !id && req.method === "GET") return json(await marked(store, about));
     if (kind === "calibre") return fromCalibre(req, id, item);
     if (kind === "imports") return importing(req, id, item, path[3] ?? "", params);
     if (kind === "page" && req.method === "PUT") {
