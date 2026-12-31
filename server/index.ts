@@ -9,7 +9,9 @@ import { bookMarkdown, exportMarkdown, paperMarkdown, fileName, hasNotes } from 
 import { Calibre } from "./calibre";
 import { isbnIn, lookUpBook } from "./isbn";
 import { sameBook } from "./same";
-import { Epubs, KINDS as BLOCKS, problemOf } from "./epubs";
+import { Epubs, KINDS as BLOCKS } from "./epubs";
+import { problemOf } from "./python";
+import { places, Slides, validOrder } from "./slides";
 import { equation } from "./math";
 import { Notes, relink, settle, type Settled } from "./notes";
 import { marked } from "./marks";
@@ -72,7 +74,7 @@ export function serve(port: number, home = defaultHome()) {
   { const all = new Set(store.papers().map((p) => p.id)); pdfs.recover((id) => all.has(id), (id) => store.deletionOf(id)); }
   const trash = new Trash(home, store);
   trash.recover(shelf);
-  const epubs = new Epubs(home, () => trash.names()), calibre = new Calibre(home), voice = new Voice(home);
+  const epubs = new Epubs(home, () => trash.names()), calibre = new Calibre(home), voice = new Voice(home), slides = new Slides(home);
   const open = new Map<string, { at: number; book: Book }>(), outlines = new Map<string, { at: number; book: Promise<Outline | null> }>();
   const bookFile = (id: string) => (/^[\w-]+$/.test(id) ? Bun.file(id.startsWith("article-") ? articles.file(id) : id.startsWith("import-") ? epubs.file(id) : join(shelf, id, "book.json")) : null);
 
@@ -262,6 +264,51 @@ export function serve(port: number, home = defaultHome()) {
       if (problem === "broken") console.error("Calibre:", e);
       return req.method === "PUT" ? json({ problem }, 422) : json({ problem: "busy" });
     }
+  }
+  /** Decks of slides from when they're chosen until they're in a course. */
+  async function decks(req: Request, id: string, item: string, name: string, params: URLSearchParams): Promise<Response> {
+    const missing = () => json({ error: "Not found" }, 404), { method } = req;
+    const books = async () => (await Promise.all((existsSync(shelf) ? readdirSync(shelf) : []).map(about))).filter((b) => !!b?.course) as Outline[];
+    if (!id && method === "GET") {
+      const all = new Map<string, ReturnType<typeof Slides.course>>();
+      for (const b of await books()) { const k = `${b.course!.code} ${b.course!.term}`; if (b.slides || !all.has(k)) all.set(k, Slides.course(b)); }
+      return json({ decks: slides.list(), courses: [...all.values()] });
+    }
+    if (!id && method === "PUT") {
+      try { return json({ deck: await slides.begin(req, (params.get("name") ?? "").slice(0, 300)) }); }
+      catch (e) { const problem = problemOf(e); if (problem === "broken") console.error("Slides:", e); return json({ problem }, 422); }
+    }
+    if (id === "add" && method === "PUT") {
+      const order = await req.json().catch(() => null);
+      if (!validOrder(order)) return json({ error: "Bad request" }, 400);
+      order.code = order.code.trim();
+      const had = (await books()).find((b) => b.slides && b.course!.code.toLowerCase() === order.code.toLowerCase() && b.course!.term === order.term);
+      if (order.decks.some((d) => d.chapter && !had?.chapters.some((c) => c.id === d.chapter))) return json({ problem: "changed" }, 409);
+      let to = had?.id;
+      if (!to) {
+        const stem = `slides-${`${order.code} ${order.term}`.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`, taken = trash.names();
+        to = stem;
+        for (let n = 2; taken.has(to) || existsSync(join(shelf, to)); n++) to = `${stem}-${n}`;
+      }
+      try {
+        const before = new Set(had?.chapters.map((c) => c.id)), replaced = order.decks.find((d) => d.chapter)?.chapter;
+        let start = "";
+        await slides.add({ ...order, code: had?.course!.code ?? order.code }, to, join(shelf, to), (b) => {
+          store.resettle(to, new Set(b.chapters.flatMap((c) => c.sections.map((s) => s.id))), places(b));
+          start = b.chapters.find((c) => (replaced ? c.id === replaced : !before.has(c.id)))?.sections[0]?.id ?? "";
+        });
+        open.delete(to); outlines.delete(to);
+        return json({ id: to, start });
+      } catch (e) { const problem = problemOf(e); if (problem === "broken") console.error("Slides:", e); return json({ problem }, problem === "gone" ? 409 : 500); }
+    }
+    if (!slides.has(id)) return missing();
+    if (method === "DELETE" && !item) { slides.drop(id); return json({ ok: true }); }
+    if (method === "PUT" && item === "page" && /^[1-9]\d{0,3}$/.test(name)) return await slides.draw(id, name, req) ? json({ ok: true }) : json({ error: "Bad request" }, 400);
+    if (method === "GET" && (item === "page" && /^\d{1,4}$/.test(name) || item === "fig" && /^\w+\.(png|gif|jpg)$/.test(name))) {
+      const f = Bun.file(item === "page" ? slides.page(id, name) : slides.fig(id, name));
+      if (await f.exists()) return new Response(f, { headers: { "x-content-type-options": "nosniff", "cache-control": "no-cache" } });
+    }
+    return missing();
   }
   /** An EPUB from when it's chosen until it's on the shelf. */
   async function importing(req: Request, id: string, item: string, block: string, params: URLSearchParams): Promise<Response> {
@@ -600,6 +647,7 @@ export function serve(port: number, home = defaultHome()) {
     if (kind === "linked" && id === "notes" && req.method === "GET") return json(await finder.linkedNote(item));
     if (kind === "highlights" && !id && req.method === "GET") return json(await marked(store, about));
     if (kind === "calibre") return fromCalibre(req, id, item);
+    if (kind === "slides") return decks(req, id, item, path[3] ?? "", params);
     if (kind === "imports") return importing(req, id, item, path[3] ?? "", params);
     if (kind === "voice" || kind === "listen") return aloud(req, kind, id, item, path[3] ?? "");
     if (kind === "page" && req.method === "PUT") {
@@ -747,5 +795,5 @@ export function serve(port: number, home = defaultHome()) {
       return new Response((await file.exists()) ? file : Bun.file(join(DIST, "index.html")));
     },
   });
-  return { server, stop: async () => { clearTimeout(warm); clearTimeout(later); epubs.stop(); voice.stop(); await server.stop(true); await finder.close(); store.close(); } };
+  return { server, stop: async () => { clearTimeout(warm); clearTimeout(later); epubs.stop(); slides.stop(); voice.stop(); await server.stop(true); await finder.close(); store.close(); } };
 }

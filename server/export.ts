@@ -122,7 +122,7 @@ export function bookMarkdown(book: Book): string {
     return rows.map((r) => r.sort((a, b) => a.x - b.x).map((l) => l.r.map(([t]) => t).join("").trim()).join("   "));
   };
   const block = (b: Block): string[] => {
-    if (b.t === "fig") return b.alt ? [`*[Picture: ${b.alt.replace(/[*[\]]/g, "\\$&")}]*`, ""] : [];
+    if (b.t === "fig") return b.alt && !b.shut ? [`*[Picture: ${b.alt.replace(/[*[\]]/g, "\\$&")}]*`, ""] : [];
     if (b.t === "code") return [...b.name ? [`\`${b.name}\``, ""] : [], ...b.note ? [`*${b.note}*`, ""] : [], `\`\`\`${b.out ? "" : b.lang}`, ...b.r.map(([t]) => t).join("").split("\n"), "```", ""];
     if (b.t === "plate") return ["```", ...lines(b.lines), "```", ""];
     if (b.t === "table") {

@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { homedir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { COLORS, DESIGNS } from "./covers";
+import { Problem, Pythons, run } from "./python";
 import type { Book, Imported, Kind } from "./types";
 
 export const KINDS: Kind[] = ["body", "heading", "subheading", "quote", "verse", "attribution", "list", "caption", "note", "reference"];
@@ -41,7 +42,6 @@ export interface Given { file: string; title: string; author: string; cover: str
 interface Import extends Kept { id: string; state: "working" | "ready" | "failed"; problem?: string; job: Promise<void>; stop: AbortController }
 /** A classifier that was copied here: predict.py and what it needs. */
 interface Model { name: string; dir: string; weights: string; sha: string }
-class Problem extends Error {}
 
 const sha = (bytes: Uint8Array | ArrayBuffer) => new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 const read = <T>(file: string): T | null => { try { return JSON.parse(readFileSync(file, "utf8")) as T; } catch { return null; } };
@@ -54,11 +54,12 @@ const holder = (block: string) => (block.split(".").length > 2 ? `${block.slice(
 export class Epubs {
   private all = new Map<string, Import>();
   private line: Promise<unknown> = Promise.resolve();      // one conversion at a time
-  private pythons: { reads?: string; counts?: string } = {};
+  private pythons: Pythons;
   private sources = new Map<string, { at: number; source: Source }>();
 
   /** "taken" has names that a new book can't have, though they aren't on the shelf. */
   constructor(private home: string, private taken: () => Set<string> = () => new Set(), private limit = LIMIT) {
+    this.pythons = new Pythons(home);
     // What a restart left: a finished one can be gone on with, a saved one gets its log, and the rest goes.
     for (const id of existsSync(this.root) ? readdirSync(this.root) : []) {
       if (!/^import-[\w-]+$/.test(id)) continue;
@@ -122,38 +123,8 @@ export class Epubs {
     return now;
   }
 
-  /** Runs one program to its end, or ends it and what it started. */
-  private async run(it: Import, cmd: string[], more: { cwd?: string; env?: Record<string, string>; to?: string; until?: number } = {}): Promise<string> {
-    const p = Bun.spawn(cmd, {
-      cwd: more.cwd ?? this.dir(it.id), detached: true, stdin: "ignore", stderr: "pipe", stdout: more.to ? Bun.file(more.to) : "pipe",
-      env: { PATH: process.env.PATH ?? "", HOME: homedir(), PYTHONDONTWRITEBYTECODE: "1", PYTHONIOENCODING: "utf-8", ...more.env },
-    });
-    let late = false;
-    const end = () => { try { process.kill(-p.pid, "SIGKILL"); } catch { /* it has ended */ } };
-    const timer = setTimeout(() => { late = true; end(); }, Math.max(0, (more.until ?? Date.now() + this.limit) - Date.now()));
-    it.stop.signal.addEventListener("abort", end);
-    try {
-      const [said, errors, code] = await Promise.all([more.to ? "" : new Response(p.stdout as ReadableStream).text(), new Response(p.stderr).text(), p.exited]);
-      if (it.stop.signal.aborted) throw new Problem("stopped");
-      if (late) throw new Problem("size");
-      if (code !== 0) throw new Error(`${basename(cmd.at(-1)!)}: ${errors.slice(-600)}`);
-      return said;
-    } finally { clearTimeout(timer); it.stop.signal.removeEventListener("abort", end); }
-  }
-
-  /** The Pythons on this computer: one that can read an EPUB, and one that can do the sums. They needn't be the same. */
-  private async python(what: "reads" | "counts"): Promise<string | undefined> {
-    if (this.pythons[what] && existsSync(this.pythons[what]!)) return this.pythons[what];
-    const said = read<{ reads?: string; counts?: string }>(join(this.home, "import.json"))?.[what];
-    const dirs = [...new Set([...(process.env.PATH ?? "").split(":"), "/opt/homebrew/bin", "/usr/local/bin", join(homedir(), ".local/bin"), "/usr/bin"])].filter(Boolean);
-    const names = ["python3", "python3.15", "python3.14", "python3.13", "python3.12", "python3.11"];
-    for (const at of said ? [said] : dirs.flatMap((d) => names.map((n) => join(d, n)))) {
-      if (!existsSync(at)) continue;
-      const p = Bun.spawn([at, ...(what === "reads" ? ["-I"] : []), "-c", what === "reads" ? "import lxml.etree, PIL.Image" : "import numpy"], { stdin: "ignore", stdout: "ignore", stderr: "ignore", timeout: 20_000 });
-      if (await p.exited === 0) return (this.pythons[what] = at);
-    }
-    return undefined;
-  }
+  private run = (it: Import, cmd: string[], more: { cwd?: string; env?: Record<string, string>; to?: string; until?: number } = {}) =>
+    run(cmd, { ...more, cwd: more.cwd ?? this.dir(it.id), signal: it.stop.signal, until: more.until ?? Date.now() + this.limit });
 
   /** The classifier added last. Without one, the EPUB's own markup has to do. */
   model(): Model | null {
@@ -166,14 +137,14 @@ export class Epubs {
 
   private async convert(it: Import, first = false) {
     const dir = this.dir(it.id), epub = join(dir, "book.epub"), rows = join(dir, "rows.jsonl"), given = join(dir, "given.json"), next = join(dir, "next");
-    const reads = await this.python("reads");
+    const reads = await this.pythons.find("reads");
     if (!reads) throw new Problem("python");
     // All of it together has this long. The classifier has to leave some for the rest, which can do without it.
     const until = Date.now() + this.limit;
     const python = async (...args: string[]) => { const { problem } = JSON.parse(await this.run(it, [reads, "-I", CONVERTER, ...args], { until })) as { problem?: string }; if (problem) throw new Problem(problem); };
     if (first) {
       await python("check", epub);
-      const model = this.model(), counts = model && await this.python("counts");
+      const model = this.model(), counts = model && await this.pythons.find("counts");
       it.plain = true;
       if (model && counts) try {
         await this.run(it, [counts, join(model.dir, "predict.py"), epub, "--rows"], { cwd: model.dir, env: { LXML_PYTHON: reads }, to: rows, until: until - this.limit / 4 });
@@ -281,7 +252,7 @@ export class Epubs {
   static look = (s: unknown): s is string => typeof s === "string" && DESIGNS.some((d) => COLORS.some((c) => s === `${d}-${c}`));
   /** Draws a cover. The same words and look give the same one. */
   async draw(look: string, title: string, author: string, width = 800): Promise<ArrayBuffer> {
-    const reads = await this.python("reads"), plain = (s: string) => s.replaceAll("\0", "");
+    const reads = await this.pythons.find("reads"), plain = (s: string) => s.replaceAll("\0", "");
     if (!reads) throw new Problem("python");
     const p = Bun.spawn([reads, "-I", COVERS, look, `${width}`, plain(title), plain(author)], { stdin: "ignore", stderr: "pipe", timeout: 20_000, env: { PATH: process.env.PATH ?? "", HOME: homedir(), PYTHONDONTWRITEBYTECODE: "1", PYTHONUTF8: "1" } });
     const [png, errors, code] = await Promise.all([new Response(p.stdout).arrayBuffer(), new Response(p.stderr).text(), p.exited]);
@@ -333,7 +304,7 @@ export class Epubs {
     const { blocks } = this.source(it.id), was = new Map(Object.values(blocks).flatMap((b) => b.at.map((p) => [p.join(" "), b] as const)));
     const changed = [...last].filter(([k, f]) => was.get(k)?.was !== f.kind);
     if (!changed.length) return null;
-    const model = it.model ? this.model() : null, same = model?.name === it.model ? model : null, reads = await this.python("reads"), measured = new Map<string, number[]>();
+    const model = it.model ? this.model() : null, same = model?.name === it.model ? model : null, reads = await this.pythons.find("reads"), measured = new Map<string, number[]>();
     let names: string[] = [];
     if (same && reads) {
       const out = join(this.dir(it.id), "features.jsonl");
@@ -365,8 +336,6 @@ export class Epubs {
   }
   stop() { for (const it of this.all.values()) if (it.state === "working") it.stop.abort(); }
 }
-
-export const problemOf = (e: unknown) => (e instanceof Problem ? e.message : "broken");
 
 /** Copies a classifier here, so that the folder it was made in can change. Only what it takes to use it. */
 export async function addModel(from: string, home: string): Promise<string> {

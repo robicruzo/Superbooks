@@ -3,6 +3,7 @@
   import { untrack } from "svelte";
   import { script } from "../../server/listen";
   import { app, go, short } from "./lib/state.svelte";
+  import type { Block } from "../../server/types";
   import Articles from "./lib/Articles.svelte";
   import Banners from "./lib/Banners.svelte";
   import Calibre from "./lib/Calibre.svelte";
@@ -53,6 +54,7 @@
     return () => { late = true; };
   });
 
+  const within = (blocks: Block[], id: string): boolean => blocks.some((b) => id === b.id || id.startsWith(`${b.id}.`) || b.t === "box" && within(b.blocks, id));
   const ready = $derived(app.book && app.book.id === bookId);
   const section = $derived(ready && page ? app.section(page) : undefined);
   const chapter = $derived(ready && page?.endsWith(".notes") ? app.book!.chapters.find((c) => `${c.id}.notes` === page) : undefined);
@@ -61,6 +63,12 @@
     if (!ready || !app.preview && (page === "notes" || page === "missed" || chapter) || section) return;
     const last = (!page && tabs.last(bookId!)) || app.saved.last;
     location.replace(`#/${bookId}/${last && app.section(last) ? last : app.book!.start ?? app.sections[0]!.id}`);
+  });
+  // A new version of a deck can put a paragraph in another section. Links to it still lead there.
+  $effect(() => {
+    if (!ready || !app.book!.slides || !block || section && within(section.blocks, block)) return;
+    const now = app.sections.find((s) => within(s.blocks, block));
+    if (now) location.replace(`#/${bookId}/${now.id}/${block}`);
   });
   $effect(() => { if (ready && !app.preview && page && (section || chapter || page === "notes" || page === "missed")) untrack(() => tabs.visit(page)); });
   $effect(() => { void app.route; menu = false; });
@@ -125,7 +133,7 @@
 {:else if time}
   <Time />
 {:else if courses}
-  <Courses />
+  <Courses page={app.route[1]} />
 {:else if programming}
   <Programming />
 {:else if notes}

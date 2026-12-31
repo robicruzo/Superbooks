@@ -36,6 +36,8 @@
     {:else}
       <section class="box {b.kind}" data-id={b.id}>{#if b.from}<p class="from">{b.from}</p>{/if}{#if b.title}<h3>{b.title}</h3>{/if}<Self blocks={b.blocks} {fixed} /></section>
     {/if}
+  {:else if b.t === "fig" && b.shut}
+    <details class="shut" data-id={b.id}><summary>{tr`Slide ${b.slide!}`}</summary><img src="/api/fig/{app.book!.id}/{b.src}" alt="" style:width="{b.w * 1.62}px" style:aspect-ratio="{b.w} / {b.h}" loading="lazy" /></details>
   {:else if b.t === "fig"}
     <figure class={{ photo: b.photo, eqs: b.eq }} data-id={b.id}><img src="/api/fig/{app.book!.id}/{b.src}" alt="{b.photo ? "" : "Diagram: "}{b.alt}" style:width="{b.w * 1.62}px" style:aspect-ratio="{b.w} / {b.h}" loading="lazy" /></figure>
   {:else if b.t === "code"}

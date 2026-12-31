@@ -85,6 +85,16 @@ export class Store {
     this.db.query("INSERT OR REPLACE INTO highlights VALUES (?, ?, ?, ?, ?, ?, ?)")
       .run(book, h.id, h.section, JSON.stringify(h.spans), h.color, h.note, h.created);
   }
+  /** After paragraphs came to stand in other sections, what was marked there and where you were follow them. */
+  resettle(book: string, sections: Set<string>, at: Map<string, string>) {
+    const now = (block: string) => { for (let b = block; b; b = b.slice(0, Math.max(0, b.lastIndexOf(".")))) if (at.has(b)) return at.get(b)!; };
+    this.db.transaction(() => {
+      for (const { id, section, spans } of this.saved(book).highlights) { const to = now(spans[0]!.b); if (to && to !== section) this.db.query("UPDATE highlights SET section = ? WHERE book = ? AND id = ?").run(to, book, id); }
+      const { last, at: block } = this.saved(book), to = block && now(block);
+      if (last && to && to !== last) this.db.query("UPDATE last SET section = ? WHERE book = ?").run(to, book);
+      else if (last && !sections.has(last)) this.db.query("DELETE FROM last WHERE book = ?").run(book);
+    })();
+  }
   deleteHighlight(book: string, id: string) {
     this.db.query("DELETE FROM highlights WHERE book = ? AND id = ?").run(book, id);
   }

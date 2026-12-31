@@ -58,3 +58,24 @@ export async function readPdf(file: File): Promise<{ pages: Pages; start: string
     return { pages, start: [info?.doi, info?.DOI, info?.Subject].filter((x) => typeof x === "string").concat(pages.slice(0, 2).flatMap((p) => p.map(([, t]) => t))).join("\n"), title: good ? named : largest.text || file.name.replace(/\.pdf$/i, "") };
   } finally { void task.destroy(); }
 }
+
+/** Draws each page, wide enough to read, for as long as "each" wants the next. Says how many there are. */
+export async function drawPages(file: File, signal: AbortSignal, each: (page: number, of: number, png: () => Promise<Blob>) => Promise<boolean>): Promise<number> {
+  const task = openPdf({ data: await file.arrayBuffer() });
+  try {
+    const pdf = await task.promise, canvas = document.createElement("canvas");
+    for (let n = 1; n <= pdf.numPages; n++) {
+      signal.throwIfAborted();
+      const page = await pdf.getPage(n), size = page.getViewport({ scale: 1 }), viewport = page.getViewport({ scale: Math.min(1600 / size.width, 2400 / size.height) });
+      const on = await each(n, pdf.numPages, async () => {
+        canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height);
+        // As for print: that goes on in a tab that isn't being looked at.
+        await page.render({ canvas, viewport, intent: "print" }).promise;
+        return new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error("Not drawn"))), "image/png"));
+      });
+      page.cleanup();
+      if (!on) break;
+    }
+    return pdf.numPages;
+  } finally { void task.destroy(); }
+}

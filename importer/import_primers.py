@@ -505,6 +505,8 @@ mermaid.run().then(()=>{{const r=document.querySelector('svg').getBoundingClient
         if b["t"] == "fig": return b["src"] + b["alt"]
         return b.get("from", "") + b["title"] + "\n" + "\n".join(Primer.words(x) for x in b.get("blocks", []))
 
+    wanders = False      # whether what was moved may have been changed as well
+
     def name_blocks(self, new, old, prefix):
         """Gives blocks their ids: the one it had, for a block that was there before, and a new one for the rest."""
         kind = lambda b: (b["t"], b.get("kind"))
@@ -521,6 +523,14 @@ mermaid.run().then(()=>{{const r=document.querySelector('svg').getBoundingClient
         spare = [i for i in range(len(a)) if i not in pairs.values()]
         for j in range(len(z)):
             if j not in pairs and (i := next((i for i in spare if a[i] == z[j]), None)) is not None: pairs[j] = i; spare.remove(i)
+        for j in range(len(z)) if self.wanders else ():
+            if j in pairs or len(z[j][1]) < 25: continue
+            near = []
+            for i in spare:
+                if a[i][0] != z[j][0]: continue
+                m = difflib.SequenceMatcher(None, a[i][1], z[j][1], autojunk=False)
+                if m.real_quick_ratio() >= .75 and m.quick_ratio() >= .75 and (r := m.ratio()) >= .75: near.append((r, -i))
+            if near: i = -max(near)[1]; pairs[j] = i; spare.remove(i)
         for j, b in enumerate(new):
             was = old[pairs[j]] if j in pairs else None
             if was: b["id"] = was["id"]; self.kept += 1

@@ -19,7 +19,7 @@ export function texts(section: Section, read = plain): [string, string][] {
     if (b.t === "box") b.blocks.forEach(visit);
     else if (b.t === "table") b.rows.forEach((row, r) => row.forEach((c, i) => c.length && out.push([`${b.id}.r${r}.c${i}`, read(c)])));
     else if (b.t === "plate") b.lines.forEach((l, i) => out.push([`${b.id}.l${i}`, read(l.r)]));
-    else if (b.t === "fig") out.push([b.id, b.alt]);
+    else if (b.t === "fig") { if (!b.shut) out.push([b.id, b.alt]); }
     else out.push([b.id, read(b.r)]);
   };
   section.blocks.forEach(visit);

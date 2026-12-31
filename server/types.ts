@@ -31,7 +31,7 @@ export interface PlateBlock extends Base {
   rules?: [x0: number, y0: number, x1: number, y1: number, kind: "" | "dot" | "{" | "}" | "(" | ")" | "_"][];
   shades?: [x0: number, y0: number, x1: number, y1: number, level: number][];
 }
-export interface FigBlock extends Base { t: "fig"; src: string; w: number; h: number; alt: string; ex: boolean; /** Not to be inverted in dark mode. */ photo?: 1; /** Centered, like the equations around it. */ eq?: 1 }
+export interface FigBlock extends Base { t: "fig"; src: string; w: number; h: number; alt: string; ex: boolean; /** Not to be inverted in dark mode. */ photo?: 1; /** Centered, like the equations around it. */ eq?: 1; /** A picture of a whole slide: which one. With "shut", it waits until it's asked for. */ slide?: number; shut?: 1 }
 /** "math" is a definition or theorem, "case" a worked example. "proof" and "solution" stay covered until the reader asks for them. */
 export interface BoxBlock extends Base {
   t: "box"; kind: "point" | "tip" | "note" | "exercise" | "math" | "case" | "proof" | "solution" | "skills"; title: string; /** Where a problem is from: "Quiz". */ from?: string; ex?: string; blocks: Block[];
@@ -58,6 +58,8 @@ export interface Chapter {
   /** Who wrote it, when chapters have different authors. */
   by?: string;
   epigraph: { q: Run[]; by: Run[] }[] | null; sections: Section[];
+  /** The slides it was made from: the file, the slides that were taken, and those that were left out. */
+  deck?: { file: string; sha: string; keys: string[]; left: string[] };
 }
 export interface Book {
   id: string; title: string; author: string; edition: string; pageOffset: number;
@@ -83,6 +85,8 @@ export interface Book {
   math?: { m: string; t: string }[];
   /** A course's own material, kept under Courses rather than on the shelves. */
   course?: { code: string; term: string };
+  /** Its chapters are decks of slides. */
+  slides?: true;
   /** A programming tutorial, kept under Programming in the same way: the language or library it's about. */
   programming?: { about: string };
   /** The folder of the library it's kept in. "Fiction/Russian Literature" is a folder inside another. */
@@ -136,6 +140,14 @@ export interface CalibreBook {
   /** What you have that seems to be this one: "seeing" on the shelf, or "papers/seeing". */
   here?: string;
 }
+
+/** A deck that was read and isn't in a course yet. "key" is the same for a slide that says the same in another deck, and "same" for one that's repeated within a deck. */
+export interface Deck {
+  id: string; name: string; sha: string;
+  slides: { n: number; title: string; text: string; part: string; hidden: boolean; /** Something was drawn on it that only a picture of the slide can show. */ lacks: boolean; key: string; same: string; page?: true; fig?: string }[];
+}
+/** A course, and the decks it has. */
+export interface SlideCourse { code: string; term: string; book?: string; chapters: { id: string; title: string; file: string; sha: string; keys: string[]; left: string[] }[] }
 
 /** In bytes. */
 export interface LibrarySize { books: number; papers: number; articles: number; notes: number; deleted: number; search: number; audio: number }

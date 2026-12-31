@@ -1,0 +1,234 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import type { Deck, SlideCourse } from "../../../server/types";
+  import { tr } from "./lang";
+  import { app, go } from "./state.svelte";
+
+  /** Decks of slides, from when they're dropped on Courses until they're chapters of one. With "adding", they're looked over here. */
+  let { adding }: { adding: boolean } = $props();
+  type Part = { title: string; slides: Deck["slides"] };
+  interface Row { deck: Deck; parts: Part[]; name: string; chapter: string; keep: number[]; touched: boolean }
+
+  let input: HTMLInputElement, pdfs: HTMLInputElement;
+  let rows = $state<Row[]>([]), courses = $state.raw<SlideCourse[]>([]), loaded = $state(false);
+  let working = $state(""), problems = $state<string[]>([]), over = $state(false), busy = $state(false);
+  let sending: AbortController | undefined, wanting = "";
+  const now = new Date();
+  let to = $state(""), code = $state(""), season = $state(now.getMonth() < 5 ? "Spring" : now.getMonth() < 7 ? "Summer" : "Fall"), year = $state(now.getFullYear());
+
+  const natural = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
+  const stem = (name: string) => name.replace(/\.[a-z]+$/i, "").replace(/\s*\(\d+\)$/, "").replace(/[_\s]+/g, " ").trim();
+  const same = (a: string, b: string) => stem(a).toLowerCase() === stem(b).toLowerCase();
+  const key = (c: { code: string; term: string }) => `${c.code}, ${c.term}`;
+  const course = $derived(courses.find((c) => key(c) === to) ?? courses.find((c) => !to && c.code.toLowerCase() === code.trim().toLowerCase() && c.term === `${season} ${year}`));
+  const chosen = $derived(rows.filter((r) => r.keep.length)), slides = $derived(chosen.reduce((n, r) => n + r.keep.length, 0));
+
+  /** The slides that are in the course already, or in a deck above this one. */
+  function repeated(row: Row): Set<number> {
+    const had = new Set(course?.chapters.filter((c) => c.id !== row.chapter && !rows.some((r) => r !== row && r.chapter === c.id)).flatMap((c) => c.keys));
+    for (const r of rows) { if (r === row) break; for (const s of r.deck.slides) if (s.key) had.add(s.key); }
+    const seen = new Set<string>(), out = new Set<number>();
+    for (const s of row.deck.slides) { if (s.key && had.has(s.key) || seen.has(s.same)) out.add(s.n); seen.add(s.same); }
+    return out;
+  }
+  /** What to take unless you say otherwise: a slide that's hidden, was there before, or was left out of the older version is not. */
+  function usual(row: Row): number[] {
+    const again = repeated(row), left = new Set(course?.chapters.find((c) => c.id === row.chapter)?.left);
+    return row.deck.slides.filter((s) => !s.hidden && !again.has(s.n) && !(s.key && left.has(s.key))).map((s) => s.n);
+  }
+  /** After the course or the decks changed: which chapter each deck replaces, and its slides. */
+  function settle(chapters = true) {
+    if (chapters) for (const r of rows) {
+      const old = course?.chapters.find((c) => same(c.file, r.deck.name) && !rows.some((o) => o !== r && o.chapter === c.id));
+      r.chapter = old?.id ?? "";
+      if (old) r.name = old.title;
+    }
+    for (const r of rows) if (!r.touched) r.keep = usual(r);
+  }
+  function enter(deck: Deck) {
+    const parts: Part[] = [];
+    for (const s of deck.slides) { const last = parts.at(-1); if (last?.title === s.part) last.slides.push(s); else parts.push({ title: s.part, slides: [s] }); }
+    rows = [...rows, { deck, parts, name: stem(deck.name), chapter: "", keep: [], touched: false }].sort((a, b) => natural(stem(a.deck.name), stem(b.deck.name)));
+  }
+  /** Which course the decks say they're for. */
+  function guess() {
+    const said = rows.map((r) => `${r.deck.name} ${r.deck.slides[0]?.title} ${r.deck.slides[0]?.text}`).join("\n"), flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const found = courses.find((c) => flat(said).includes(flat(c.code)));
+    if (found) to = key(found);
+    else {
+      to = ""; code ||= /\b[A-Z]{2,5}[ -]?\d{3,4}\b/.exec(said)?.[0] ?? "";
+      const term = /\b(Spring|Summer|Fall)\s+(20\d\d)\b/i.exec(said);
+      if (term) { season = term[1]![0]!.toUpperCase() + term[1]!.slice(1).toLowerCase(); year = Number(term[2]); }
+    }
+  }
+
+  const why = (name: string, problem?: string) => ({
+    kind: tr`“${name}” isn’t a PowerPoint deck. Save it as .pptx, then drop it here.`,
+    locked: tr`“${name}” has a password, so it can’t be read.`,
+    size: tr`“${name}” is too large to add.`,
+    empty: tr`There are no slides in “${name}”.`,
+    python: tr`Adding slides needs Python, with lxml and Pillow. Install those, then try again.`,
+  })[problem ?? ""] ?? tr`“${name}” couldn’t be read, so nothing was added.`;
+
+  async function take(files: File[], deck = "") {
+    if (working || busy || !files.length) return;
+    problems = [];
+    const first = !rows.length;
+    sending = new AbortController();
+    try {
+      for (const f of files.filter((f) => !/\.pdf$/i.test(f.name))) {
+        if (!/\.pp[ts][xm]$/i.test(f.name)) { problems.push(why(f.name, "kind")); continue; }
+        working = tr`Reading ${f.name}`;
+        const said = await fetch(`/api/slides?${new URLSearchParams({ name: f.name })}`, { method: "PUT", body: f, signal: sending.signal }).then((r) => r.json()) as { deck?: Deck; problem?: string };
+        if (said.deck) enter(said.deck); else problems.push(why(f.name, said.problem));
+      }
+      if (rows.length) { if (first) guess(); settle(); }
+      for (const f of files.filter((f) => /\.pdf$/i.test(f.name))) await picture(f, deck);
+    } catch (e) { if ((e as Error).name !== "AbortError") problems.push(tr`This couldn’t be added. Check that Superbooks is running, then try again.`); if (rows.length) settle(); }
+    finally { working = ""; sending = undefined; }
+    if (rows.length && !adding && !problems.length) go("courses/add");
+  }
+
+  /** Takes the picture of every slide out of a PDF of the deck. */
+  async function picture(file: File, id: string) {
+    const row = rows.find((r) => (id ? r.deck.id === id : same(r.deck.name, file.name))) ?? (rows.length === 1 && !id ? rows[0] : undefined);
+    if (!row) { problems.push(tr`No deck here is called “${stem(file.name)}”. Give the PDF its deck’s name, or add it from beside the deck.`); return; }
+    const { drawPages } = await import("./pdf"), all = row.deck.slides.map((s) => s.n), shown = row.deck.slides.filter((s) => !s.hidden).map((s) => s.n), drawn: number[] = [];
+    working = tr`Reading ${file.name}`;
+    const { signal } = sending!;
+    try {
+      const pages = await drawPages(file, signal, async (page, of, png) => {
+        const n = (of === all.length ? all : of === shown.length ? shown : null)?.[page - 1];
+        if (n === undefined) return false;
+        working = tr`Taking pictures from ${file.name}: ${page} of ${of}`;
+        const r = await fetch(`/api/slides/${row.deck.id}/page/${n}`, { method: "PUT", body: await png(), signal });
+        if (!r.ok) throw new TypeError();
+        drawn.push(n);
+        return true;
+      });
+      if (pages && !drawn.length) problems.push(tr`“${file.name}” has ${pages} pages, but the deck has ${all.length} slides, so they can’t be matched. Export the PDF from this version of the deck, one slide to a page.`);
+    } catch (e) {
+      if ((e as Error).name === "AbortError" || e instanceof TypeError) throw e;
+      problems.push(tr`“${file.name}” couldn’t be read, so nothing was added.`);
+    } finally {
+      const has = new Set(drawn), slides = row.deck.slides.map((s) => (has.has(s.n) ? { ...s, page: true as const } : s)), by = new Map(slides.map((s) => [s.n, s]));
+      row.deck = { ...row.deck, slides };
+      row.parts = row.parts.map((p) => ({ ...p, slides: p.slides.map((s) => by.get(s.n)!) }));
+    }
+  }
+
+  const tick = (row: Row, slides: Deck["slides"], on: boolean) => {
+    const these = new Set(slides.map((s) => s.n));
+    row.touched = true;
+    row.keep = on ? [...new Set([...row.keep, ...these])] : row.keep.filter((n) => !these.has(n));
+  };
+  async function drop(gone: Row[]) {
+    rows = rows.filter((r) => !gone.includes(r));
+    settle(false);
+    await Promise.all(gone.map((r) => fetch(`/api/slides/${r.deck.id}`, { method: "DELETE" }).catch(() => { /* it goes in a week */ })));
+    if (!rows.length && adding) location.replace("#/courses");
+  }
+  const named = $derived(!!course || !!code.trim() && year >= 2000 && year <= 2099);
+  async function add() {
+    if (busy || working || !chosen.length || !named || chosen.some((r) => !r.name.trim())) return;
+    busy = true; problems = [];
+    try {
+      const r = await fetch("/api/slides/add", { method: "PUT", body: JSON.stringify({ code: course?.code ?? code.trim(), term: course?.term ?? `${season} ${year}`, decks: chosen.map((r) => ({ id: r.deck.id, name: r.name, chapter: r.chapter || null, keep: r.keep })) }) });
+      if (r.status === 409) { await load(); problems = [tr`This course or these decks were changed in another tab. Look them over, then try again.`]; return; }
+      if (!r.ok) throw new Error();
+      const { id, start } = await r.json();
+      const left = rows.filter((r) => !chosen.includes(r));
+      rows = [];
+      await Promise.all(left.map((r) => fetch(`/api/slides/${r.deck.id}`, { method: "DELETE" }).catch(() => { /* it goes in a week */ })));
+      location.replace(`#/${id}/${start}`);
+    } catch { problems = [tr`This couldn’t be added. Check that Superbooks is running, then try again.`]; }
+    finally { busy = false; }
+  }
+  async function load() {
+    const said = await fetch("/api/slides").then((r) => r.json()) as { decks: Deck[]; courses: SlideCourse[] };
+    courses = said.courses.sort((a, b) => natural(a.code, b.code));
+    rows = [];
+    for (const d of said.decks) enter(d);
+    if (rows.length) { guess(); settle(); }
+    loaded = true;
+  }
+  onMount(() => { void load().catch(() => { loaded = true; }); return () => sending?.abort(); });
+
+  const files = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
+  function keys(e: KeyboardEvent) {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && adding) { e.preventDefault(); void add(); return; }
+    if (e.key !== "a" || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || (e.target as HTMLElement).closest("input, textarea, select, dialog, [contenteditable=true]")) return;
+    e.preventDefault();
+    input.click();
+  }
+  const SEASONS: Record<string, string> = { Spring: tr`Spring`, Summer: tr`Summer`, Fall: tr`Fall` };
+</script>
+
+<svelte:window onkeydown={keys}
+  ondragover={(e) => { if (files(e)) { e.preventDefault(); over = true; } }}
+  ondragleave={(e) => { if (!e.relatedTarget) over = false; }}
+  ondrop={(e) => { if (files(e)) { e.preventDefault(); over = false; void take([...e.dataTransfer!.files]); } }} />
+
+<div hidden>
+<input type="file" accept=".pptx,.pptm,.ppsx,.pdf" multiple bind:this={input} onchange={() => { const all = [...input.files!]; input.value = ""; void take(all); }} />
+<input type="file" accept=".pdf,application/pdf" bind:this={pdfs} onchange={() => { const all = [...pdfs.files!]; pdfs.value = ""; void take(all, wanting); }} />
+</div>
+{#if over}<div class="drop" aria-hidden="true"><span>{tr`Drop slides to add them to a course`}</span></div>{/if}
+
+{#snippet told()}
+  {#if working}<p class="importing" role="status">{working} <button type="button" class="quiet" onclick={() => sending?.abort()}>{tr`Cancel`}</button></p>{/if}
+  {#if problems.length}<div class="importing" role="alert">{#each problems as p}<p>{p}</p>{/each} <button type="button" class="quiet" onclick={() => (problems = [])}>{tr`Close`}</button></div>{/if}
+{/snippet}
+
+{#if !adding}
+  <p class="bring"><button class="quiet" title="A" onclick={() => input.click()}>{tr`Add slides`}</button>
+    {#if rows.length && !working}<span>{tr`Not added yet:`} <a href="#/courses/add">{rows.length === 1 ? stem(rows[0]!.deck.name) : tr`${rows.length} decks`}</a> <button class="quiet" onclick={() => drop(rows)}>{tr`Discard`}</button></span>{/if}</p>
+  {@render told()}
+{:else if !rows.length}
+  {@render told()}
+  {#if loaded && !working}<p class="none">{tr`Drop PowerPoint decks here, or choose them:`} <button class="quiet" onclick={() => input.click()}>{tr`Add slides`}</button></p>{/if}
+{:else}
+  <form class="decks" onsubmit={(e) => { e.preventDefault(); void add(); }}>
+    <div class="course">
+      <label>{tr`Course`} <select bind:value={to} onchange={() => settle()}>{#each courses as c (key(c))}<option value={key(c)}>{key(c)}</option>{/each}<option value="">{tr`New course`}</option></select></label>
+      {#if !to}
+        <input aria-label={tr`Course code`} placeholder={tr`Course code`} maxlength="40" bind:value={code} onchange={() => settle()} />
+        <select aria-label={tr`Season`} bind:value={season} onchange={() => settle()}>{#each Object.entries(SEASONS) as [s, name] (s)}<option value={s}>{name}</option>{/each}</select>
+        <input class="year" type="number" min="2000" max="2099" aria-label={tr`Year`} bind:value={year} onchange={() => settle()} />
+      {/if}
+    </div>
+    {@render told()}
+    {#each rows as row (row.deck.id)}
+      {const again = $derived(repeated(row))}{const lacking = $derived(row.deck.slides.filter((s) => s.lacks && !s.page && row.keep.includes(s.n)).length)}
+      <section aria-label={row.deck.name}>
+        <div class="head">
+          <input aria-label={tr`Chapter name`} maxlength="200" bind:value={row.name} />
+          {#if course?.chapters.length}<select aria-label={tr`Where it goes`} bind:value={row.chapter} onchange={() => { row.touched = false; settle(false); }}><option value="">{tr`New chapter`}</option>{#each course.chapters as c (c.id)}<option value={c.id} disabled={rows.some((r) => r !== row && r.chapter === c.id)}>{tr`Replace “${c.title}”`}</option>{/each}</select>{/if}
+          <button type="button" class="quiet" aria-label={tr`Discard ${row.deck.name}`} onclick={() => drop([row])}>{tr`Discard`}</button>
+        </div>
+        {#if row.chapter}<p>{tr`Your notes and highlights stay with the slides that are still in it.`}</p>{/if}
+        {#if row.deck.slides.length > 1 && again.size === row.deck.slides.length}<p>{tr`Every slide of this deck is in another one, or in the course already.`}</p>{/if}
+        {#if lacking}<p>{lacking === 1 ? tr`1 slide has a drawing that can’t be read from the deck. To see it, export the deck as a PDF and add that too.` : tr`${lacking} slides have drawings that can’t be read from the deck. To see them, export the deck as a PDF and add that too.`} <button type="button" class="quiet" onclick={() => { wanting = row.deck.id; pdfs.click(); }}>{tr`Add its PDF`}</button></p>{/if}
+        <details open={rows.length === 1}>
+          <summary>{tr`${row.keep.length} of ${row.deck.slides.length} slides`}</summary>
+          {#each row.parts as part}
+            {const on = $derived(part.slides.filter((s) => row.keep.includes(s.n)).length)}
+            <label class="part"><input type="checkbox" checked={on === part.slides.length} indeterminate={on > 0 && on < part.slides.length} onchange={(e) => tick(row, part.slides, e.currentTarget.checked)} /> <strong>{part.title}</strong></label>
+            {#each part.slides as s (s.n)}
+              <label class="slide"><input type="checkbox" checked={row.keep.includes(s.n)} onchange={(e) => tick(row, [s], e.currentTarget.checked)} />
+                <span class="shot">{#if s.page || s.fig}<img src="/api/slides/{row.deck.id}/{s.page ? `page/${s.n}` : `fig/${s.fig}`}" alt="" loading="lazy" />{/if}</span>
+                <span class="says"><b>{s.n}</b> {s.title}{s.title && s.text ? (/[.?!:]$/.test(s.title) ? " " : ". ") : ""}<span>{s.text}</span></span>
+                <span class="is">{[again.has(s.n) && tr`Repeated`, s.hidden && tr`Hidden`, s.lacks && !s.page && tr`Drawing`].filter(Boolean).join(", ")}</span>
+              </label>
+            {/each}
+          {/each}
+        </details>
+      </section>
+    {/each}
+    <div class="end">
+      <button class="button" title="⌘↵" disabled={busy || !!working || !chosen.length || !named || chosen.some((r) => !r.name.trim())}>{slides === 1 ? tr`Add 1 slide` : tr`Add ${slides} slides`}</button>
+      <button type="button" class="quiet" disabled={!!working} onclick={() => input.click()}>{tr`Add another deck`}</button>
+      <button type="button" class="quiet" onclick={() => drop(rows)}>{rows.length === 1 ? tr`Discard` : tr`Discard all`}</button>
+    </div>
+  </form>
+{/if}

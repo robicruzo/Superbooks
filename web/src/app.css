@@ -453,6 +453,9 @@ figure.eqs img { margin-inline: auto; }
 h1.lead { font-size: 30px; margin-bottom: 20px; }
 
 figure { margin: 4px 0 24px; }
+.shut { margin: 4px 0 24px; }
+.shut summary { width: fit-content; color: var(--soft); font: 15px/1.5 var(--sans); cursor: pointer; }
+.shut img { display: block; max-width: 100%; height: auto; margin-top: 8px; background: #fff; }
 figure img { display: block; max-width: 100%; height: auto; }
 figure:not(.photo) img { mix-blend-mode: multiply; }
 figure.photo img { background: #fff; }
@@ -1309,6 +1312,35 @@ body:has(.player) { padding-bottom: 64px; }
 }
 
 /* A book on its way to the shelf */
+.bring { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin: -8px 0 24px -6px; color: var(--soft); font: 15px/1.5 var(--sans); }
+.bring a { color: var(--ink); text-underline-offset: 3px; }
+.decks { font: 15px/1.5 var(--sans); }
+.decks .importing { margin: 0 0 16px; }
+.decks :is(input:not([type="checkbox"]), select) { min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); font: inherit; }
+.decks input[type="checkbox"] { accent-color: var(--plum); }
+.decks .course { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; margin-bottom: 24px; }
+.decks .course select { margin-left: 4px; }
+.decks .year { width: 88px; }
+.decks section { padding: 16px 0; border-top: 1px solid var(--line); }
+.decks section > p { margin-top: 8px; color: var(--soft); }
+.decks .head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.decks .head input { flex: 1 1 260px; font-weight: 500; }
+.decks .head select { max-width: 240px; }
+.decks summary { margin-top: 8px; color: var(--soft); cursor: pointer; }
+.decks details label { display: grid; align-items: center; gap: 0 12px; padding: 4px 0; cursor: pointer; }
+.decks .part { grid-template-columns: auto 1fr; margin-top: 12px; }
+.decks .part strong { color: var(--ink); font: inherit; font-weight: 500; }
+.decks .slide { grid-template-columns: auto 80px 1fr auto; padding-left: 24px; }
+.decks .slide:hover { background: var(--side); }
+.decks .shot { display: grid; place-items: center; height: 45px; border: 1px solid var(--line); border-radius: 4px; background: #fff; overflow: hidden; }
+.decks .shot:empty { visibility: hidden; }
+.decks .shot img { max-width: 100%; max-height: 43px; }
+.decks .says { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.decks .says b { display: inline-block; min-width: 20px; color: var(--soft); font-weight: 400; font-variant-numeric: tabular-nums; }
+.decks :is(.says span, .is) { color: var(--soft); }
+.decks .slide:has(input:not(:checked)) .says { color: var(--soft); }
+.decks .end { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 16px 0; border-top: 1px solid var(--line); background: var(--paper); }
+@media (max-width: 520px) { .decks .slide { grid-template-columns: auto 1fr; padding-left: 12px; } .decks .shot { display: none; } .decks .is { grid-column: 2; } }
 .importing { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: -12px 0 24px; color: var(--soft); font: 15px/1.5 var(--sans); }
 .importing a { color: var(--ink); text-underline-offset: 3px; }
 .importing[role="alert"] { color: var(--ink); }
