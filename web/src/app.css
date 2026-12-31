@@ -1171,6 +1171,35 @@ nav.listing button[aria-current] { color: var(--plum); }
 .practice .knows { margin-left: -6px; }
 @media (max-width: 520px) { .vocab { padding: 32px 20px 80px; } .pop.word-pop { width: min(380px, 92vw); } }
 
+/* Reading aloud */
+::highlight(heard) { background-color: color-mix(in srgb, var(--plum) 20%, transparent); }
+.player { position: fixed; inset: auto 0 0; z-index: 12; display: flex; align-items: center; gap: 4px 16px; min-height: 64px; padding: 8px 24px; border-top: 1px solid var(--line); background: var(--raised); font: 15px/1.4 var(--sans); }
+body:has(.shell:not(.focusing)) .player { left: 290px; }
+body:has(.player) { padding-bottom: 64px; }
+.player button { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--soft); cursor: pointer; }
+.player button:hover { color: var(--ink); }
+.player .go, .player .go:hover { background: var(--plum); color: var(--paper); }
+.player button + button { margin-left: -8px; }
+.player p { flex: 1; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.player p:has(small) { line-height: 1.3; }
+.player small { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--soft); font-size: 13px; }
+.player label { flex: none; color: var(--soft); font-size: 14px; }
+.player select { margin-left: 4px; max-width: 150px; }
+.settings .voice { gap: 8px; }
+.settings .voice small { color: var(--soft); font: 14px var(--sans); }
+.settings .said ul { flex-basis: 100%; margin: 0; padding: 0; list-style: none; }
+.settings .said li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.settings .said input { position: static; opacity: 1; pointer-events: auto; flex: 0 1 200px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); color: var(--ink); font: 16px/1.4 var(--serif); }
+.settings .kept { color: var(--soft); font: 15px/1.5 var(--sans); }
+.settings .trouble { color: var(--red); }
+@media (max-width: 900px) {
+  body:has(.shell:not(.focusing)) .player { left: 0; }
+  .player { flex-wrap: wrap; padding: 8px 16px; }
+  .player p { flex-basis: calc(100% - 200px); }
+  .player label { order: 1; }
+  body:has(.player) { padding-bottom: 108px; }
+}
+
 /* Room for margin notes */
 @media (min-width: 1240px) {
   .shell:not(.focusing) > main { padding-right: 300px; }

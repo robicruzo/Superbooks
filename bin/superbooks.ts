@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { defaultHome, serve } from "../server/index";
 import { addModel } from "../server/epubs";
 import { autostart } from "./autostart";
+import { voice } from "./voice";
 
 const root = join(import.meta.dir, "..");
 const args = process.argv.slice(2);
@@ -21,6 +22,8 @@ if (args[0] === "--help" || args[0] === "-h") {
 superbooks --port 5000     use a different port
 superbooks autostart on    keep the reader running in the background, from login on
                            (again after an update restarts it; "off" stops it)
+superbooks voice on        have books read aloud, on a Mac with an Apple chip. This
+                           downloads about 1 GB, once ("off" removes it)
 superbooks model <folder>  use this classifier when an EPUB is added on the shelf
 superbooks import <pdf>    add a book: "Style" (13th edition), "The Power of Logic" (5th),
                            "The Oxford Handbook of Ethiopian Languages",
@@ -76,6 +79,8 @@ if (args[0] === "model") {
   catch (e: any) { console.error(e.message); process.exit(1); }
   process.exit();
 }
+
+if (args[0] === "voice") { await voice(args[1], defaultHome()); process.exit(); }
 
 if (args[0] === "autostart") { await autostart(args[1], defaultHome(), join(root, "bin", "superbooks.ts")); process.exit(); }
 

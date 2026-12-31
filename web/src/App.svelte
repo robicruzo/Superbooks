@@ -2,6 +2,7 @@
   import { tr } from "./lib/lang";
   import { untrack } from "svelte";
   import { address, nameOf } from "../../server/address";
+  import { script } from "../../server/listen";
   import { app, go, short } from "./lib/state.svelte";
   import Articles from "./lib/Articles.svelte";
   import Calibre from "./lib/Calibre.svelte";
@@ -9,6 +10,8 @@
   import Guard from "./lib/Guard.svelte";
   import Highlights from "./lib/Highlights.svelte";
   import Library from "./lib/Library.svelte";
+  import { listener } from "./lib/listen.svelte";
+  import Player from "./lib/Player.svelte";
   import Missed from "./lib/Missed.svelte";
   import Notes from "./lib/Notes.svelte";
   import NotesPage from "./lib/NotesPage.svelte";
@@ -66,6 +69,20 @@
     document.title = notes ? (app.route[1] ? `${app.route.at(-1)} · Superbooks` : tr`Notes · Superbooks`) : marks ? tr`Highlights · Superbooks` : articles ? tr`Articles · Superbooks` : papers ? app.papers?.find((p) => p.id === app.route[1])?.title ?? (app.route[1] === "calibre" ? tr`From Calibre · Superbooks` : app.route[1] === "documents" ? tr`Documents · Superbooks` : tr`Papers · Superbooks`) : vocab ? tr`Vocab · Superbooks` : time ? tr`Reading time · Superbooks` : courses ? tr`Courses · Superbooks` : programming ? tr`Programming · Superbooks` : settings ? tr`Settings · Superbooks` : calibre ? tr`From Calibre · Superbooks` : app.book && name ? app.book.article && section ? name : `${name} · ${short(app.book)}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
   });
 
+  void listener.look();
+  const hears = $derived(!!section && listener.can(section.id));
+  /** Reads aloud from the paragraph you're on, or goes on or pauses if it's this section that's being read. */
+  function listen() {
+    if (!section) return;
+    menu = false;
+    if (listener.at(section.id) && (listener.playing || !listener.away)) { listener.toggle(); return; }
+    const all = [...document.querySelectorAll<HTMLElement>("main article .text[data-b]")].filter((el) => !el.closest(".pop")), lines = script(app.book!, section.id);
+    const seen = (el: HTMLElement | undefined) => { const r = el?.getBoundingClientRect(); return !!r && r.bottom > 90 && r.top < innerHeight - 60; };
+    const from = [block, app.saved.at].map((id) => all.find((el) => id && el.dataset.b === id)).find(seen) ?? (scrollY > 200 ? all.find((el) => el.getBoundingClientRect().bottom > 90) : undefined);
+    const n = from ? all.slice(all.indexOf(from)).map((el) => lines.findIndex((l) => l.b === el.dataset.b)).find((n) => n >= 0) : 0;
+    listener.start(section.id, n ?? 0);
+  }
+
   function keys(e: KeyboardEvent) {
     tabs.key(e);
     if (e.defaultPrevented) return;
@@ -77,6 +94,7 @@
     if (e.key === "f") { e.preventDefault(); app.focusing = true; return; }
     if (e.key === "d") { e.preventDefault(); app.present(true, true); return; }
     if (e.key === "s") { e.preventDefault(); app.present(true); return; }
+    if (e.key === "l" && hears) { e.preventDefault(); listen(); return; }
     const i = app.sections.indexOf(section);
     const to = e.key === "ArrowRight" ? app.sections[i + 1] : e.key === "ArrowLeft" ? app.sections[i - 1] : undefined;
     if (to) go(`${bookId}/${to.id}`);
@@ -130,7 +148,7 @@
 {:else if ready}
   {#if app.preview}{#key bookId}<Guard bar bind:height={over}><Preview bind:height={over} /></Guard>{/key}{/if}
   <div style:--strip={app.preview ? `${(tabs.list.length ? 41 : 0) + over}px` : undefined} class={["shell", { menu, unshelved: app.preview, focusing: app.focusing && section, dim: app.focusing && section && !app.clear, big: app.big, slides: app.slides && section, whole: app.full && section, redacted: (app.slides || app.full) && app.redacted, bare: app.cover !== "bars", ends: app.endMark === "last" || app.endMark === "always", ahead: app.endMark === "always", counted: app.endMark === "count", framed: app.framed, recalling: app.recalling, trail: app.trail }]}>
-    <Sidebar current={page ?? ""} onsearch={() => (searching = true)} onfocus={section && !app.preview ? () => { menu = false; app.focusing = true; } : undefined} onpresent={section && !app.preview ? (full) => { menu = false; app.present(true, full); } : undefined} />
+    <Sidebar current={page ?? ""} onsearch={() => (searching = true)} onfocus={section && !app.preview ? () => { menu = false; app.focusing = true; } : undefined} onpresent={section && !app.preview ? (full) => { menu = false; app.present(true, full); } : undefined} onlisten={hears ? listen : undefined} />
     <button class="scrim" aria-label={tr`Close contents`} onclick={() => (menu = false)}></button>
     <main>
       <button class="contents" onclick={() => (menu = true)}>{tr`Contents`}</button>
@@ -149,3 +167,4 @@
   {#if searching}<Search onclose={() => (searching = false)} />{/if}
 {/if}
 </Guard>
+{#if listener.book}<Guard onfail={() => listener.close()}><Player /></Guard>{/if}

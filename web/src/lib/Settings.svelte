@@ -1,11 +1,14 @@
 <script lang="ts">
   import { lang, tr, type Lang } from "./lang";
+  import { listener } from "./listen.svelte";
   import { app, type Cover, type EndMark, type Reveal } from "./state.svelte";
+  import VoiceSettings from "./VoiceSettings.svelte";
 
   const FONTS = [["iowan", "Iowan Old Style"], ["charter", "Charter"], ["georgia", "Georgia"], ["libron", "Libron"], ["palatino", "Palatino"], ["seravek", "Seravek"], ["avenir", "Avenir Next"]] as const;
   const PAPERS = [["plain", tr`Plain`], ["cream", tr`Cream`], ["slate", tr`Slate`], ["stark", tr`Black and white`]] as const;
   const ACCENTS = [["plum", tr`Plum`], ["brick", tr`Brick`], ["ochre", tr`Ochre`], ["green", tr`Green`], ["teal", tr`Teal`], ["violet", tr`Violet`]] as const;
   const SIZES = [[0.9, tr`Smaller`], [1, tr`Regular`], [1.15, tr`Large`], [1.3, tr`Larger`], [1.5, tr`Largest`]] as const;
+  void listener.look();      // it may have been set up since this page was opened
   /** The page's words are read once, so it loads again. What's still being saved goes first. */
   async function speak(to: Lang) {
     if (!await app.settle()) return;
@@ -96,6 +99,11 @@
       <p>Every book, article and primer is set this way. A sentence can hold <em>a title in italics</em>, <strong>a word in bold</strong> or a year such as 1936, and it should still read easily after an hour. Pick the font and size that you stop noticing.</p>
     </div></div>
   </section>
+  {#if listener.voice?.on || listener.voice?.can}<section>
+    <h2>{tr`Listening`}</h2>
+    {#if listener.voice.on}<VoiceSettings />
+    {:else}<p>{tr`Superbooks can read your books aloud, in a voice that runs on this Mac. To set it up, run this in your terminal, then reload:`}</p><p><code>superbooks voice on</code></p><p>{tr`It downloads about 1 GB, once. After that it works offline.`}</p>{/if}
+  </section>{/if}
   <section>
     <h2>{tr`Reading by sentence`}</h2>
     <p>{tr`These keys change the same choices while you read.`}</p>

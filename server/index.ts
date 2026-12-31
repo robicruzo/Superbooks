@@ -20,6 +20,7 @@ import { Pdfs, validPages } from "./pdfs";
 import { Finder } from "./search";
 import { sameTag, Store } from "./store";
 import { Trash } from "./trash";
+import { Silent, validSaid, validVoice, Voice } from "./voice";
 import { zip } from "./zip";
 import type { ArticleSummary, Book, BookSummary, CalibreBook, Graph, Highlight, Imported, Reading } from "./types";
 import type { Word } from "./words";
@@ -70,7 +71,7 @@ export function serve(port: number, home = defaultHome()) {
   { const all = new Set(store.papers().map((p) => p.id)); pdfs.recover((id) => all.has(id), (id) => store.lastDropped(id)); }
   const trash = new Trash(home, store);
   trash.recover(shelf);
-  const epubs = new Epubs(home, () => trash.names()), calibre = new Calibre(home);
+  const epubs = new Epubs(home, () => trash.names()), calibre = new Calibre(home), voice = new Voice(home);
   const open = new Map<string, { at: number; book: Book }>(), outlines = new Map<string, { at: number; book: Promise<Outline | null> }>();
   const bookFile = (id: string) => (/^[\w-]+$/.test(id) ? Bun.file(id.startsWith("article-") ? articles.file(id) : id.startsWith("import-") ? epubs.file(id) : join(shelf, id, "book.json")) : null);
 
@@ -484,6 +485,7 @@ export function serve(port: number, home = defaultHome()) {
       const folders = allFolders(await summaries());
       if (!/^[\w-]+$/.test(id) || !existsSync(join(shelf, id, "book.json"))) return json({ error: "No such book" }, 404);
       const name = trash.drop(shelf, id);
+      voice.clear(id);
       store.arrange([], folders);      // so a folder stays when its last book leaves
       open.delete(id); outlines.delete(id);
       return json({ trash: name });
@@ -595,13 +597,14 @@ export function serve(port: number, home = defaultHome()) {
     if (kind === "highlights" && !id && req.method === "GET") return json(await marked(store, about));
     if (kind === "calibre") return fromCalibre(req, id, item);
     if (kind === "imports") return importing(req, id, item, path[3] ?? "", params);
+    if (kind === "voice" || kind === "listen") return aloud(req, kind, id, item, path[3] ?? "");
     if (kind === "page" && req.method === "PUT") {
       const body = await req.json().catch(() => null) as any;
       return isText(body?.url) ? json(await fetchPage(body.url)) : json({ error: "Bad request" }, 400);
     }
     if (kind === "articles") {
       if (req.method === "GET" && !id) return json(await kept(params.get("q") ?? ""));
-      if (req.method === "DELETE" && articles.ids().includes(id)) { articles.remove(id); open.delete(id); outlines.delete(id); store.forget(id); return json({ ok: true }); }
+      if (req.method === "DELETE" && articles.ids().includes(id)) { articles.remove(id); voice.clear(id); open.delete(id); outlines.delete(id); store.forget(id); return json({ ok: true }); }
       if (req.method !== "PUT" || id) return json({ error: "Not found" }, 404);
       const body = await req.json().catch(() => null) as any;
       return validDraft(body) ? json({ id: await articles.add(body) }) : json({ error: "Bad request" }, 400);
@@ -658,6 +661,43 @@ export function serve(port: number, home = defaultHome()) {
     return json({ ok: true });
   }
 
+  /** The voice and its settings, and a sentence of a section. */
+  async function aloud(req: Request, kind: string, id: string, item: string, n: string): Promise<Response> {
+    const sound = (what: Bun.BodyInit) => new Response(what, { headers: { "content-type": "audio/mpeg", "x-content-type-options": "nosniff", "cache-control": "no-store" } });
+    if (kind === "voice" && !id) {
+      if (req.method === "GET") return json(voice.state());
+      if (req.method !== "PUT") return json({ error: "Not found" }, 404);
+      const b = await req.json().catch(() => null) as any;
+      if (!b || b.voice !== undefined && !validVoice(b.voice) || b.said !== undefined && !validSaid(b.said)) return json({ error: "Bad request" }, 400);
+      voice.choose({ ...b.voice && { voice: b.voice }, ...b.said && { said: b.said } });
+      return json(voice.state());
+    }
+    if (kind === "voice" && id === "kept") {
+      if (req.method === "DELETE") voice.clear();
+      return req.method === "GET" || req.method === "DELETE" ? json({ bytes: await voice.size() }) : json({ error: "Not found" }, 404);
+    }
+    if (!voice.on) return json({ error: "The voice isn’t set up" }, 404);
+    if (kind === "voice" && id === "sample" && req.method === "GET") {
+      const f = Bun.file(voice.sample(item));
+      return voice.sample(item) && await f.exists() ? sound(f) : json({ error: "Not found" }, 404);
+    }
+    try {
+      if (kind === "voice" && id === "try" && req.method === "PUT") {
+        const b = await req.json().catch(() => null) as any;
+        return typeof b?.text === "string" && b.text.length <= 300 ? sound(await voice.try(b.text)) : json({ error: "Bad request" }, 400);
+      }
+      if (kind === "listen" && req.method === "GET" && /^[\w-]+$/.test(id) && !epubs.has(id) && /^\d{1,6}$/.test(n)) {
+        const book = await load(id), file = book && await voice.read(book, item, Number(n));
+        if (file) return sound(Bun.file(file));
+      }
+    } catch (e) {
+      if (e instanceof Silent) return json({ problem: "silent" }, 422);
+      console.error("Voice:", e);
+      return json({ problem: "stopped" }, 503);
+    }
+    return json({ error: "Not found" }, 404);
+  }
+
   const turns = new Map<string, { turn: number; said: string }>(), lines = new Map<string, Promise<Response>>();
   /** What a tab saves is numbered. One at a time per address, and one that comes after a newer one is let go. One that comes twice gets the same answer. */
   async function inTurn(req: Request, path: string[], url: URL): Promise<Response> {
@@ -704,5 +744,5 @@ export function serve(port: number, home = defaultHome()) {
       return new Response((await file.exists()) ? file : Bun.file(join(DIST, "index.html")));
     },
   });
-  return { server, stop: async () => { clearTimeout(warm); clearTimeout(later); epubs.stop(); await server.stop(true); await finder.close(); store.close(); } };
+  return { server, stop: async () => { clearTimeout(warm); clearTimeout(later); epubs.stop(); voice.stop(); await server.stop(true); await finder.close(); store.close(); } };
 }

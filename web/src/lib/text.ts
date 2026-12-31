@@ -1,7 +1,7 @@
 import { lang, tr } from "./lang";
 import { alike, every, plain, texts } from "../../../server/texts";
 import type { Book, Highlight, Run, Span } from "../../../server/types";
-import { NOTE, rows, sentences, type Spot } from "./sentences";
+import { NOTE, rows, sentences, type Spot } from "../../../server/sentences";
 
 export { plain, texts };
 
@@ -92,6 +92,26 @@ export function* nodes(el: HTMLElement): Generator<Text> {
 }
 /** A paragraph's text, with the numbers of its notes masked. */
 export const masked = (el: HTMLElement) => [...nodes(el)].map((n) => (n.parentElement!.closest(".sup") && n.parentElement!.closest(".term, .ref") ? NOTE.repeat(n.length) : n.data)).join("");
+
+/** Part of a paragraph, from one place in its text to another. */
+export function stretch(el: HTMLElement, from: number, to: number): Range {
+  const r = document.createRange();
+  let at = 0, begun = false;
+  r.selectNodeContents(el);
+  for (const n of nodes(el)) {
+    if (!begun && from < at + n.length) { r.setStart(n, from - at); begun = true; }
+    if (begun && to <= at + n.length) { r.setEnd(n, to - at); break; }
+    at += n.length;
+  }
+  return r;
+}
+/** The place in the text under the mouse. Firefox and the others each have their own way to ask. */
+export function caret(e: MouseEvent): { node: Node; offset: number } | null {
+  const at = document.caretPositionFromPoint?.(e.clientX, e.clientY);
+  if (at) return { node: at.offsetNode, offset: at.offset };
+  const r = document.caretRangeFromPoint?.(e.clientX, e.clientY);
+  return r ? { node: r.startContainer, offset: r.startOffset } : null;
+}
 
 /** The lines a paragraph is set in, from one place in its text to another. What isn't on the screen has none. */
 export function lines(el: HTMLElement, from: number, to: number): [number, number][] {

@@ -11,7 +11,7 @@
   import Tick from "./Tick.svelte";
   import { tabs } from "./tabs.svelte";
 
-  let { current, onsearch, onfocus, onpresent }: { current: string; onsearch: () => void; onfocus?: () => void; onpresent?: (full: boolean) => void } = $props();
+  let { current, onsearch, onfocus, onpresent, onlisten }: { current: string; onsearch: () => void; onfocus?: () => void; onpresent?: (full: boolean) => void; onlisten?: () => void } = $props();
   const book = $derived(app.book!);
   const here = $derived(book.chapters.find((c) => current.startsWith(c.id + ".")));
   let nav: HTMLElement;
@@ -92,6 +92,7 @@
     {#if onfocus}<button class="find" onclick={onfocus}><span>{tr`Read one sentence at a time`}</span><kbd>F</kbd></button>{/if}
     {#if onpresent}<button class="find" onclick={() => onpresent(true)}><span>{tr`Read the page full screen`}</span><kbd>D</kbd></button>
     <button class="find" onclick={() => onpresent(false)}><span>{tr`Read as slides`}</span><kbd>S</kbd></button>{/if}
+    {#if onlisten}<button class="find" onclick={onlisten}><span>{tr`Listen`}</span><kbd>L</kbd></button>{/if}
     {#if app.preview && ids.length > 1}
       {#if picking}<div class="gathered"><p role="status">{!chosen.length ? tr`Tick the sections to join. Shift-click ticks all in between.` : together ? chosen.length === 1 ? tr`1 section selected` : tr`${chosen.length} sections selected` : tr`To be joined, sections have to follow each other.`}</p>
         <button class="button" disabled={chosen.length < 2 || !together} onclick={() => use("join")}>{tr`Join`}</button>

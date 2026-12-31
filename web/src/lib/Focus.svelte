@@ -3,9 +3,9 @@
   import { onMount, tick, untrack } from "svelte";
   import type { Section } from "../../../server/types";
   import { wordsIn } from "../../../server/pace";
-  import { portions, sentences } from "./sentences";
+  import { portions, sentences } from "../../../server/sentences";
   import { app } from "./state.svelte";
-  import { lines, masked, nodes } from "./text";
+  import { caret, lines, masked, nodes, stretch } from "./text";
 
   let { article, section, block, arriving, last, asks, gist = $bindable(), onend }: { article: HTMLElement; section: Section; block?: string; arriving: boolean; last: boolean; asks: boolean; gist: string; onend: () => void } = $props();
 
@@ -124,14 +124,9 @@
   }
 
   function range(step: Pick<Step, "kind" | "s" | "e" | "els">): Range {
+    if (step.kind === "sentence") return stretch(step.els[0]!, step.s, step.e);
     const r = document.createRange();
-    if (step.kind !== "sentence") { r.setStartBefore(step.els[0]!); r.setEndAfter(step.els.at(-1)!); return r; }
-    let at = 0, begun = false;
-    for (const n of nodes(step.els[0]!)) {
-      if (!begun && step.s < at + n.length) { r.setStart(n, step.s - at); begun = true; }
-      if (begun && step.e <= at + n.length) { r.setEnd(n, step.e - at); break; }
-      at += n.length;
-    }
+    r.setStartBefore(step.els[0]!); r.setEndAfter(step.els.at(-1)!);
     return r;
   }
 
@@ -372,13 +367,13 @@
   function click(e: MouseEvent) {
     const on = e.target as HTMLElement;
     if (app.recalling || app.clear || !article.contains(on) || on.closest("a, button, textarea, input, [data-term], [data-h], .pop") || !getSelection()?.isCollapsed) return;
-    const all = steps(), spot = document.caretRangeFromPoint?.(e.clientX, e.clientY);
-    const to = all.find((x) => x.kind === "sentence" ? spot && range(x).isPointInRange(spot.startContainer, spot.startOffset) : x.kind === "whole" && x.els.some((el) => el.contains(on)));
+    const all = steps(), spot = caret(e);
+    const to = all.find((x) => x.kind === "sentence" ? spot && range(x).isPointInRange(spot.node, spot.offset) : x.kind === "whole" && x.els.some((el) => el.contains(on)));
     if (!to) return;
     if (app.goal?.met) app.setGoal(app.goal);
     moves++;
-    let n = spot?.startOffset ?? 0;
-    if (to.kind === "sentence") for (const x of nodes(to.els[0]!)) { if (x === spot!.startContainer) break; n += x.length; }
+    let n = spot?.offset ?? 0;
+    if (to.kind === "sentence") for (const x of nodes(to.els[0]!)) { if (x === spot!.node) break; n += x.length; }
     show(to, true, to.kind === "sentence" ? n : undefined);
   }
 

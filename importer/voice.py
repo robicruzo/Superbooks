@@ -1,0 +1,52 @@
+"""Reads sentences aloud with Kokoro. Superbooks keeps one of these running while someone listens.
+
+    python voice.py get      downloads the voices, once
+    python voice.py          then takes a line of JSON for each sentence, and answers each with one:
+                             {"id": 1, "text": "…", "voice": "bf_emma", "rest": 0.3, "to": "/a/file"}  →  {"id": 1, "seconds": 4.2}
+
+It ends when nobody is there to ask any more. Nothing here goes online but "get"."""
+import json, os, sys
+
+REPO, VERSION = "mlx-community/Kokoro-82M-bf16", "a71e4d38b236d968966a2002c4c895dbd12b1c3c"
+VOICES = ("bf_emma", "bm_george", "bm_fable", "af_heart", "am_michael")
+FILES = ["config.json", "kokoro-v1_0.safetensors", *(f"voices/{v}.safetensors" for v in VOICES)]
+RATE = 24_000
+
+
+def get():
+    from huggingface_hub import snapshot_download
+    snapshot_download(REPO, revision=VERSION, allow_patterns=FILES)
+
+
+def trimmed(sound, np):
+    """Without the silence around it, which differs from one sentence to the next."""
+    loud = np.flatnonzero(np.abs(sound) > 0.008)
+    if not len(loud): return sound[:0]
+    return sound[max(0, loud[0] - RATE // 40):loud[-1] + RATE // 16]
+
+
+def main():
+    # What the libraries print goes with the errors, so that only answers come out here.
+    out = os.fdopen(os.dup(1), "w", encoding="utf-8")
+    os.dup2(2, 1)
+    say = lambda what: (out.write(json.dumps(what) + "\n"), out.flush())
+    import numpy as np, soundfile
+    from mlx_audio.tts.utils import load_model
+    model = load_model(REPO, revision=VERSION, allow_patterns=FILES)      # or it looks for the voices that weren't downloaded
+    say({"ready": True})
+    for line in sys.stdin.buffer:
+        ask = json.loads(line)
+        try:
+            parts = [np.asarray(r.audio, dtype=np.float32).reshape(-1) for r in model.generate(ask["text"], voice=ask["voice"], lang_code=ask["voice"][0])]
+            sound = trimmed(np.concatenate(parts), np) if parts else np.zeros(0, dtype=np.float32)
+            if not len(sound): raise ValueError("no sound")
+            sound = np.concatenate([sound, np.zeros(int(RATE * ask["rest"]), dtype=np.float32)])
+            # 64 kbit/s, about 30 MB an hour.
+            soundfile.write(ask["to"], np.clip(sound, -1, 1), RATE, format="MP3", subtype="MPEG_LAYER_III", bitrate_mode="CONSTANT", compression_level=0.64)
+            say({"id": ask["id"], "seconds": len(sound) / RATE})
+        except Exception as e:
+            say({"id": ask["id"], "error": f"{type(e).__name__}: {e}"[:300]})
+
+
+if __name__ == "__main__":
+    get() if sys.argv[1:] == ["get"] else main()

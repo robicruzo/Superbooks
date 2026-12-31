@@ -31,6 +31,12 @@ python3 -m pip install lxml pillow
 
 Some Pythons, such as Homebrew's, only allow this in a virtual environment. [What it needs](#what-it-needs) says how to point Superbooks to one.
 
+To have books read aloud, on a Mac with an Apple chip, you need [uv](https://docs.astral.sh/uv/) and about 1 GB:
+
+```bash
+superbooks voice on
+```
+
 ### Update it
 
 In the same folder:
@@ -243,6 +249,25 @@ Choose what stands in for the hidden text there too: bars, nothing, a ■ where 
 
 A paragraph of more than 100 words is split between sentences, and the corner shows which part you're on (1/2). Headings stay with the paragraph after them, and pictures and tables with their captions. If a table is too tall for the screen, `Space` moves down it first.
 
+## Listening
+
+Press `L` in any section, or choose **Listen** in the sidebar. Reading starts at the paragraph you're on. The sentence being read is marked, and the page follows it. This needs a Mac with an Apple chip and a one-time setup:
+
+```bash
+superbooks voice on
+```
+
+It downloads about 1 GB. After that everything runs on your Mac, offline, and nothing you read is sent anywhere. `superbooks voice off` removes the voice and all the audio.
+
+- Click a sentence to go on from there. If you scroll away the page stays put, and the player has a link back.
+- The player at the bottom has pause, back one sentence, speed and a time to stop. `L` pauses and goes on too, and so do your keyboard's media keys.
+- At the end of a section it goes on to the next, introductions too, but not into notes, bibliographies or an index. Those have the button as well, if you want them. You can open other pages, or another book, while it reads.
+- Your place is kept as you listen, for reading as well.
+- Headings and text are read. Note numbers are skipped, and so are footnotes, pictures and their captions, tables, code, equations, exercises, proofs and solutions. Words in scripts other than Latin and Greek are left out.
+- Listening doesn't mark a section complete.
+
+**Settings** has five voices, and a list of how names are said: write `Argobba`, then the way it sounds. It counts in every book. Audio is kept once it's made, about 30 MB for an hour, so it plays at once the next time. Settings shows how much there is and can clear it.
+
 ## Theme and color
 
 Under **Settings**, choose light or dark, a background (plain, cream, slate, or black and white) and a color for section titles, buttons, your progress and your bookmarks. Each background and color has a light and a dark version. The choices are kept in your browser. Highlights, links and code keep their own colors.
@@ -431,7 +456,7 @@ The search box in the library finds titles and authors, and under them passages 
 
 On a Mac, `superbooks autostart on` keeps the reader running in the background, so http://localhost:4321 works without a terminal, also after a restart. `superbooks autostart off` undoes it. After an update to the app itself, run `superbooks autostart on` again to restart it. New books only need a page reload.
 
-Books and notes live in `~/.superbooks`, outside this repository. `superbooks.db` holds what you write in books, `notes` holds the notes outside them, `articles` holds your articles `papers` holds your PDFs, `books` holds the books and `translations` the work behind the translated ones. Copy the whole folder to back it all up, when nothing is being saved. `search.db` is only an index of the text, and is made again if you delete it. To get your notes as Markdown, open **All notes**, or one chapter's notes, and choose **Export as Markdown**.
+Books and notes live in `~/.superbooks`, outside this repository. `superbooks.db` holds what you write in books, `notes` holds the notes outside them, `articles` holds your articles `papers` holds your PDFs, `books` holds the books and `translations` the work behind the translated ones. `voice` holds the voice, `voice.json` your choices for it and `audio` what's been read aloud; the first and last can be made again. Copy the whole folder to back it all up, when nothing is being saved. `search.db` is only an index of the text, and is made again if you delete it. To get your notes as Markdown, open **All notes**, or one chapter's notes, and choose **Export as Markdown**.
 
 Importing a book again keeps your notes. Highlights find their words again if the text moved within its paragraph.
 
@@ -596,6 +621,7 @@ The handbook and *Working with Concepts* have no exercises and don't track what 
 | --- | --- |
 | `/` or `⌘K` | Search the book, your notes and your answers. In the library, find books by title or author, and passages in all of them |
 | `←` `→` | Previous or next section |
+| `L` | Listen, pause, go on |
 | `⌥1` to `⌥9` | Go to a tab |
 | `Esc` | Close a note or search |
 

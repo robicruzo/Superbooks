@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Section } from "../server/types";
-import { NOTE, portions, rows, sentences } from "../web/src/lib/sentences";
+import { NOTE, portions, rows, sentences } from "../server/sentences";
 import { HEADING_REF, INDEX_REF, pieces, PLACE_REF, texts } from "../web/src/lib/text";
 
 const links = (text: string, re: RegExp) => pieces("x", [[text, ""]], [], re).filter((p) => p.ref).map((p) => p.ref);

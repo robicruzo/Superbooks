@@ -12,7 +12,8 @@
   import { askable, draftKey, heading, withAnswer } from "./recall";
   import { app, COLORS, go } from "./state.svelte";
   import { tabs } from "./tabs.svelte";
-  import { credits, picture, selectedSpans } from "./text";
+  import { listener } from "./listen.svelte";
+  import { caret, credits, nodes, picture, selectedSpans } from "./text";
 
   let { section, block }: { section: Section; block?: string } = $props();
   const chapter = $derived(app.chapterOf(section.id)!);
@@ -42,7 +43,7 @@
     untrack(() => { app.clock.begin(book.id); from = app.clock.read(); breaks = app.clock.breaks; });
     return () => app.clock.end();
   });
-  $effect(() => { if (app.focusing && !app.clear) stepped = true; });
+  $effect(() => { if (app.focusing && !app.clear || listener.playing && listener.at(section.id)) stepped = true; });      // a voice has its own pace
   function timed() {
     if (stepped || isDone || section.extra || app.clock.breaks !== breaks) return;
     const all = (size(app.book!).sections.get(section.id) ?? []).reduce((n, [, w]) => n + w, 0);
@@ -53,7 +54,7 @@
   $effect(() => {
     let settled: ReturnType<typeof setTimeout> | undefined, reading = false;
     const keep = () => {
-      if (!reading || app.focusing && !app.clear || document.hidden) return;
+      if (!reading || app.focusing && !app.clear || document.hidden || listener.playing && listener.at(section.id)) return;
       // The middle of the screen, which is also where the paragraph is put on the way back.
       const el = scrollY > 100 && [...article.querySelectorAll(".text[data-b]")].find((x) => !x.closest(".pop") && x.getBoundingClientRect().bottom > innerHeight / 2);
       app.place(section.id, (el && el.closest<HTMLElement>("[data-id]")?.dataset.id) || "");
@@ -117,6 +118,18 @@
   function click(e: MouseEvent) {
     const el = (e.target as HTMLElement).closest<HTMLElement>("[data-h]");
     if (el && getSelection()?.isCollapsed) { void edit(el.dataset.h!); about = (e.target as HTMLElement).closest<HTMLElement>("[data-term]")?.dataset.term; }
+    else hear(e);
+  }
+
+  /** While the section is read aloud, clicking a sentence goes on from there. */
+  function hear(e: MouseEvent) {
+    const on = e.target as HTMLElement, spot = listener.at(section.id) && !app.focusing && getSelection()?.isCollapsed && !on.closest("a, button, textarea, input, select, summary, [data-term], .pop") ? caret(e) : null;
+    const el = on.closest<HTMLElement>("[data-id]")?.querySelector<HTMLElement>(":scope > .text[data-b]");
+    if (!spot || !el?.contains(spot.node)) return;
+    let at = spot.offset;
+    for (const n of nodes(el)) { if (n === spot.node) break; at += n.length; }
+    const n = listener.lines.findLastIndex((l) => l.b === el.dataset.b && l.s <= at);
+    if (n >= 0) listener.start(section.id, n);
   }
 
   function away(e: PointerEvent) {

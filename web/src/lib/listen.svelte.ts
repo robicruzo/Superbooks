@@ -1,0 +1,204 @@
+/** Reading aloud: a sentence after another, each a sound of its own, on to the next section. It goes on while you're on other pages. */
+import { following, script, type Line, type Said, type VoiceName, type VoiceState } from "../../../server/listen";
+import type { Book } from "../../../server/types";
+import { tr } from "./lang";
+import { app, go, save } from "./state.svelte";
+
+export const SPEEDS = [0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+/** Fetched before they're needed, so that one follows the other without a gap. */
+const READY = 3;
+/** Safari only lets a page play sounds on an element that began to play at a click. This one is played then, and can't be heard. */
+const HUSH = "data:audio/wav;base64,UklGRiwAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQgAAAAAAAAAAAAAAA==";
+class Skip extends Error {}
+
+class Listener {
+  voice = $state.raw<VoiceState | null>(null);
+  book = $state.raw<Book | null>(null);      // the one that's being read
+  section = $state("");
+  n = $state(0);
+  playing = $state(false);
+  waiting = $state(false);      // for a sentence that isn't made yet
+  problem = $state("");
+  speed = $state(SPEEDS.find((s) => s === Number(localStorage.getItem("speed"))) ?? 1);
+  /** When to stop: at a time, or at the section's end. */
+  sleep = $state.raw<number | "section" | null>(null);
+  /** You've scrolled away from the sentence, so the page keeps still. */
+  away = $state(false);
+  lines = $derived<Line[]>(this.book && this.section ? script(this.book, this.section) : []);
+  line = $derived<Line | undefined>(this.lines[this.n]);
+  title = $derived(this.book?.chapters.flatMap((c) => c.sections).find((s) => s.id === this.section)?.title ?? "");
+
+  private audio: HTMLAudioElement | undefined;
+  private clip: HTMLAudioElement | undefined;
+  private sounds = new Map<string, Promise<string>>();
+  private turn = 0;
+  private skipped = 0;
+  private hushed = false;      // paused here, to go on with another sentence
+
+  /** Whether the voice is set up. */
+  async look() { this.voice = await fetch("/api/voice").then((r) => (r.ok ? r.json() : null)).catch(() => null); }
+  async choose(to: { voice?: VoiceName; said?: Said[] }): Promise<boolean> {
+    const r = await fetch("/api/voice", { method: "PUT", body: JSON.stringify(to) }).catch(() => null);
+    if (!r?.ok) return false;
+    this.voice = await r.json();
+    this.forget();
+    return true;
+  }
+  /** There's something in it to read. */
+  can(section: string) { return !!this.voice?.on && !!app.book && !app.preview && script(app.book, section).length > 0; }
+  /** This section of the book on the screen is the one being read. */
+  at(section: string) { return !!this.book && this.book.id === app.book?.id && this.section === section; }
+
+  start(section: string, n: number) {
+    this.book = app.book; this.section = section;
+    this.skipped = 0;
+    this.away = false;
+    this.wake();
+    this.to(n);
+  }
+  private wake() {
+    if (this.audio) return;
+    const a = (this.audio = new Audio(HUSH));
+    a.onended = () => { if (a.src !== HUSH) this.next(); };
+    // Paused from outside, as when headphones are taken off.
+    a.onpause = () => { if (this.hushed) this.hushed = false; else if (!a.ended && this.playing && !this.waiting) this.pause(); };
+    void a.play().catch(() => { /* it's asked again with the first sentence */ });
+    // The keys of a keyboard or of headphones.
+    const keys = navigator.mediaSession;
+    keys?.setActionHandler("play", () => this.toggle());
+    keys?.setActionHandler("pause", () => this.pause());
+    keys?.setActionHandler("previoustrack", () => this.back());
+    keys?.setActionHandler("nexttrack", () => this.next());
+  }
+  to(n: number) { this.n = Math.min(Math.max(n, 0), this.lines.length - 1); void this.play(); }
+  back() { this.away = false; this.to(this.n - 1); }
+  toggle() {
+    if (this.playing) { this.pause(); return; }
+    this.away = false;
+    if (typeof this.sleep === "number" && Date.now() >= this.sleep) this.sleep = null;
+    const a = this.audio;
+    if (a && a.src.startsWith("blob:") && !a.ended && !this.problem && this.on === this.key(this.section, this.n)) { this.playing = true; void a.play().catch(() => this.pause()); }
+    else void this.play();
+  }
+  pause() { this.turn++; this.playing = this.waiting = false; this.audio?.pause(); }
+  close() {
+    this.pause();
+    this.audio?.removeAttribute("src");
+    this.audio = undefined;
+    this.forget();
+    this.book = null; this.section = ""; this.n = 0; this.sleep = null; this.problem = ""; this.away = false;
+    if (navigator.mediaSession) navigator.mediaSession.metadata = null;
+  }
+  setSpeed(to: number) {
+    this.speed = to;
+    if (to === 1) localStorage.removeItem("speed"); else localStorage.setItem("speed", String(to));
+    if (this.audio) this.audio.playbackRate = to;
+  }
+
+  private on = "";      // the sentence the sound is of
+  private key = (section: string, n: number) => `${this.book?.id}/${encodeURIComponent(section)}/${n}`;
+  private sound(section: string, n: number): Promise<string> {
+    const key = this.key(section, n), kept = this.sounds.get(key);
+    if (kept) return kept;
+    const now = fetch(`/api/listen/${key}`).then(async (r) => {
+      if (r.status === 422) throw new Skip();
+      if (!r.ok) throw new Error(String(r.status));
+      return URL.createObjectURL(await r.blob());
+    });
+    now.catch(() => { if (this.sounds.get(key) === now) this.sounds.delete(key); });      // so it's asked for again
+    this.sounds.set(key, now);
+    return now;
+  }
+  private forget(but: string[] = []) {
+    for (const [key, sound] of this.sounds) if (!but.includes(key)) { this.sounds.delete(key); void sound.then((url) => URL.revokeObjectURL(url), () => { /* it never came */ }); }
+  }
+  /** The places after this one. */
+  private coming(): [string, number][] {
+    const out: [string, number][] = [];
+    for (let i = this.n + 1; i < this.lines.length && out.length < READY; i++) out.push([this.section, i]);
+    const next = out.length < READY && this.sleep !== "section" ? following(this.book!, this.section) : undefined;
+    for (let i = 0; next && out.length < READY && i < script(this.book!, next.id).length; i++) out.push([next.id, i]);
+    return out;
+  }
+
+  private async play() {
+    const turn = ++this.turn, { section, n } = this, a = this.audio!;
+    this.playing = true; this.problem = "";
+    if (!a.paused && a.src.startsWith("blob:")) { this.hushed = true; a.pause(); }
+    const slow = setTimeout(() => { if (turn === this.turn) this.waiting = true; }, 300);
+    try {
+      const url = await this.sound(section, n);
+      if (turn !== this.turn) return;
+      clearTimeout(slow);
+      a.src = url;
+      this.on = this.key(section, n);
+      a.defaultPlaybackRate = a.playbackRate = this.speed;
+      this.waiting = false;
+      await a.play();
+      if (turn !== this.turn) return;
+      this.skipped = 0;
+      this.keep();
+      const coming = this.coming();
+      this.forget([this.on, ...coming.map(([s, i]) => this.key(s, i))]);
+      for (const [s, i] of coming) void this.sound(s, i).catch(() => { /* it's told when its turn comes */ });
+      if (navigator.mediaSession) navigator.mediaSession.metadata = new MediaMetadata({ title: this.title, artist: this.book!.title });
+    } catch (e) {
+      if (turn !== this.turn || (e as Error).name === "AbortError") return;
+      // A sentence the voice can't say is passed over, but not a whole page of them.
+      if (e instanceof Skip && ++this.skipped < 6) { this.next(); return; }
+      this.pause();
+      this.problem = e instanceof TypeError ? tr`Superbooks isn’t running, so there’s no voice.` : tr`The voice stopped. Press play to try again.`;
+    } finally { clearTimeout(slow); }
+  }
+  /** On to the next sentence, or the next section, and along with it the page if it was showing this one. */
+  next() {
+    if (!this.book) return;
+    const due = typeof this.sleep === "number" && Date.now() >= this.sleep;
+    if (this.n + 1 < this.lines.length) this.n++;
+    else {
+      const next = following(this.book, this.section), ends = this.sleep === "section";
+      if (!next) { this.close(); return; }
+      const along = this.at(app.route[1] ?? "") && !this.away && !app.focusing;
+      this.section = next.id; this.n = 0;
+      if (along) go(`${this.book.id}/${next.id}`);
+      if (ends) { this.sleep = null; this.pause(); return; }
+    }
+    if (due) { this.sleep = null; this.pause(); return; }
+    void this.play();
+  }
+
+  /** Where you are, for when you go on reading: the paragraph, and in it the sentence. */
+  private keep() {
+    const { book, section, line } = this, block = line && line.b !== "epigraph" ? line.b.replace(/:title$/, "") : "";
+    if (!book) return;
+    if (app.book?.id === book.id) app.place(section, block);
+    else if (this.kept !== `${section}/${block}`) save(`/api/last/${book.id}/${section}`, { block });
+    this.kept = `${section}/${block}`;
+    if (block) localStorage.setItem(`place:${book.id}:${section}`, JSON.stringify([block, line!.s]));
+  }
+  private kept = "";
+  /** After reading on by yourself: the sentence you got to. */
+  catchUp() {
+    try {
+      const [b, s] = JSON.parse(localStorage.getItem(`place:${this.book?.id}:${this.section}`) ?? "") as [string, number];
+      const n = this.lines.findLastIndex((l) => l.b === b && l.s <= s);
+      if (n >= 0) this.n = n;
+    } catch { /* there's no place kept */ }
+  }
+
+  /** Plays something in the settings. False if it couldn't be. */
+  async hear(what: string | { text: string }): Promise<boolean> {
+    this.pause();
+    this.clip?.pause();
+    const a = (this.clip = new Audio(HUSH));
+    void a.play().catch(() => { /* asked again below */ });
+    const r = await (typeof what === "string" ? fetch(`/api/voice/sample/${what}`) : fetch("/api/voice/try", { method: "PUT", body: JSON.stringify(what) })).catch(() => null);
+    if (!r?.ok) return false;
+    const url = URL.createObjectURL(await r.blob());
+    if (this.clip !== a) { URL.revokeObjectURL(url); return true; }
+    a.src = url;
+    a.onended = () => URL.revokeObjectURL(url);
+    return a.play().then(() => true, (e: Error) => e.name === "AbortError");
+  }
+}
+export const listener = new Listener();
