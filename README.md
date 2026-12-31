@@ -178,7 +178,7 @@ superbooks import "FablePrimers copy"
 
 - Your notes, highlights and answers stay on their paragraphs when you import a primer again, also when paragraphs around them were added, moved within the section or reworded. If you delete a paragraph from a primer, its highlight stays in **All notes**.
 - Each solution stays covered, with a box for your own try. Mark yourself right or missed: what you missed collects under **Missed items**.
-- Definitions become flashcards at the end of their chapter.
+- Definitions become flashcards at the end of their chapter. While they're on the screen, `Space` shows a definition, `→` is **I knew it** and `←` is **Not yet**.
 - Formulas are text. A highlight takes a formula whole, and an export writes it as LaTeX.
 - **Copy**, on a piece of code, leaves out what the code printed. Code doesn't run here.
 - Exam reviews come after the chapters. A few lines before a chapter's first heading share a page with its first section.
@@ -308,7 +308,7 @@ The star on a cover, or beside a book's title when it's open, makes it a favorit
 
 **Highlights**, at the top right of the library, gathers everything you've highlighted in books, articles and papers, with the notes you wrote on it. Click one to go to its place, and come back to where you were in the list.
 
-- Search looks through the highlighted words, your notes on them, and the titles of the book and section.
+- Search looks through the highlighted words, your notes on them, and the titles of the book and section. When one is left, `Enter` opens it.
 - Choose one book, article or paper from the list, or pick colors and tags. With two colors you see both; with two tags, only what has both.
 - **Newest first** lists them by month. **Title** puts each book's together, in reading order.
 
@@ -369,7 +369,7 @@ To read a paper here, drop its PDF on the page, or choose **Add PDFs**. Superboo
 The PDF opens as its real pages, in a tab, at the place you left it:
 
 - Select text to highlight it, add a note, or choose **Quote in notes**, which copies it into the paper's notes with a link back to the spot. Click a highlight to change or remove it.
-- Your notes and highlights are beside the pages. **Notes** hides them.
+- Your notes and highlights are beside the pages. **Notes** hides them. In a narrow window they cover the pages, and `Esc` leads back.
 - `⌘F` finds words in the paper, and the library's search covers its text. **Dark pages** turns the colors over.
 - A link to a reference or figure leaves a **Back to page** button.
 - **Contents** lists the paper's sections beside the pages, from the PDF's own contents or, without one, from its headings.
@@ -396,9 +396,9 @@ The PDF opens as its real pages, in a tab, at the place you left it:
 
 ### Groups and citations
 
-Groups work the way tags do for books. A paper can be in several, and papers and documents can share one. Choose **Groups** to make one and tick what goes in it, or **Add to a group** on a paper's page. Pick a group above the list to see its papers.
+Groups work the way tags do for books. A paper can be in several, and papers and documents can share one. Choose **Groups** to make one and tick what goes in it, or **Add to a group** on a paper's page. Pick a group above the list to see its papers. The search in **Groups** finds journals too.
 
-To cite a paper in any of your notes, type `[@` and choose it. The note keeps its key, as in `[@schotter-2014]`, and shows *(Schotter et al., 2014)*, which opens the paper.
+To cite a paper in any of your notes, type `[@` and choose it. The name of a group finds the papers in it. The note keeps its key, as in `[@schotter-2014]`, and shows *(Schotter et al., 2014)*, which opens the paper.
 
 - Move the cursor into a citation to change it. `[@schotter-2014, p. 12]` adds a page, `[@schotter-2014; @rayner-1998]` cites two papers, `[see @schotter-2014]` puts a word before it, and `[-@schotter-2014]` leaves out the names.
 - The papers a note cites are listed under it in APA, Chicago or MLA, ready to copy or to export as BibTeX. In the text, a citation is always the names and the year.
@@ -410,7 +410,7 @@ About the catalogue:
 - The details come from doi.org, which is sent only the DOI. arXiv and JSTOR addresses work too, as long as the paper has a DOI.
 - A book's details come from [Open Library](https://openlibrary.org), which is sent only the ISBN, and only when you press the button. It lists editors and translators among the authors. When it has the title page's own words, such as “edited by”, they're shown too.
 - **Edit details** has **Fetch by ISBN**, for papers and documents. It shows what you have beside what was found, and changes only what you leave ticked. Nothing is kept until you choose **Save**.
-- Records have gaps: an abstract is often missing, and JSTOR's may give only the first page. **Edit details** corrects them, and **Add by hand** is for papers without a DOI or ISBN.
+- Records have gaps: an abstract is often missing, and JSTOR's may give only the first page. **Edit details** corrects them, and **Add by hand** is for papers without a DOI or ISBN. What you've filled in stays until you save it, cancel or reload.
 - Each paper has its own notes. `@` and `[[` find papers from any note, and **Linked from** lists the notes that mention one.
 - **Copy** puts the citation on the clipboard in APA, Chicago or MLA, with its italics. Titles keep the capitals they came with, so APA's may need lowering.
 - **Export BibTeX** downloads every paper, or only the group you picked. Your notes on papers are in the library's **Export**, under **Notes and highlights**.
@@ -443,6 +443,7 @@ Each chapter has a notes page that takes Markdown and formats it as you type. A 
 - Right-click a note or folder, or use its **⋯** button, to rename it, move it, pin it to the top or delete it.
 - Links to a note follow when you rename or move it. **Linked from**, under a note, lists the notes that link to it.
 - A code block that names its language, such as ` ```go `, is colored.
+- Go back to a note by its tab, or with **Notes** in the bar, and it's where you left it, with the cursor in its place.
 - A note opens in the tab of the one before it. `⌘`-click opens it in a tab of its own.
 - **From your books** leads to the books you've written notes in. Those notes stay with their book.
 
@@ -452,6 +453,7 @@ Each note is a Markdown file in `~/.superbooks/notes`, so other editors can open
 
 The search box in the library finds titles and authors, and under them passages from the text of every book and article, and from your notes. The books with the most matches come first.
 
+- Papers, documents and notes with the words in their names are listed at the top. `Enter` opens what's called exactly what you typed, or else the first book.
 - A passage has to have all the words, in any order. Put them in quotes to find them exactly as written: `"negative liberty"`.
 - Amharic letters that sound alike count as the same: `ስዩም` finds ሥዩም.
 - From four letters on, a word also finds longer ones: `libert` finds liberty and liberties.

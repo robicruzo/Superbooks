@@ -195,8 +195,8 @@ export interface BookSummary {
 }
 /** A passage with the words that were looked for: [text, whether it's one of them]. */
 export interface Passage { to: string; where: string; text: [string, boolean][] }
-/** What a search of every book found. "books" holds the ones with the most, "all" says how many there are. */
-export interface Found { notes: Passage[]; books: { id: string; title: string; author: string; article?: true; count: number; passages: Passage[] }[]; all: number; total: number }
+/** What a search of every book found. "names" are the papers, documents and notes called that, "books" holds the ones with the most, "all" says how many there are. */
+export interface Found { names: Target[]; notes: Passage[]; books: { id: string; title: string; author: string; article?: true; count: number; passages: Passage[] }[]; all: number; total: number }
 /** Something a note can link to. */
 export interface Target {
   to: string; label: string; kind: "note" | "book" | "paper" | "document" | "chapter" | "passage" | "highlight"; where: string;

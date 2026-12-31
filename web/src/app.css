@@ -106,6 +106,8 @@ button { cursor: pointer; }
 .library .passages { margin-top: 8px; }
 .library :is(ul, .pages) + .passages { margin-top: 44px; }
 .library .passages h2 { margin: 0 0 4px; font: 600 21px/1.35 var(--serif); }
+.library .passages.named { margin: 0 0 28px; }
+.library .named section { margin: 0; }
 .library .passages .tally { margin: 0 0 24px; }
 .passages section { max-width: 720px; margin-bottom: 30px; }
 .passages h3 { margin: 0; font: 600 18px/1.4 var(--serif); }
@@ -534,6 +536,7 @@ textarea::placeholder { color: var(--soft); }
 .cards .face { font-size: 27px; line-height: 1.25; }
 .cards .left { color: var(--soft); font: 15px/1.4 var(--sans); }
 .cards .judge { margin-top: 0; }
+.cards .show { display: flex; align-items: center; gap: 12px; }
 .cards .stop { margin-left: -6px; }
 .pad { margin: 8px 0 4px; }
 .pad svg { display: block; width: 100%; max-width: 520px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); touch-action: none; user-select: none; -webkit-user-select: none; }
@@ -952,7 +955,7 @@ textarea::placeholder { color: var(--soft); }
 .vocab a.quiet:hover { text-decoration: underline; }
 .vocab .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .vocab .far { margin-left: auto; }
-.vocab kbd { padding: 1px 7px; border: 1px solid var(--line); border-radius: 4px; font: 14px/1.4 var(--sans); color: var(--soft); }
+:is(.vocab, .cards) kbd { padding: 1px 7px; border: 1px solid var(--line); border-radius: 4px; font: 14px/1.4 var(--sans); color: var(--soft); }
 .vocab em, .word-pop em { color: var(--soft); }
 .vocab mark:not(.hl) { background: none; color: var(--plum); font-weight: 600; }
 .vocab cite { display: block; font: 14px/1.5 var(--sans); }

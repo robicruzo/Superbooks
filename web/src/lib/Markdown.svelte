@@ -9,6 +9,7 @@
   import type { Heading } from "./outline";
   import References from "./References.svelte";
   import { app } from "./state.svelte";
+  import { tabs } from "./tabs.svelte";
 
   /** With onchange it can be written in, and what it cites is listed under it. Without, it's only shown. With outline, its headings are listed at the right. "from" says which notes they are. */
   let { text, label, hint, from = "", outline = false, onchange }: { text: string; label: string; hint?: string; from?: string; outline?: boolean; onchange?: (text: string) => void } = $props();
@@ -42,8 +43,8 @@
   $effect(() => { if (broken) throw broken.e; });
 
   function mount(el: HTMLElement) {
-    let view: { destroy(): void } | undefined, gone = false;
-    untrack(() => import("./markdown").then(({ edit, goTo, headings, topOf }) => {
+    let view: { destroy(): void } | undefined, gone = false, where: typeof tabs.where = null;
+    untrack(() => import("./markdown").then(({ edit, goTo, headings, placeOf, returnTo, topOf }) => {
       if (gone) return;
       const v = (view = edit(el, text, label, hint, onchange && changed, from, make));
       if (!outline) return;
@@ -52,8 +53,17 @@
       // A long note may take more than one go to read.
       list = () => { const now = headings(v.state); if (now) found = now; else setTimeout(() => { if (!gone) list(); }, 200); };
       list();
+      if (!from.startsWith("notes/")) return;
+      // It's where you were writing, even once a click elsewhere has taken the cursor out.
+      const place = tabs.place();
+      let on = !!place?.on;
+      where = tabs.where = (covered) => ({ ...placeOf(v, covered), on });
+      v.dom.addEventListener("focusin", () => { on = true; });
+      // The editor can lose the cursor while it redraws, and can't be measured until that's done.
+      v.dom.addEventListener("focusout", () => queueMicrotask(() => { if (tabs.where === where) tabs.mark(); }));
+      if (place) returnTo(v, place);
     }).catch((e) => { if (!gone) broken = { e }; }));
-    return () => { gone = true; view?.destroy(); };
+    return () => { gone = true; if (tabs.where === where) tabs.where = null; view?.destroy(); };
   }
 </script>
 

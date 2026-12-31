@@ -4,6 +4,9 @@ import type { BookSummary } from "../../../server/types";
 /** Without capitals, accents or curly quotes, so "etranger" finds "L’Étranger". */
 const plain = (s: string) => alike(s).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"');
 
+/** Whether something is called just what was typed. */
+export const same = (name: string, query: string) => plain(name).trim() === plain(query).trim();
+
 /** Books and folders anywhere in the library that have every word of the query. Titles that begin with it come first. */
 export function findBooks(shelf: BookSummary[], folders: string[], query: string): { books: BookSummary[]; folders: string[] } {
   const q = plain(query).trim(), words = q.split(/\s+/);

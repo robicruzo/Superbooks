@@ -14,6 +14,7 @@ import { EditorSelection, EditorState, type Range, type StateCommand } from "@co
 import { Decoration, type DecorationSet, EditorView, keymap, placeholder, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import type { Heading } from "./outline";
+import type { Place } from "./tabs.svelte";
 import type { MarkdownParser } from "@lezer/markdown";
 import { colors } from "./code";
 import type { Target } from "../../../server/types";
@@ -380,6 +381,20 @@ export function headings(state: EditorState): Heading[] | null {
 /** How far down the window a place in the note is, and the way to it. The cursor stays where it was. */
 export const topOf = (view: EditorView, pos: number) => view.documentTop + view.lineBlockAt(Math.min(pos, view.state.doc.length)).top;
 export const goTo = (view: EditorView, pos: number) => view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: "start", yMargin: 64 }) });
+
+/** Where the reader is in a note, when this much of the screen is covered at the top. */
+export function placeOf(view: EditorView, covered: number): Omit<Place, "on"> {
+  const { anchor, head } = view.state.selection.main;
+  if (scrollY < 60) return { anchor, head };
+  const { from, top } = view.lineBlockAtHeight(covered + 8 - view.documentTop);
+  return { anchor, head, line: from, y: Math.round(view.coordsAtPos(from, 1)?.top ?? top + view.documentTop) };
+}
+/** Back to a place in a note, which may have been shortened since. */
+export function returnTo(view: EditorView, { anchor, head, on, line, y }: Place) {
+  const within = (pos: number) => Math.min(pos, view.state.doc.length);
+  view.dispatch({ selection: { anchor: within(anchor), head: within(head) }, effects: line === undefined ? [] : EditorView.scrollIntoView(within(line), { y: "start", yMargin: y }) });
+  if (on) view.focus();
+}
 
 export function edit(parent: HTMLElement, text: string, label: string, hint = "", changed?: (text: string) => void, from = "", make?: NewNote): EditorView {
   return new EditorView({ parent, state: EditorState.create({ doc: text, extensions: [

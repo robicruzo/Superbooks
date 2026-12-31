@@ -1,3 +1,9 @@
+<script module lang="ts">
+  import type { Found as Details } from "../../../server/papers";
+  /** A paper that's being added by hand, kept if its page is left before it's saved. */
+  export const draft: { of: { p: Details; people: string; isbn: string } | null } = { of: null };
+</script>
+
 <script lang="ts">
   import { untrack } from "svelte";
   import { authorLines, doiIn, everyone, readAuthors, type Found } from "../../../server/papers";
@@ -5,12 +11,13 @@
   import { tr } from "./lang";
   import { app } from "./state.svelte";
 
-  /** The details of a paper, to fill in or correct. A document has only a few. */
-  let { paper, onsave, oncancel }: { paper: Found; onsave: (p: Found) => void; oncancel: () => void } = $props();
-  let p = $state(untrack(() => ({ ...paper }))), people = $state(untrack(() => authorLines(paper.authors)));
+  /** The details of a paper, to fill in or correct. A document has only a few. A new one, with "adding", goes on from the draft. */
+  let { paper, adding = false, onsave, oncancel }: { paper: Found; adding?: boolean; onsave: (p: Found) => void; oncancel: () => void } = $props();
+  const begun = untrack(() => (adding ? draft.of : null));
+  let p = $state(untrack(() => ({ ...begun?.p ?? paper }))), people = $state(untrack(() => begun?.people ?? authorLines(paper.authors)));
   const odd = $derived(!!p.doi.trim() && !doiIn(p.doi)), bare = $derived(!!p.url.trim() && !/^https?:\/\/\S+$/i.test(p.url.trim()));
   // A book's details can be fetched by its ISBN. They're shown beside what's here, and only the ticked ones are taken.
-  let isbn = $state(untrack(() => paper.isbn ?? "")), busy = $state(false), said = $state(""), offer = $state<{ by: string; rows: { name: string; was: string; now: string; take: boolean; put: () => void }[] } | null>(null);
+  let isbn = $state(untrack(() => begun?.isbn ?? paper.isbn ?? "")), busy = $state(false), said = $state(""), offer = $state<{ by: string; rows: { name: string; was: string; now: string; take: boolean; put: () => void }[] } | null>(null);
   const wrong = $derived(!!isbn.trim() && !isbnIn(isbn));
   const KIND = { article: tr`Journal article`, chapter: tr`Chapter or conference paper`, book: tr`Book`, other: tr`Something else` };
   async function fetchIsbn() {
@@ -36,6 +43,8 @@
     if (!p.doc) add(tr`Publisher`, p.publisher, found.publisher, () => { p.publisher = found.publisher; });
     return { by, rows };
   }
+  $effect(() => { if (adding) draft.of = { p: $state.snapshot(p), people, isbn }; });
+  const ready = (el: HTMLElement) => { if (untrack(() => adding)) el.focus(); };
   function save(e: Event) {
     e.preventDefault();
     if (p.title.trim() && !odd && !bare && !wrong) onsave({ ...$state.snapshot(p), title: p.title.trim(), url: p.url.trim(), isbn: isbnIn(isbn) ?? undefined, doi: doiIn(p.doi) ?? "", authors: readAuthors(people) });
@@ -43,7 +52,7 @@
 </script>
 
 <form class="edit details" onsubmit={save}>
-  <label class="all">{tr`Title`}<textarea class="grow" rows="1" bind:value={p.title}></textarea></label>
+  <label class="all">{tr`Title`}<textarea class="grow" rows="1" bind:value={p.title} {@attach ready}></textarea></label>
   <label class="all">{tr`Authors, one to a line`}<textarea class="grow" rows="2" placeholder={tr`Last name, First name`} bind:value={people}></textarea></label>
   {#if p.doc}<label>{tr`Year`}<input bind:value={p.year} /></label>{:else}
   <label>{tr`Kind`}<select bind:value={p.kind}><option value="article">{tr`Journal article`}</option><option value="chapter">{tr`Chapter or conference paper`}</option><option value="book">{tr`Book`}</option><option value="other">{tr`Something else`}</option></select></label>

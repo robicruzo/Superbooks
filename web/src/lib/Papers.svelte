@@ -1,6 +1,6 @@
 <script lang="ts">
   import { documents, papers as many, tr } from "./lang";
-  import PaperForm from "./PaperForm.svelte";
+  import PaperForm, { draft } from "./PaperForm.svelte";
   import PaperPage from "./PaperPage.svelte";
   import Tags from "./Tags.svelte";
   import { untrack } from "svelte";
@@ -62,7 +62,7 @@
     e.preventDefault();
     field.focus(); field.select();
   }
-  async function byHand(p: Found) { const now = await add(p); if (now) go(`papers/${now.id}`); }
+  async function byHand(p: Found) { const now = await add(p); if (now) { draft.of = null; go(`papers/${now.id}`); } }
 
   // A paper's tab follows its title.
   $effect(() => { if (open && tabs.get(`papers/${open.id}`)) { const { id, title } = open; untrack(() => tabs.visitPaper(id, title)); } });
@@ -178,7 +178,7 @@
     {#if page === "add"}
       <a class="up" href="#/papers">{tr`Papers`}</a>
       <h1>{tr`Add a paper by hand`}</h1>
-      <PaperForm paper={blankPaper()} onsave={byHand} oncancel={() => go("papers")} />
+      <PaperForm paper={blankPaper()} adding onsave={byHand} oncancel={() => { draft.of = null; go("papers"); }} />
       {@render trouble()}
     {:else}
       <a class="up" href="#/">{tr`Library`}</a>

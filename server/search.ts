@@ -163,9 +163,9 @@ export class Finder {
   /** The books with the most of it first, and three passages from each. With "only", every passage in that book. */
   async find(query: string, most: number, only = ""): Promise<Found> {
     const q = parseQuery(query);
-    if (!q) return { notes: [], books: [], all: 0, total: 0 };
+    if (!q) return { names: [], notes: [], books: [], all: 0, total: 0 };
     await this.refresh();
-    const counts = this.counts(q), out: Found = { notes: [], books: [], all: counts.length, total: counts.reduce((sum, b) => sum + b.count, 0) };
+    const counts = this.counts(q), out: Found = { names: [], notes: [], books: [], all: counts.length, total: counts.reduce((sum, b) => sum + b.count, 0) };
     for (const b of only ? counts.filter((b) => b.id === only) : counts.slice(0, most)) {
       const book = await this.load(b.id);
       if (!book) continue;
@@ -180,6 +180,7 @@ export class Finder {
       const book = await this.about(id), c = book?.chapters.find((c) => section === c.id || section.startsWith(`${c.id}.`));
       if (book && c) out.notes.push({ to, where: `${what} on ${book.paper ? "" : `${c.label || c.title}, `}${short(book)}`, text: excerpt(text, q) });
     };
+    out.names = this.called(query);
     out.notes.push(...this.ownWith(q));
     for (const n of this.store.notes()) await add(n.book, n.chapter, bare(n.body), `#/${n.book}/${n.chapter}.notes`, "Notes");
     for (const p of this.store.papers()) {
@@ -187,7 +188,22 @@ export class Finder {
       if (q.each.every((w) => low.search(w) >= 0)) out.notes.push({ to: `#/papers/${p.id}`, where: [p.doc ? "Document" : "Paper", credit(p)].filter(Boolean).join(": "), text: excerpt(text, q) });
     }
     for (const r of this.store.remarks()) await add(r.book, r.section, r.note, `#/${r.book}/${r.section}/${r.block}`, "Note");
+    // What's found by its name is said once.
+    out.notes = out.notes.filter((n) => !out.names.some((x) => x.to === n.to));
     return out;
+  }
+
+  /** The papers, documents and notes with these words in their names, or their authors'. The one called just that is first, then those that begin with it. */
+  private called(query: string): Target[] {
+    const flat = (s: string) => fold(s.normalize("NFC")).match(/[\p{L}\p{N}]+/gu) ?? [], words = flat(query), all = words.join(" ");
+    const rank = (name: string) => { const n = flat(name).join(" "); return n === all ? 0 : n.replace(/^(the|a|an) /, "").startsWith(all) || n.startsWith(all) ? 1 : words.every((w) => n.includes(w)) ? 2 : 3; };
+    const here: Target[] = this.own.texts().map(({ path }) => ({ kind: "note", to: address(path), label: path.split("/").at(-1)!, where: path.split("/").slice(0, -1).join(", ") }));
+    const named = here.map((t) => ({ t, rank: rank(t.label) })).filter((x) => x.rank < 3);
+    for (const p of this.store.papers()) {
+      const text = fold(about(p));
+      if (words.every((w) => text.includes(w))) named.push({ t: { kind: p.doc ? "document" : "paper", to: `#/papers/${p.id}`, label: p.title, where: credit(p) }, rank: rank(p.title) });
+    }
+    return named.sort((x, y) => x.rank - y.rank).slice(0, 8).map(({ t }) => t);
   }
 
   /** The notes outside the books with all the words, in their names or their text. */

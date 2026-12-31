@@ -43,7 +43,7 @@
   $effect(() => {
     if (path) { untrack(() => mine.open(path)).catch(() => { problem = tr`Superbooks couldn’t load this page.`; }); return; }
     const last = localStorage.getItem("note");
-    if (last && mine.all?.notes.includes(last)) location.replace(address(last));
+    if (last && mine.all?.notes.includes(last)) { tabs.resume(`notes/${last}`); location.replace(address(last)); }
   });
   const note = $derived(mine.note?.path === path ? mine.note : null);
   $effect(() => {

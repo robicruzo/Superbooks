@@ -3,7 +3,7 @@ import { type CompletionContext, type CompletionResult } from "@codemirror/autoc
 import { type EditorView, WidgetType } from "@codemirror/view";
 import type { InlineParser, MarkdownConfig } from "@lezer/markdown";
 import { get } from "svelte/store";
-import { byline, CITATION, everyone, inText, readCitation } from "../../../server/papers";
+import { byline, CITATION, everyone, inText, type Paper, readCitation } from "../../../server/papers";
 import { known, refresh } from "./cites";
 import { tr } from "./lang";
 
@@ -46,13 +46,22 @@ export class Cite extends WidgetType {
 /** Whether what's before the cursor is the start of a citation: "[@", or "[@one; @". The match is the key so far. */
 export const citing = (before: string) => before.match(/(?<![[\\])\[(?:[^[\]]*[\s;-])?(@[^[\]@;,]*)$/)?.[1];
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+/** The papers with these words in their key, title, authors or year, then the others in groups called that. Documents aren't cited. */
+export function citable(papers: Iterable<Paper>, typed: string): Paper[] {
+  const words = fold(typed).split(/\s+/).filter(Boolean), direct: Paper[] = [], grouped: Paper[] = [];
+  for (const p of papers) {
+    if (p.doc) continue;
+    const text = fold(`${p.id} ${p.title} ${everyone(p.authors)} ${p.year}`), more = `${text} ${fold((p.groups ?? []).join(" "))}`;
+    if (words.every((w) => text.includes(w))) direct.push(p); else if (words.every((w) => more.includes(w))) grouped.push(p);
+  }
+  return [...direct, ...grouped];
+}
 /** After "[@", your papers. */
 export const papersToCite = (closed: (c: CompletionContext, at: number) => boolean) => async (c: CompletionContext): Promise<CompletionResult | null> => {
   const typed = citing(c.state.sliceDoc(c.state.doc.lineAt(c.pos).from, c.pos));
   if (typed === undefined || closed(c, c.pos - typed.length)) return null;
   if (typed === "@" || !get(known)) await refresh();
-  const words = fold(typed.slice(1)).split(/\s+/).filter(Boolean);
-  const found = [...get(known)?.values() ?? []].filter((p) => { if (p.doc) return false; const t = fold(`${p.id} ${p.title} ${everyone(p.authors)} ${p.year}`); return words.every((w) => t.includes(w)); });
+  const found = citable(get(known)?.values() ?? [], typed.slice(1));
   return found.length ? { from: c.pos - typed.length, filter: false, options: found.slice(0, 40).map((p) => ({
     label: p.title, detail: [byline(p.authors), p.year].filter(Boolean).join(", "),
     apply(view: EditorView, _: unknown, from: number, to: number) {

@@ -69,7 +69,7 @@
   {:else if all && !all.length}<p class="none">{tr`Nothing highlighted yet. Select some text while you read, and it’s gathered here.`}</p>
   {:else if all}
     <div class="tools">
-      <input type="search" aria-label={tr`Search your highlights`} placeholder={tr`Search your highlights`} bind:value={at.query} bind:this={field} oninput={() => (at.room = 50)} onkeydown={(e) => { if (e.key === "Escape") at.query = ""; }} />
+      <input type="search" aria-label={tr`Search your highlights`} placeholder={tr`Search your highlights`} bind:value={at.query} bind:this={field} oninput={() => (at.room = 50)} onkeydown={(e) => { if (e.key === "Escape") at.query = ""; else if (e.key === "Enter" && !e.isComposing && shown.length === 1) { at.y = scrollY; location.hash = shown[0]!.to; } }} />
       {#if sources.length > 1}
         <select aria-label={tr`Show only`} bind:value={at.book} onchange={() => (at.room = 50)}>
           <option value="">{tr`Everything you’ve read`}</option>

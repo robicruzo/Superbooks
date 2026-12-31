@@ -7,8 +7,8 @@
   import ImportBook from "./ImportBook.svelte";
   import Star from "./Star.svelte";
   import Tags from "./Tags.svelte";
-  import { findBooks } from "./find";
-  import Passages from "./Passages.svelte";
+  import { findBooks, same } from "./find";
+  import Passages, { type Answer } from "./Passages.svelte";
   import { minutesLeft, onPage, plainTitle, sortBooks, sortFolders, SORTS, type Sort } from "./sort";
   import { apart, app, folderPath } from "./state.svelte";
   import { isVine } from "./vine";
@@ -21,7 +21,8 @@
   // It's still there on the way back from what it found.
   let query = $state<string>(history.state?.query ?? ""), field = $state<HTMLInputElement>();
   const found = $derived(query.trim() ? findBooks(app.shelf ?? [], app.folders, query) : null);
-  let passage = $state("");      // the address of the first one
+  let answer = $state.raw<Answer | null>(null);      // the papers and notes called that, and the first passage
+  const KIND: Record<string, string> = { paper: tr`Paper`, document: tr`Document`, note: tr`Note` };
   // Favorites, as "*", and tags. Picking some shows the books that have them all, from every folder.
   let picked = $state<string[]>(untrack(() => folder) ? [] : history.state?.picked ?? []);
   $effect(() => { if (query !== (history.state?.query ?? "") || picked.join() !== (history.state?.picked ?? []).join()) history.replaceState({ query, picked: [...picked], page }, ""); });
@@ -36,11 +37,19 @@
   const count = $derived(folder ? inside(folder).length : matches.length);
   const filtering = $derived(!folder && !found && picked.length > 0);
   let growing = $state(false);
+  let eager = "";
+  function best() {
+    const book = found?.books[0], name = answer?.query === query ? answer.names[0] : undefined;
+    const to = name && same(name.label, query) && !(book && same(book.title.split(":")[0]!, query)) ? name.to
+      : book ? `#/${book.id}` : found?.folders[0] ? folderPath(found.folders[0]) : name?.to ?? answer?.first;
+    if (to) location.hash = to;
+  }
+  $effect(() => { if (answer && eager && answer.query === eager && eager === query) { eager = ""; untrack(best); } });
   function seek(e: KeyboardEvent) {
-    if (e.key === "Escape") query = "";
+    if (e.key === "Escape") { query = ""; answer = null; }
     else if (e.key === "Enter") {
-      const to = found?.books[0] ? `#/${found.books[0].id}` : found?.folders[0] && folderPath(found.folders[0]) || passage;
-      if (to) location.hash = to;
+      // What's called just that comes first. Until the names of papers and notes are here, it waits for them.
+      if (found?.books[0] && same(found.books[0].title.split(":")[0]!, query) || answer?.query === query) best(); else eager = query;
     } else return;
     e.preventDefault();
   }
@@ -151,7 +160,7 @@
   {#if folder}<a class="back" href="#/">{tr`Library`}</a>{#each trail.slice(0, -1) as name, i}<a class="back" href={folderPath(trail.slice(0, i + 1).join("/"))}>{name}</a>{/each}{/if}
   <header>
     <h1>{#if folder}{trail.at(-1)}{:else}<Logo />{/if}</h1>
-    {#if app.shelf?.length && exists && doing !== "choose"}<div class="seek"><input type="search" placeholder={tr`Search titles and text`} aria-label={tr`Search your library by title or author, and the text of every book`} bind:value={query} bind:this={field} oninput={() => { if (isVine(query)) growing = true; }} onkeydown={seek} /></div>{/if}
+    {#if app.shelf?.length && exists && doing !== "choose"}<div class="seek"><input type="search" placeholder={tr`Search titles and text`} aria-label={tr`Search your library by title or author, and the text of every book`} bind:value={query} bind:this={field} oninput={() => { eager = ""; if (!query.trim()) answer = null; if (isVine(query)) growing = true; }} onkeydown={seek} /></div>{/if}
     <div class="places"><a href="#/time">{tr`Reading time`}</a><a href="#/courses">{tr`Courses`}</a><a href="#/programming">{tr`Programming`}</a><a href="#/notes">{tr`Notes`}</a><a href="#/highlights">{tr`Highlights`}</a><a href="#/articles">{tr`Articles`}</a><a href="#/papers">{tr`Papers`}</a><a href="#/vocab">{tr`Vocab`}</a><a href="#/settings">{tr`Settings`}</a></div>
   </header>
   {#if app.gone}<p class="told" role="status">{stays || tr`Deleted “${app.gone.title}”.`} <button class="quiet" onclick={undo}>{tr`Undo`}</button></p>{/if}
@@ -175,7 +184,13 @@
     </section>
   {/if}
   {#if found}
-    <p class="tally" role="status">{books.length || folders.length ? [folders.length && (folders.length === 1 ? tr`1 folder` : tr`${folders.length} folders`), books.length && many(books.length)].filter(Boolean).join(", ") : tr`No title or author matches.`}</p>
+    <p class="tally" role="status">{books.length || folders.length ? [folders.length && (folders.length === 1 ? tr`1 folder` : tr`${folders.length} folders`), books.length && many(books.length)].filter(Boolean).join(", ") : ""}</p>
+    {#if answer?.names.length}
+      <div class="passages named"><section>
+        <h3>{tr`Papers and notes`}</h3>
+        {#each answer.names as n (n.to)}<a class="passage" href={n.to}><small>{[KIND[n.kind], n.where].filter(Boolean).join(": ")}</small><span>{n.label}</span></a>{/each}
+      </section></div>
+    {/if}
   {:else if app.shelf?.length && exists}
     {#if doing === "make" || doing === "rename"}
       <form class="arrange" onsubmit={(e) => { e.preventDefault(); void change(); }}>
@@ -260,5 +275,5 @@
   </ul>
   {@render pages(true)}
   {/if}
-  {#if found}<Passages {query} bind:first={passage} />{/if}
+  {#if found}<Passages {query} others={!!(books.length || folders.length)} bind:answer />{/if}
 </main>

@@ -297,6 +297,12 @@
   function keys(e: KeyboardEvent) {
     if (e.key === "f" && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) { e.preventDefault(); finder?.focus(); finder?.select(); }
     else if (e.key === "Escape" && (editing || picked)) { editing = picked = null; }
+    // In a narrow window the notes cover the pages, and this leads back to them.
+    else if (e.key === "Escape" && !e.defaultPrevented && notes && !(contents && text?.contents.length) && matchMedia("(max-width: 900px)").matches) {
+      e.preventDefault();
+      notes = false;
+      void tick().then(() => { if (inText) flowed?.focus(); else box.focus({ preventScroll: true }); });
+    }
   }
   const setDark = () => { dark = !dark; localStorage.setItem("pdf-dark", dark ? "on" : "off"); };
   const setContents = () => { contents = !contents; localStorage.setItem("pdf-contents", contents ? "on" : "off"); };

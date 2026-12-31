@@ -82,3 +82,13 @@ test("refers to books, and to what's in them", async () => {
   await fetch(`${base}/api/vault/Thoughts`, { method: "PUT", body: JSON.stringify({ text: "Well.\n\n> On \\*liberty\\*\n>\n> [Chapter 1, First Book](#/one/c1.1/c1.1.1)", was: "", by: "me" }) });
   expect((await get<Backlink[]>("linked/one"))[0]).toEqual({ to: "#/notes/Thoughts", name: "Thoughts", book: "", line: "On *liberty*" });
 });
+
+test("puts what's called that at the top, and says it once", async () => {
+  const names = async (q: string) => (await find(q)).names.map((n) => `${n.kind} ${n.label}`);
+  mkdirSync(join(home, "notes"), { recursive: true });
+  for (const [name, text] of [["Old tides", ""], ["Tides", "About liberty."], ["Tides of war", ""], ["Moon", "It pulls the tides."]]) writeFileSync(join(home, "notes", `${name}.md`), text!);
+  expect(await names("tides")).toEqual(["note Tides", "note Tides of war", "note Old tides"]);
+  expect((await find("TIDES")).notes.map((n) => n.to)).toEqual(["#/notes/Moon"]);
+  expect((await find("liberty")).names).toEqual([]);
+  expect((await find("tides", { in: "one" })).names).toEqual([]);
+});

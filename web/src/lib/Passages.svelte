@@ -1,10 +1,16 @@
+<script module lang="ts">
+  import type { Target } from "../../../server/types";
+  export interface Answer { query: string; names: Target[]; first: string }
+</script>
+
 <script lang="ts">
   import { books as volumes, tr } from "./lang";
   import type { Found, Passage } from "../../../server/types";
   import { untrack } from "svelte";
 
-  /** Where the words are in the text of every book, and in your notes. "first" is the address of the best one. */
-  let { query, first = $bindable("") }: { query: string; first?: string } = $props();
+  /** Where the words are in the text of every book, and in your notes. "answer" has the papers and notes called that, and the address of the first passage.
+      "others" says whether something else was found already. */
+  let { query, others, answer = $bindable(null) }: { query: string; others: boolean; answer?: Answer | null } = $props();
   let found = $state.raw<Found | null>(null), failed = $state(false);
   let whole = $state<Record<string, Passage[]>>({});      // every passage, for the books opened up
   let most = $state<number>(history.state?.most ?? 12);
@@ -20,15 +26,14 @@
   $effect(() => {
     const q = query, stop = new AbortController();
     if (q !== last) { last = q; most = 12; back = 0; opened = []; }
-    first = "";
     const wait = setTimeout(async () => {
       try {
         const now = await get({ most: String(most) }, stop.signal);
         const again = await Promise.all(opened.map(async (id) => [id, (await get({ in: id }, stop.signal)).books[0]?.passages ?? []] as const));
         found = now; whole = Object.fromEntries(again); failed = false;
-        first = (now.notes[0] ?? now.books[0]?.passages[0])?.to ?? "";
+        answer = { query: q, names: now.names, first: (now.notes[0] ?? now.books[0]?.passages[0])?.to ?? "" };
         if (back) { const y = back; back = 0; requestAnimationFrame(() => scrollTo(0, y)); }
-      } catch { if (!stop.signal.aborted) { found = null; failed = true; } }
+      } catch { if (!stop.signal.aborted) { found = null; failed = true; answer = { query: q, names: [], first: "" }; } }
     }, untrack(() => found) ? 180 : 60);
     return () => { clearTimeout(wait); stop.abort(); };
   });
@@ -46,8 +51,8 @@
 <div class="passages">
   {#if failed}<p role="alert">{tr`The text couldn’t be searched. Check that Superbooks is running, then try again.`}</p>
   {:else if found}
-    <h2>{tr`In the text`}</h2>
-    <p class="tally" role="status">{found.total ? found.total === 1 ? tr`1 passage in ${volumes(found.all)}` : tr`${found.total.toLocaleString("en-US")} passages in ${volumes(found.all)}` : query.trim().includes(" ") ? tr`No passage has all these words.` : tr`No passage has “${query.trim()}”.`}</p>
+    {#if found.total}<h2>{tr`In the text`}</h2>{/if}
+    <p class="tally" role="status">{found.total ? found.total === 1 ? tr`1 passage in ${volumes(found.all)}` : tr`${found.total.toLocaleString("en-US")} passages in ${volumes(found.all)}` : others || found.names.length || found.notes.length ? "" : tr`Nothing matches “${query.trim()}”.`}</p>
     {#if found.notes.length}
       <section><h3>{tr`Your notes`}</h3>{#each found.notes as p}{@render passage(p)}{/each}</section>
     {/if}

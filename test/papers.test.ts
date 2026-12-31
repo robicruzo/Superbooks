@@ -238,3 +238,12 @@ test("a copied quote cites its paper and leads back to its page", () => {
   expect(citedIn("- ~~~\n  [@no]\n- [@yes]")).toEqual(["yes"]);
   expect(citedIn("- a\n\n  ```\n  [@no]\n\n  [@no]\n  ```\n  [@yes]")).toEqual(["yes"]);
 });
+
+test("a group's name finds its papers to cite, after those called that", async () => {
+  const { citable } = await import("../web/src/lib/citations");
+  const paper = (id: string, title: string, more = {}) => ({ ...blankPaper(), id, title, added: 1, note: "", ...more });
+  const all = [paper("a", "Erosion", { groups: ["Coast"] }), paper("b", "The coast road"), paper("c", "Coast guide", { doc: true, groups: ["Coast"] }), paper("d", "Rain")];
+  expect(citable(all, "coast").map((p) => p.id)).toEqual(["b", "a"]);
+  expect(citable(all, "coast eros").map((p) => p.id)).toEqual(["a"]);
+  expect(citable(all, "").map((p) => p.id)).toEqual(["a", "b", "d"]);
+});

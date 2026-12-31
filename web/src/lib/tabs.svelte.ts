@@ -2,8 +2,10 @@
 import { address, nameOf } from "../../../server/address";
 import { app, go, short } from "./state.svelte";
 
-/** b: the block at the top of the screen, and how far down it was. */
-export interface Tab { id: string; title: string; path: string; at?: { b: string; y: number } }
+/** Where a note was left: the ends of its selection, whether it was being written in, and the line at the top of the screen, with how far down it was. */
+export interface Place { anchor: number; head: number; on: boolean; line?: number; y?: number }
+/** b: the block at the top of the screen, and how far down it was. A note has its place instead. */
+export interface Tab { id: string; title: string; path: string; at?: { b: string; y: number }; place?: Place }
 
 /** The pages of a book gone through in this window: the one on the screen, those before it, and those gone back from. The nearest is last. */
 interface Stop { page: string; at?: Tab["at"] }
@@ -18,7 +20,7 @@ const strip = () => document.querySelector<HTMLElement>(".strip")?.offsetHeight 
 class Tabs {
   list = $state.raw<Tab[]>(read());
   /** The tab being gone back to, which opens where it was left. */
-  private returning: string | null = app.route.length < 3 ? app.route[0] ?? null : null;
+  private returning: string | null = app.route[0] === "notes" ? app.route.join("/") : app.route.length < 3 ? app.route[0] ?? null : null;
 
   private set(list: Tab[]) { this.list = list; localStorage.setItem("tabs", JSON.stringify(list)); }
   /** The tab on the screen. A note's is its whole address, and a paper's begins with "papers/". */
@@ -73,11 +75,19 @@ class Tabs {
   }
   /** Tabs follow notes that moved, or close with ones that are gone. */
   moved(to: (id: string) => string | null) {
-    this.set(this.list.flatMap((t) => { const id = to(t.id); return id === null ? [] : id === t.id ? t : { id, title: nameOf(id), path: address(id.slice(6)).slice(2) }; }));
+    this.set(this.list.flatMap((t) => { const id = to(t.id); return id === null ? [] : id === t.id ? t : { ...t, id, title: nameOf(id), path: address(id.slice(6)).slice(2) }; }));
     this.note = to(this.note) ?? "";
   }
+  /** Says where the reader is in the note that's open, given what the strip covers. */
+  where: ((top: number) => Place) | null = null;
   /** Notes where the reader is. */
   mark() {
+    const note = this.where && app.route[0] === "notes" && this.get(this.here);
+    if (note) {
+      const place = this.where!(strip());
+      if (JSON.stringify(place) !== JSON.stringify(note.place)) this.set(this.list.map((t) => (t === note ? { ...t, place } : t)));
+      return;
+    }
     const tab = this.get(app.route[0] ?? "");
     if (!tab || app.focusing || app.book?.id !== tab.id) return;
     const top = strip(), el = scrollY > 60 ? [...document.querySelectorAll<HTMLElement>("article [data-id]")].find((x) => x.getBoundingClientRect().bottom > top + 8) : undefined;
@@ -98,6 +108,14 @@ class Tabs {
     const page = this.get(id)?.path.split("/")[1] ?? null;
     if (page) this.returning = id;
     return page;
+  }
+  /** The note opens where it was left, if it has a tab. */
+  resume(id: string) { if (this.get(id)) this.returning = id; }
+  /** Where the note on the screen was left, if this is a return to it. */
+  place(): Place | undefined {
+    const back = this.returning === this.here;
+    this.returning = null;
+    return back ? this.get(this.here)?.place : undefined;
   }
   /** Scrolls to where the tab was left. False if this isn't a return to one. */
   restore(): boolean {
