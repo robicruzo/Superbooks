@@ -8,7 +8,7 @@ export interface Line { b: string; s: number; e: number; say: string; rest: numb
 
 export const VOICES = [["bf_emma", "Emma"], ["bm_george", "George"], ["bm_fable", "Fable"], ["af_heart", "Heart"], ["am_michael", "Michael"]] as const;
 export type VoiceName = (typeof VOICES)[number][0];
-/** How a name is said: [as it's written, as it sounds]. */
+/** How a name or a word is said: [as it's written, as it sounds]. */
 export type Said = [name: string, sounds: string];
 export interface Choice { voice: VoiceName; said: Said[] }
 export interface VoiceState extends Choice { on: boolean; /** It could be turned on here. */ can: boolean }
@@ -39,10 +39,13 @@ export function spoken(text: string): string {
   return t;
 }
 
+/** The same for two ways of writing a name that are said alike. */
+export const alike = (name: string) => bare(name).trim().toLowerCase();
+
 const quoted = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** The names replaced by how they sound, whatever their accents and capitals. The longest go first. */
 export function pronounced(text: string, said: Said[]): string {
-  const sounds = new Map(said.map(([name, s]) => [bare(name).toLowerCase(), s]));
+  const sounds = new Map(said.map(([name, s]) => [alike(name), s]));
   const names = [...sounds.keys()].filter(Boolean).sort((a, b) => b.length - a.length);
   if (!names.length) return text;
   return text.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${names.map(quoted).join("|")})(?![\\p{L}\\p{N}])`, "giu"), (m) => sounds.get(m.toLowerCase()) ?? m);

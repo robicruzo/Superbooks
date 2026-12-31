@@ -25,6 +25,18 @@ def trimmed(sound, np):
     return sound[max(0, loud[0] - RATE // 40):loud[-1] + RATE // 16]
 
 
+def teach(lexicon):
+    """The dictionary has "deny" but not "denied". The library would make it from "deni", which is a name:
+    "DEN-eed". Others it guesses from their letters. So they're made from the word in -y first, as the library makes "played" from "play"."""
+    known = lexicon.stem_ed
+    def stem_ed(word, tag, stress, ctx):
+        if len(word) > 4 and word.endswith("ied") and lexicon.is_known(word[:-3] + "y", tag):
+            said, rating = lexicon.lookup(word[:-3] + "y", tag, stress, ctx)
+            if said: return lexicon._ed(said), rating
+        return known(word, tag, stress, ctx)
+    lexicon.stem_ed = stem_ed
+
+
 def main():
     # What the libraries print goes with the errors, so that only answers come out here.
     out = os.fdopen(os.dup(1), "w", encoding="utf-8")
@@ -34,10 +46,14 @@ def main():
     from mlx_audio.tts.utils import load_model
     model = load_model(REPO, revision=VERSION, allow_patterns=FILES)      # or it looks for the voices that weren't downloaded
     say({"ready": True})
+    taught = set()
     for line in sys.stdin.buffer:
         ask = json.loads(line)
         try:
-            parts = [np.asarray(r.audio, dtype=np.float32).reshape(-1) for r in model.generate(ask["text"], voice=ask["voice"], lang_code=ask["voice"][0])]
+            if (lang := ask["voice"][0]) not in taught:
+                teach(model._get_pipeline(lang).g2p.lexicon)
+                taught.add(lang)
+            parts = [np.asarray(r.audio, dtype=np.float32).reshape(-1) for r in model.generate(ask["text"], voice=ask["voice"], lang_code=lang)]
             sound = trimmed(np.concatenate(parts), np) if parts else np.zeros(0, dtype=np.float32)
             if not len(sound): raise ValueError("no sound")
             sound = np.concatenate([sound, np.zeros(int(RATE * ask["rest"]), dtype=np.float32)])

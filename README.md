@@ -267,7 +267,9 @@ It downloads about 1 GB. After that everything runs on your Mac, offline, and no
 - Headings and text are read. Note numbers are skipped, and so are footnotes, pictures and their captions, tables, code, equations, exercises, proofs and solutions. Words in scripts other than Latin and Greek are left out.
 - Listening doesn't mark a section complete.
 
-**Settings** has five voices, and a list of how names are said: write `Argobba`, then the way it sounds. It counts in every book. Audio is kept once it's made, about 30 MB for an hour, so it plays at once the next time. Settings shows how much there is and can clear it.
+If a word sounds wrong, select it and choose **Fix how it sounds**. Write it the way it sounds, like `denyed` for `denied`, choose **Hear it** to try, then save. If it was being read, that sentence is read again with the new sound. It counts in every book.
+
+**Settings** has five voices, and the list of the words you've fixed, where you can add names too: write `Argobba`, then the way it sounds. Audio is kept once it's made, about 30 MB for an hour, so it plays at once the next time. Settings shows how much there is and can clear it.
 
 ## Theme and color
 

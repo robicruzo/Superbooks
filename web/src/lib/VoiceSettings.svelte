@@ -36,12 +36,12 @@
   <button class="quiet" onclick={() => hear(voice.voice)}>{tr`Play a sample`}</button>
 </fieldset>
 <fieldset class="choice said">
-  <legend>{tr`How names are said`}</legend>
-  <p>{tr`Write a name as your books do, then the way it sounds, in plain letters. It counts in every book. Accents and capitals make no difference.`}</p>
+  <legend>{tr`How words are said`}</legend>
+  <p>{tr`Write a name or a word as your books do, then the way it sounds, in plain letters. It counts in every book. Accents and capitals make no difference.`}</p>
   <ul>
     {#each rows as r, i (r.id)}
       <li>
-        <input type="text" aria-label={tr`Name`} placeholder={i ? "" : tr`Argobba`} maxlength="80" bind:value={r.name} oninput={typed} onchange={keep} />
+        <input type="text" aria-label={tr`Name or word`} placeholder={i ? "" : tr`Argobba`} maxlength="80" bind:value={r.name} oninput={typed} onchange={keep} />
         <input type="text" aria-label={tr`How it sounds`} placeholder={i ? "" : tr`Argo bah`} maxlength="120" bind:value={r.sounds} oninput={typed} onchange={keep} onkeydown={(e) => { if (e.key === "Enter" && r.sounds.trim()) void hear({ text: r.sounds }); }} />
         <button class="quiet" disabled={!r.sounds.trim() && !r.name.trim()} onclick={() => hear({ text: r.sounds.trim() || r.name })}>{tr`Hear it`}</button>
         {#if i < rows.length - 1}<button class="quiet" aria-label={tr`Remove ${r.name}`} onclick={() => remove(r.id)}>{tr`Remove`}</button>{/if}

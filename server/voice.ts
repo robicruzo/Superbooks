@@ -127,7 +127,9 @@ export class Voice {
   }
   private file({ book, line, voice, said }: Job) {
     const text = pronounced(line.say, said);
-    return { text, file: join(this.audio, book, `${new Bun.CryptoHasher("sha256").update(JSON.stringify([1, voice, line.rest, text])).digest("hex").slice(0, 32)}.mp3`) };
+    // What was kept of words like "denied" from before voice.py was taught them is made again.
+    const taught = /\p{L}ied(?!\p{L})/iu.test(text) ? 2 : 1;
+    return { text, file: join(this.audio, book, `${new Bun.CryptoHasher("sha256").update(JSON.stringify([taught, voice, line.rest, text])).digest("hex").slice(0, 32)}.mp3`) };
   }
 
   /** One sentence of a section, made now if it hasn't been. The ones after it follow. */

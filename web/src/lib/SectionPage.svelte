@@ -4,6 +4,7 @@
   import type { Highlight, Section, Span } from "../../../server/types";
   import { before, size } from "../../../server/pace";
   import AddWord from "./AddWord.svelte";
+  import SayWord from "./SayWord.svelte";
   import Blocks from "./Blocks.svelte";
   import Cards from "./Cards.svelte";
   import Definition from "./Definition.svelte";
@@ -26,6 +27,7 @@
 
   let article = $state<HTMLElement>(undefined!);
   let picked = $state<{ spans: Span[]; x: number; y: number } | null>(null);
+  let saying = $state<{ form: string; x: number; y: number } | null>(null);
   let adding = $state<{ form: string; sentence: string; at: string; x: number; y: number } | null>(null);
   const word = $derived(picked && picture(article, picked.spans));
   let spot = $state<{ x: number; y: number } | null>(null);
@@ -86,7 +88,7 @@
     const spans = app.preview ? null : selectedSpans(article);
     if (!spans) { picked = null; return; }
     const rects = getSelection()!.getRangeAt(0).getClientRects();
-    app.editing = adding = null;
+    app.editing = adding = saying = null;
     picked = { spans, ...at(rects[rects.length - 1] ?? getSelection()!.getRangeAt(0).getBoundingClientRect()) };
   }
 
@@ -101,6 +103,12 @@
 
   function addWord() {
     adding = { ...word!, at: `${app.book!.id}/${section.id}/${picked!.spans[0]!.b}`, x: picked!.x, y: picked!.y };
+    getSelection()?.removeAllRanges();
+    picked = null;
+  }
+
+  function sayWord() {
+    saying = { form: word!.form, x: picked!.x, y: picked!.y };
     getSelection()?.removeAllRanges();
     picked = null;
   }
@@ -133,7 +141,9 @@
   }
 
   function away(e: PointerEvent) {
-    if (!(e.target as HTMLElement).closest(".pop, [data-h], .margin")) app.editing = adding = null;
+    const on = e.target as HTMLElement;
+    if (!on.closest(".pop, [data-h], .margin")) app.editing = adding = null;
+    if (!on.closest(".pop, .player")) saying = null;
   }
 
   const remember = (h: Highlight, note: string) => { h.note = note; app.saveHighlight(h); };
@@ -185,7 +195,7 @@
   }
 </script>
 
-<svelte:window onpointerdown={away} onkeydown={(e) => { if (e.key === "Escape" && (editing || picked || adding)) { app.editing = picked = adding = null; e.stopImmediatePropagation(); } }} />
+<svelte:window onpointerdown={away} onkeydown={(e) => { if (e.key === "Escape" && (editing || picked || adding || saying)) { app.editing = picked = adding = saying = null; e.stopImmediatePropagation(); } }} />
 <svelte:document onselectionchange={() => { if (getSelection()?.isCollapsed) picked = null; }} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -248,9 +258,12 @@
       {#each COLORS as c}<button class="swatch {c}" aria-label={tr`Highlight in ${named(c)}`} title={tr`Highlight in ${named(c)}`} onpointerdown={(e) => e.preventDefault()} onclick={() => highlight(c)}></button>{/each}
       <button class="quiet" onpointerdown={(e) => e.preventDefault()} onclick={() => highlight("yellow", true)}>{tr`Add note`}</button>
       {#if word}<button class="quiet" onpointerdown={(e) => e.preventDefault()} onclick={addWord}>{tr`Add to vocab`}</button>{/if}
+      {#if word && listener.can(section.id)}<button class="quiet" onpointerdown={(e) => e.preventDefault()} onclick={sayWord}>{tr`Fix how it sounds`}</button>{/if}
     </div>
   {:else if adding}
     <AddWord {...adding} onclose={() => (adding = null)} />
+  {:else if saying}
+    <SayWord {...saying} onclose={() => (saying = null)} />
   {:else if editing && spot}
     <div class="pop" role="dialog" aria-label={tr`Edit highlight`} style:left="{spot.x}px" style:top="{spot.y}px">
       {#if about && app.book!.terms?.[about]}<p class="about-term"><Definition slug={about} /></p>{/if}

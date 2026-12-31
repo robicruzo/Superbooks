@@ -1,5 +1,5 @@
 /** Reading aloud: a sentence after another, each a sound of its own, on to the next section. It goes on while you're on other pages. */
-import { following, script, type Line, type Said, type VoiceName, type VoiceState } from "../../../server/listen";
+import { alike, following, script, type Line, type Said, type VoiceName, type VoiceState } from "../../../server/listen";
 import type { Book } from "../../../server/types";
 import { tr } from "./lang";
 import { app, go, save } from "./state.svelte";
@@ -42,7 +42,14 @@ class Listener {
     if (!r?.ok) return false;
     this.voice = await r.json();
     this.forget();
+    this.on = "";      // going on after a pause, the sentence is said anew
     return true;
+  }
+  /** How a word is said from now on, or as it was before if there's nothing given. */
+  async teach(word: string, sounds: string): Promise<boolean> {
+    // Asked for again, since another tab may have added some.
+    const now: VoiceState | null = await fetch("/api/voice").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    return !!now && this.choose({ said: [...now.said.filter(([name]) => alike(name) !== alike(word)), ...sounds ? [[word, sounds] as Said] : []] });
   }
   /** There's something in it to read. */
   can(section: string) { return !!this.voice?.on && !!app.book && !app.preview && script(app.book, section).length > 0; }
@@ -186,7 +193,9 @@ class Listener {
     } catch { /* there's no place kept */ }
   }
 
-  /** Plays something in the settings. False if it couldn't be. */
+  /** Ends what "hear" plays. */
+  quiet() { this.clip?.pause(); this.clip = undefined; }
+  /** Plays a sample, or a word to try. False if it couldn't be. */
   async hear(what: string | { text: string }): Promise<boolean> {
     this.pause();
     this.clip?.pause();

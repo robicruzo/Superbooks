@@ -60,6 +60,25 @@ test("names are said as they're written in the list", () => {
   expect(pronounced("As it was", [])).toBe("As it was");
 });
 
+test("words like \"denied\" are made from the ones the dictionary has", async () => {
+  // Stands in for the library's dictionary: it knows two words, and adds an ending as the library does.
+  const p = Bun.spawn(["python3", "-I", "-c", `
+import importlib.util, sys
+s = importlib.util.spec_from_file_location("voice", sys.argv[1]); v = importlib.util.module_from_spec(s); s.loader.exec_module(v)
+class L:
+    words = {"deny": "dɪnˈI", "die": "dˈI", "deni": "dˈɛniː"}
+    def is_known(self, w, tag): return w in self.words
+    def lookup(self, w, *a): return self.words[w], 4
+    def _ed(self, s): return s + "d"
+    def stem_ed(self, w, *a): 
+        s = next((s for s in (w[:-1], w[:-2]) if s in self.words), None)
+        return (self._ed(self.words[s]), 4) if s else (None, None)
+l = L(); v.teach(l)
+print([l.stem_ed(w, None, None, None)[0] for w in ("denied", "died", "zied", "defied", "red")])
+`, join(import.meta.dir, "..", "importer", "voice.py")], { stdout: "pipe", stderr: "inherit", env: { ...process.env, PYTHONUTF8: "1" } });
+  expect((await new Response(p.stdout).text()).trim()).toBe("['dɪnˈId', 'dˈId', None, None, None]");
+});
+
 const home = mkdtempSync(join(tmpdir(), "superbooks-")), bin = join(home, "voice", "env", "bin");
 let app: ReturnType<typeof serve>, base: string;
 const get = (path: string, init?: RequestInit) => fetch(base + path, init);
