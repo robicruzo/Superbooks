@@ -1039,7 +1039,9 @@ article .word-pop p { margin: 0 0 8px; }
 .split .desk { grid-template-columns: minmax(0, 1fr) clamp(300px, 100% / 3, 380px); }
 .desk .sheets.away { visibility: hidden; }
 .reader > .desk { grid-row: 4; }
-.reader > .why { margin: 0; padding: 8px 20px; border-bottom: 1px solid var(--line); }
+.reader > .why { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 4px 12px 4px 20px; border-bottom: 1px solid var(--line); }
+.why button { flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--soft); font: 18px/1 var(--sans); }
+.why button:hover { background: light-dark(#0000000a, #ffffff0d); color: var(--ink); }
 .listing .desk .sheets { left: 260px; }
 .desk nav.listing { position: absolute; inset: 0 auto 0 0; width: 260px; overflow: auto; padding: 14px 10px 60px; border-right: 1px solid var(--line); }
 nav.listing button { display: block; width: 100%; padding: 6px 10px 6px calc(10px + var(--in) * 14px); border: 0; border-radius: 6px; background: none; color: var(--soft); font: 14.5px/1.4 var(--sans); text-align: left; overflow-wrap: anywhere; }

@@ -13,7 +13,7 @@
   const open = $derived(page && page !== "add" ? papers.find((p) => p.id === page) : undefined);
 
   let busy = $state(false), said = $state(""), had = $state.raw<Paper | null>(null), field = $state<HTMLInputElement>();
-  let query = $state(""), room = $state(50), gone = $state.raw<Paper | null>(null);
+  let query = $state(""), room = $state(50), gone = $state.raw<Paper[]>([]);      // those just deleted, the last one first
   let by = $state(localStorage.getItem("papers") ?? "added");
 
   async function add(what: { doi: string } | Found): Promise<Paper | null> {
@@ -31,7 +31,7 @@
     e.preventDefault();
     if (!adding) { if (query.trim() && shown[0]) go(`papers/${shown[0].id}`); return; }
     const was = query;
-    gone = null;
+    gone = [];
     if (await add({ doi: was }) && query === was) { query = ""; picked = []; }
     field?.focus();
   }
@@ -50,7 +50,7 @@
   async function take(files: File[], onto?: Paper) {
     files = files.filter((f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name));
     if (reading || !files.length) return;
-    said = ""; had = gone = null; added = 0; odd = [];
+    said = ""; had = null; gone = []; added = 0; odd = [];
     const trouble: typeof odd = [];
     let last = "";
     const { readPdf } = await import("./pdf");
@@ -85,7 +85,7 @@
     void take([...e.dataTransfer!.files], open && !open.pdf ? open : undefined);
   }
 
-  function drop(p: Paper) { tabs.close(`papers/${p.id}`); app.dropPaper(p.id); gone = p; go("papers"); }
+  function drop(p: Paper) { tabs.close(`papers/${p.id}`); app.dropPaper(p.id); gone = [p, ...gone]; go("papers"); }
 
   const surname = (p: Paper) => p.authors[0]?.family || p.authors[0]?.given || "";
   const plain = (s: string) => s.replace(/^(The|A|An) /, "");
@@ -155,7 +155,7 @@
         </form>
         {@render news()}
         {@render trouble()}
-        {#if gone}<p class="none" role="status">{tr`Deleted “${gone.title}”.`} <button class="quiet" onclick={() => { app.putPaper(gone!); gone = null; }}>{tr`Undo`}</button></p>{/if}
+        {#if gone[0]}<p class="none" role="status">{tr`Deleted “${gone[0].title}”.`} <button class="quiet" onclick={() => { app.putPaper(gone[0]!); gone = gone.slice(1); }}>{tr`Undo`}</button></p>{/if}
         {#if grouping}
           <Tags papers onrename={(was, now) => { picked = picked.flatMap((g) => (g === was ? now ?? [] : g)); }} onclose={() => (grouping = false)} />
         {:else}
@@ -181,6 +181,7 @@
             <li>
               <a class="what" href="#/papers/{p.id}">{p.title}</a>
               <span class="none">{#if p.pdf}<span class="has">PDF</span>{/if}{#if p.authors.length}{byline(p.authors)}{p.within || p.publisher || p.year ? ", " : ""}{/if}{#if p.within}<i>{p.within}</i>{:else}{p.publisher}{/if}{(p.within || p.publisher) && p.year ? ", " : ""}{p.year}</span>
+              <button class="quiet" aria-label={tr`Delete ${p.title}`} onclick={() => drop(p)}>{tr`Delete`}</button>
             </li>
           {/each}
         </ul>

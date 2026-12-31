@@ -28,6 +28,10 @@
   let doc = $state.raw<PDFDocumentProxy>(), text = $state.raw<Flow | null>(null), flowed = $state<PdfText>();
   let reading = $state(localStorage.getItem(`text:${untrack(() => paper.id)}`) === "on"), by = $state(Number(localStorage.getItem("pdf-text-size")) || 1);
   let contents = $state(localStorage.getItem("pdf-contents") === "on" && innerWidth > 900), here = $state.raw({ p: 1, y: 0 });
+  // Why there's no text view is said until it's closed, once for each paper.
+  let hushed = $state(localStorage.getItem(`why:${untrack(() => paper.id)}`) === "off");
+  const why = $derived(!text?.bad ? "" : text.bad === "scan" ? tr`There’s no text view, since this is a scan.` : tr`There’s no text view, since this PDF’s text is too mixed up to rearrange.`);
+  function hushWhy() { hushed = true; localStorage.setItem(`why:${paper.id}`, "off"); box.focus({ preventScroll: true }); }
   const inText = $derived(reading && !!text && !text.bad);
   const current = $derived(text?.contents.findLastIndex((e) => e.p < here.p || (e.p === here.p && e.y <= here.y + 30)) ?? -1);
 
@@ -314,7 +318,7 @@
     {#if text?.contents.length}<button class="quiet" aria-pressed={contents} onclick={setContents}>{tr`Contents`}</button>{/if}
     <span class="group">
       <button class="quiet" aria-pressed={!reading} onclick={() => read(false)}>{tr`Pages`}</button>
-      <button class="quiet" aria-pressed={reading} disabled={!ready || !!text?.bad} onclick={() => read(true)}>{tr`Text`}</button>
+      <button class="quiet" aria-pressed={reading} disabled={!ready || !!text?.bad} title={why || undefined} onclick={() => read(true)}>{tr`Text`}</button>
     </span>
     <label><span class="none">{tr`Page`}</span> <input class="pageno" inputmode="numeric" value={page} onchange={turn} disabled={!ready} /> <span class="none">/ {pages || "–"}</span></label>
     <span class="group">
@@ -330,7 +334,7 @@
       <span class="none" role="status">{!query.trim() || !hits ? "" : hits.total ? tr`${hits.current} of ${hits.total}` : tr`Not found`}</span>
     </span>
   </div>
-  {#if text?.bad}<p class="none why">{text.bad === "scan" ? tr`There’s no text view, since this is a scan.` : tr`There’s no text view, since this PDF’s text is too mixed up to rearrange.`}</p>{/if}
+  {#if why && !hushed}<p class="none why">{why} <button aria-label={tr`Close`} title={tr`Close`} onclick={hushWhy}>×</button></p>{/if}
   <div class="desk">
     {#if contents && text?.contents.length}
       <nav class="listing" aria-label={tr`Contents`}>
