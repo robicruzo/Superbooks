@@ -85,7 +85,7 @@ export interface Book {
   math?: { m: string; t: string }[];
   /** A course's own material, kept under Courses rather than on the shelves. */
   course?: { code: string; term: string };
-  /** Its chapters are decks of slides. */
+  /** It's a deck of slides in a course, and has one chapter. */
   slides?: true;
   /** A programming tutorial, kept under Programming in the same way: the language or library it's about. */
   programming?: { about: string };
@@ -147,7 +147,9 @@ export interface Deck {
   slides: { n: number; title: string; text: string; part: string; hidden: boolean; /** Something was drawn on it that only a picture of the slide can show. */ lacks: boolean; key: string; same: string; page?: true; fig?: string }[];
 }
 /** A course, and the decks it has. */
-export interface SlideCourse { code: string; term: string; book?: string; chapters: { id: string; title: string; file: string; sha: string; keys: string[]; left: string[] }[] }
+export interface SlideCourse { code: string; term: string; decks: { id: string; title: string; file: string; sha: string; keys: string[]; left: string[] }[] }
+/** What's in a course: its primer, and its decks. */
+export interface InCourse { id: string; title: string; slides?: true }
 
 /** In bytes. */
 export interface LibrarySize { books: number; papers: number; articles: number; notes: number; deleted: number; search: number; audio: number }
@@ -194,12 +196,14 @@ export interface Saved {
 /** Time spent reading, and how much of it went to words that were counted: "words" of them, in "paced" seconds. */
 export interface Spent { seconds: number; days: number; words: number; paced: number }
 /** A book or article being read, and the paragraph to go back to. */
-export interface Reading { id: string; title: string; site?: string; course?: string; section: string; block: string; where: string }
+export interface Reading { id: string; title: string; slides?: true; site?: string; course?: string; section: string; block: string; where: string }
 export interface BookSummary {
   id: string; title: string; author: string; edition: string; sections: number; done: number; last: string | null; reference?: true; folder?: string;
   /** A favorite, and what you've tagged it with. */
   star?: boolean; tags?: string[];
   course?: { code: string; term: string; /** Where to go on: the section last read, or the first. */ next: string };
+  /** It's a deck in the course, and not its primer. */
+  slides?: true;
   programming?: { about: string; next: string };
   /** When it came into the library, and when it was last read. */
   added: number; read: number | null;

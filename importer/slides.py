@@ -1,7 +1,7 @@
-"""Turns PowerPoint decks into chapters of a course.
+"""Turns PowerPoint decks into pages of a course.
 
     slides.py read <deck.pptx> <folder>   writes deck.json, with what's on each slide, and fig/
-    slides.py add <order.json>            puts decks that were read into a book, or in place of an older version of themselves
+    slides.py add <order.json>            puts decks that were read into a course, each in a folder of its own, or in place of an older version
 
 A deck is someone else's file: nothing is unpacked by its own name, nothing is fetched or run, and only words and pictures are taken."""
 import hashlib, io, json, posixpath, re, shutil, struct, sys, unicodedata, zipfile
@@ -516,22 +516,16 @@ slug = lambda s: re.sub(r"[^a-z0-9]+", "-", unicodedata.normalize("NFKD", s).low
 
 
 def add(order):
-    """order: {book, home, facts, decks: [{dir, name, chapter, keep, sha, file, pages: {"3": "3.png"}}]}"""
-    home = Path(order["home"]); file = home / "book.json"
-    book = json.loads(file.read_text()) if file.exists() else {"chapters": [], "seq": 0}
-    fig = home / "fig"; fig.mkdir(parents=True, exist_ok=True)
-    chapters, name = book["chapters"], Namer(book.get("seq", 0))
+    """order: {course: {code, term}, decks: [{id, home, dir, name, keep, sha, file, pages: {"3": "3.png"}}]}. Nothing is put in its place until every deck is made."""
+    code, term, made = order["course"]["code"], order["course"]["term"], []
     for d in order["decks"]:
-        at, keep = Path(d["dir"]), set(d["keep"])
+        home, at, keep = Path(d["home"]), Path(d["dir"]), set(d["keep"])
+        old = json.loads((home / "book.json").read_text()) if (home / "book.json").exists() else {"chapters": [{"sections": []}], "seq": 0}
+        fig = home / "fig"; fig.mkdir(parents=True, exist_ok=True)
         every = json.loads((at / "deck.json").read_text())["slides"]
         slides = [s for s in every if s["n"] in keep]
-        if not slides: continue
-        old = next((c for c in chapters if c["id"] == d["chapter"]), None)
-        if old: cid = old["id"]
-        else:
-            stem = cid = slug(d["name"]) or "slides"; n = 1
-            while any(c["id"] == cid for c in chapters): n += 1; cid = f"{stem}-{n}"
-        drafts = []
+        if not slides: raise Problem("empty")
+        drafts, name, before = [], Namer(old["seq"]), old["chapters"][0]["sections"]
         for title, group in sections(slides):
             blocks, was, whole = [], None, len({base(s["title"]) for s in group}) == 1
             for s in group:
@@ -539,28 +533,25 @@ def add(order):
                 was = s["title"] or was
                 blocks += [{**b, "page": s["n"]} for b in content(s, at, d["pages"].get(str(s["n"])), fig)]
             drafts.append({"title": title, "page": group[0]["n"], "blocks": blocks})
-        # Paragraphs are named within the chapter, so that they're the same ones when they come to stand in another section.
-        name.name_blocks([b for s in drafts for b in s["blocks"]], [b for s in old["sections"] for b in s["blocks"]] if old else [], f"{cid}.p")
-        ids = {b["id"]: s["id"] for s in old["sections"] for b in s["blocks"]} if old else {}
-        used = set()
+        # Paragraphs are named within the deck, so that they're the same ones when they come to stand in another section.
+        name.name_blocks([b for s in drafts for b in s["blocks"]], [b for s in before for b in s["blocks"]], "deck.p")
+        ids, used = {b["id"]: s["id"] for s in before for b in s["blocks"]}, set()
         for s in drafts:
             from_ = Counter(ids[b["id"]] for b in s["blocks"] if b["id"] in ids).most_common(1)
             sid = from_[0][0] if from_ and from_[0][0] not in used and from_[0][1] * 2 >= len(s["blocks"]) else None
             if not sid:
-                stem = sid = f"{cid}.{slug(s['title']) or 'part'}"; n = 1
+                stem = sid = f"deck.{slug(s['title']) or 'part'}"; n = 1
                 while sid in used or sid in ids.values() or sid.endswith(".notes"): n += 1; sid = f"{stem}-{n}"
             used.add(sid); s["id"] = sid
-        now = {"id": cid, "label": "", "title": d["name"], "part": None, "epigraph": None, "deck": {"file": d["file"], "sha": d["sha"], "keys": [s["key"] for s in slides if s["key"]], "left": [s["key"] for s in every if s["key"] and s["n"] not in keep]}, "sections": drafts}
-        if old: chapters[chapters.index(old)] = now
-        else: chapters.append(now)
-    if not chapters: raise Problem("empty")
-    for n, c in enumerate(chapters, 1): c["label"] = f"{n}"
-    book = {**book, **order["facts"], "pageOffset": 0, "linked": True, "slides": True, "seq": name.seq, "chapters": chapters, "answers": {}, "answersIntro": []}
-    part = home / "book.json.new"
-    part.write_text(json.dumps(book, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"); part.replace(file)
-    used = {b["src"] for c in chapters for s in c["sections"] for b in s["blocks"] if b["t"] == "fig"}
-    for p in fig.iterdir():
-        if p.name not in used: p.unlink()
+        made.append((home, {"id": d["id"], "title": d["name"], "author": code, "edition": f"{code}, {term}", "course": {"code": code, "term": term}, "pageOffset": 0, "linked": True, "slides": True, "seq": name.seq,
+            "chapters": [{"id": "deck", "label": "", "title": d["name"], "part": None, "epigraph": None, "deck": {"file": d["file"], "sha": d["sha"], "keys": [s["key"] for s in slides if s["key"]], "left": [s["key"] for s in every if s["key"] and s["n"] not in keep]}, "sections": drafts}],
+            "answers": {}, "answersIntro": []}))
+    for home, book in made: (home / "book.json.new").write_text(json.dumps(book, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    for home, book in made:
+        (home / "book.json.new").replace(home / "book.json")
+        used = {b["src"] for s in book["chapters"][0]["sections"] for b in s["blocks"] if b["t"] == "fig"}
+        for p in (home / "fig").iterdir():
+            if p.name not in used: p.unlink()
 
 
 def content(s, at, page, fig):

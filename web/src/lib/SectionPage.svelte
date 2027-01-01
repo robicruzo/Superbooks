@@ -248,8 +248,8 @@
         <textarea id="gist" class="grow" rows="3" placeholder={tr`From memory, in a sentence or two`} bind:value={gist}></textarea>
         <p>
           {#if gist.trim() && isDone}<button class="button" onclick={() => { keepGist(); }}>{tr`Save to notes`}</button>{/if}
-          <span role="status">{kept && !gist ? tr`Saved to your notes.` : isDone ? "" : app.book!.article ? tr`Goes into your notes on this article when you continue. Leave it empty to skip.` : tr`Goes into your notes on this chapter when you continue. Leave it empty to skip.`}</span>
-          <button class="quiet" onclick={() => app.setRecall(false)}>{app.book!.article ? tr`Stop asking in articles` : tr`Stop asking in this book`}</button>
+          <span role="status">{kept && !gist ? tr`Saved to your notes.` : isDone ? "" : app.book!.article ? tr`Goes into your notes on this article when you continue. Leave it empty to skip.` : app.book!.slides ? tr`Goes into your notes on this deck when you continue. Leave it empty to skip.` : tr`Goes into your notes on this chapter when you continue. Leave it empty to skip.`}</span>
+          <button class="quiet" onclick={() => app.setRecall(false)}>{app.book!.article ? tr`Stop asking in articles` : app.book!.slides ? tr`Stop asking in this deck` : tr`Stop asking in this book`}</button>
         </p>
       {:else}<button class="quiet" onclick={() => app.setRecall(true)}>{app.book!.article ? tr`Ask me what each article was about` : tr`Ask me what each section was about`}</button>{/if}
     </div>{/if}

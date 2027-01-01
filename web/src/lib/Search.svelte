@@ -30,7 +30,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog class="search" {@attach open} onclose={onclose} onclick={(e) => { if (e.target === e.currentTarget) onclose(); }}>
   <!-- svelte-ignore a11y_autofocus -->
-  <input type="search" autofocus placeholder={app.book!.article ? tr`Search the article and your notes` : app.book!.reference ? tr`Search the book and your notes` : tr`Search the book, your notes and answers`} aria-label={tr`Search`} bind:value={query} onkeydown={keys} />
+  <input type="search" autofocus placeholder={app.book!.article ? tr`Search the article and your notes` : app.book!.slides ? tr`Search the deck and your notes` : app.book!.reference ? tr`Search the book and your notes` : tr`Search the book, your notes and answers`} aria-label={tr`Search`} bind:value={query} onkeydown={keys} />
   {#if searchable(query)}
     <p class="count" role="status">{found.total === 0 ? tr`Nothing matches “${query.trim()}”.` : found.total > found.hits.length ? tr`${found.total} matches, showing the first ${found.hits.length}` : found.total === 1 ? tr`1 match` : tr`${found.total} matches`}</p>
     <ol bind:this={list}>

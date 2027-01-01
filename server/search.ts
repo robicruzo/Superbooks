@@ -74,9 +74,9 @@ export function excerpt(text: string, q: Query, before = 80, after = 170): [stri
   return out;
 }
 
-const short = (b: Book | Outline) => (b.article || b.paper ? b.title : b.title.split(":")[0]!);
+const short = (b: Book | Outline) => (b.article || b.paper || b.slides ? b.title : b.title.split(":")[0]!);
 const named = (c: Pick<Chapter, "label" | "title">) => (c.label ? `${c.label}: ${c.title}` : c.title);
-const within = (c: Chapter, s: Section) => (c.id === "p" ? s.title : `${c.label || c.title}${s.title !== c.title ? `, ${s.title}` : ""}`);
+const within = (c: Chapter, s: Section) => (c.id === "p" || c.deck ? s.title : `${c.label || c.title}${s.title !== c.title ? `, ${s.title}` : ""}`);
 const credit = (p: Paper) => [byline(p.authors), p.year].filter(Boolean).join(", ");
 const about = (p: Paper) => `${p.title} ${everyone(p.authors)} ${p.year}`;
 /** Links into the library, as they're written in a note: book, section or notes page, and block. */
@@ -178,7 +178,7 @@ export class Finder {
       const low = fold(text);
       if (!q.each.every((w) => low.search(w) >= 0)) return;
       const book = await this.about(id), c = book?.chapters.find((c) => section === c.id || section.startsWith(`${c.id}.`));
-      if (book && c) out.notes.push({ to, where: `${what} on ${book.paper ? "" : `${c.label || c.title}, `}${short(book)}`, text: excerpt(text, q) });
+      if (book && c) out.notes.push({ to, where: `${what} on ${book.paper ? "" : book.slides ? `${book.author}, ` : `${c.label || c.title}, `}${short(book)}`, text: excerpt(text, q) });
     };
     out.names = this.called(query);
     out.notes.push(...this.ownWith(q));
@@ -230,7 +230,7 @@ export class Finder {
     for (const n of this.store.notes()) {
       if (`${n.book}/${n.chapter}` === from) continue;
       const book = await this.about(n.book), c = book?.chapters.find((c) => c.id === n.chapter);
-      if (book && c && has(`${named(c)} ${book.title} ${book.author}`) && !add({ to: `#/${n.book}/${n.chapter}.notes`, label: book.article ? `Notes on ${book.title}` : `Notes on ${c.title}, ${short(book)}`, where: book.article ? "Article" : named(c) })) break;
+      if (book && c && has(`${named(c)} ${book.title} ${book.author}`) && !add({ to: `#/${n.book}/${n.chapter}.notes`, label: book.article || book.slides ? `Notes on ${book.title}` : `Notes on ${c.title}, ${short(book)}`, where: book.article ? "Article" : book.slides ? book.author : named(c) })) break;
     }
     const books = (await Promise.all((words.length ? this.files().map(([id]) => id) : this.lately()).map((id) => this.about(id)))).filter((b) => !!b);
     const ahead = (b: Outline) => (words.length && fold(b.title).replace(/^(the|a|an) /, "").startsWith(words[0]!) ? 0 : 1);
@@ -244,7 +244,7 @@ export class Finder {
 
     // The book the note is about comes first.
     add = kind("chapter", 5);
-    const own = from.split("/")[0], chapters = books.filter((b) => !b.article).sort((x, y) => Number(y.id === own) - Number(x.id === own));
+    const own = from.split("/")[0], chapters = books.filter((b) => !b.article && !b.slides).sort((x, y) => Number(y.id === own) - Number(x.id === own));
     look: for (const b of chapters) for (const c of b.chapters) {
       if (has(`${c.label} ${c.title}`) && !add({ to: `#/${b.id}/${c.sections[0]!.id}`, label: `${c.title}, ${short(b)}`, where: c.label || b.author })) break look;
     }
@@ -294,7 +294,7 @@ export class Finder {
       return c && s && quote.length && has(`${quote.join(" ")} ${h.note}`) ? [{ kind: "highlight" as const, to: `#/${id}/${s.id}/${h.spans[0]!.b}`, label: some(quote.join(" ")), where: within(c, s), quote }] : [];
     });
     out.push(...kept.slice(0, words.length ? 12 : 6));
-    if (!book.article && !book.paper) out.push(...book.chapters.filter((c) => has(`${c.label} ${c.title}`)).slice(0, words.length ? 6 : 200)
+    if (!book.article && !book.paper && !book.slides) out.push(...book.chapters.filter((c) => has(`${c.label} ${c.title}`)).slice(0, words.length ? 6 : 200)
       .map((c) => ({ kind: "chapter" as const, to: `#/${id}/${c.sections[0]!.id}`, label: `${c.title}, ${short(book)}`, where: c.label })));
     const q = query.trim().length > 2 ? parseQuery(query) : null;
     if (!q) return out;
@@ -332,7 +332,7 @@ export class Finder {
       if (`${n.book}/${n.chapter}` === but || but === `${n.book}/`) continue;
       const line = first(n.body);
       const book = line !== undefined && await this.about(n.book), c = book && book.chapters.find((c) => c.id === n.chapter);
-      if (book && c) out.push({ to: `#/${n.book}/${n.chapter}.notes`, name: book.article ? book.title : named(c), book: book.article ? book.article.site || "Article" : short(book), line: line! });
+      if (book && c) out.push({ to: `#/${n.book}/${n.chapter}.notes`, name: book.article ? book.title : named(c), book: book.article ? book.article.site || "Article" : book.slides ? book.author : short(book), line: line! });
     }
     for (const p of this.store.papers()) {
       const line = `papers/${p.id}` === but ? undefined : first(p.note);

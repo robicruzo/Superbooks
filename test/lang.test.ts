@@ -4,7 +4,7 @@ import { Glob } from "bun";
 import { AMHARIC } from "../web/src/lib/amharic";
 
 /** Words handed to word() rather than written in tr``. */
-const WORDS = ["your library", "article", "chapter", "section", "lesson", "essay", "selection", "yellow", "blue", "green", "orange", "red", "black", "not", "and", "or", "if-then", "if and only if", "therefore", "there exists"];
+const WORDS = ["your library", "article", "chapter", "deck", "section", "lesson", "essay", "selection", "yellow", "blue", "green", "orange", "red", "black", "not", "and", "or", "if-then", "if and only if", "therefore", "there exists"];
 
 /** The phrases in a file, as they're looked up: "Part {0} of {1}". */
 function phrases(source: string): string[] {

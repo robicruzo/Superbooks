@@ -1,7 +1,7 @@
 <script lang="ts">
   import { books as many, brief, lasting, tr } from "./lang";
   import { AVERAGE, pace } from "../../../server/pace";
-  import { app } from "./state.svelte";
+  import { short, app } from "./state.svelte";
   import { minutesLeft } from "./sort";
 
   const all = $derived(app.all);
@@ -31,7 +31,7 @@
         <tbody>
           {#each books as b (b.id)}
             <tr>
-              <td><a href="#/{b.id}">{b.title.split(":")[0]}</a>{#if !b.reference}<progress max="100" value={share(b)} aria-label={tr`${share(b)}% read`} title={tr`${share(b)}% read`}></progress>{/if}</td>
+              <td><a href="#/{b.id}">{short(b)}</a>{#if !b.reference}<progress max="100" value={share(b)} aria-label={tr`${share(b)}% read`} title={tr`${share(b)}% read`}></progress>{/if}</td>
               <td>{lasting(b.time.seconds / 60)}</td>
               <td class="daily">{lasting(b.time.seconds / 60 / b.time.days)}</td>
               <td>{b.paragraph ? brief(b.paragraph / pace(all, b.time) * 60) : ""}</td>

@@ -16,7 +16,7 @@ export async function marked(store: Store, about: (id: string) => Promise<Outlin
     const paper = papers.get(id);
     const book = paper ? null : await about(id).catch(() => null);
     if (!paper && !book) continue;      // it's in the trash, or can't be read just now
-    const name = paper?.title ?? (book!.article ? book!.title : book!.title.split(":")[0]!);
+    const name = paper?.title ?? (book!.article || book!.slides ? book!.title : book!.title.split(":")[0]!);
     const kept = (paper ? groups.get(paper.id) : tags.get(id)) ?? [];
     const sections = book?.chapters.flatMap((c) => c.sections.map((s) => ({ ...s, chapter: c.title }))) ?? [], place = new Map(sections.map((s, i) => [s.id, i]));
     const at = (h: Highlight) => place.get(h.section) ?? sections.length;
@@ -26,7 +26,7 @@ export async function marked(store: Store, about: (id: string) => Promise<Outlin
       return {
         id: h.id, book: id, name, kind: paper ? "paper" : book!.article ? "article" : "book", tags: kept,
         // An article has one section, called what it is.
-        where: paper || book!.article || !s ? "" : s.title || s.chapter, page: paper ? h.spans[0]?.p : undefined,
+        where: paper || book!.article || !s ? "" : book!.slides ? `${book!.author}, ${s.title}` : s.title || s.chapter, page: paper ? h.spans[0]?.p : undefined,
         to: `#/${id}/${h.section}/${paper ? h.id : h.spans[0]?.b ?? ""}`,
         text: h.spans.map((x) => x.q).join(" "), note: h.note.trim(), color: h.color, created: h.created,
       };

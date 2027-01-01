@@ -198,14 +198,17 @@ The importer reads the rendered pages in `_book`. It needs `quarto` for the form
 
 ### Lecture slides
 
-Drop PowerPoint decks (`.pptx` or `.pptm`) on **Courses**, or press `A` there. Choose the course or name a new one, look the slides over, and press `⌘↵`. The course gets one book of slides, with a chapter for each deck and a section for each topic. Nothing is added before that, and your decks aren't changed.
+Drop PowerPoint decks (`.pptx` or `.pptm`) on **Courses**, or press `A` there. Choose the course or name a new one, look the slides over, and press `⌘↵`. Nothing is added before that, and your decks aren't changed.
+
+A course works like a folder: its primer comes first, with its decks under it. In the primer, they're listed under its chapters. A course can also have only decks. Each deck has a section for each topic, and its own notes, highlights and progress.
 
 - Slides that are in the course already, or in another deck you're adding, are marked **Repeated** and left out unless you tick them. So are slides the deck hides.
 - Titles, bullets, tables, code, formulas and pictures become text you can highlight and search. Speaker notes sit under their slide. Animations, sound and video don't come along.
 - Arrows, charts and other drawings can't be read from the deck. To see them, export the deck as a PDF in PowerPoint, one slide to a page, and drop that too. Drawn slides then show their picture, and under each of the others **Slide 5**, say, opens it. Without the PDF, a line says that the drawing isn't there.
-- To bring in a newer version of a deck, drop it again. One with the same file name replaces its chapter, and for another name you choose the chapter. Notes and highlights stay on the paragraphs that are still there. If a paragraph is gone, its highlight stays in **All notes**.
+- To bring in a newer version of a deck, drop it again. It replaces the one in the course with the same file name, and for another name you choose which. Notes and highlights stay on the paragraphs that are still there. If a paragraph is gone, its highlight stays in **All notes**.
 - Decks you don't add wait on **Courses** for a week.
-- A chapter can't be taken out by itself. **Delete book** takes out all of the course's slides.
+- **Rename or move**, at the bottom of a deck's sidebar, gives it another name or puts it in another course. **Delete deck** takes out only that one.
+- Importing a primer again, or deleting it, doesn't touch its course's decks.
 
 It needs Python with `lxml` and `Pillow`, like adding an EPUB. A deck with a password, or an old `.ppt`, can't be read: save it as `.pptx` first.
 

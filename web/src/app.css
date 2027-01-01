@@ -285,6 +285,7 @@ nav li:has(> :is(.takeout, .pick)) { position: relative; }
 .bookmarks a { display: block; overflow: hidden; padding: 4px 10px; border-radius: 6px; white-space: nowrap; text-overflow: ellipsis; }
 .bookmarks a:hover { background: light-dark(#0000000a, #ffffff0d); }
 nav ul { margin: 2px 0 8px 26px; }
+nav ul.alone { margin-left: 0; }
 nav li a { display: flex; justify-content: space-between; gap: 8px; padding: 5px 10px; border-radius: 6px; color: var(--soft); }
 nav a:hover, aside > footer a:hover { color: var(--ink); background: light-dark(#0000000a, #ffffff0d); }
 nav a[aria-current] { color: var(--ink); background: light-dark(#00000012, #ffffff17); }
@@ -296,6 +297,8 @@ nav .heads a { padding: 3px 10px; }
 aside > footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 16px; white-space: nowrap; padding: 10px 20px; border-top: 1px solid var(--line); }
 aside > footer label { color: var(--soft); }
 .dropbook { flex: 1 0 100%; white-space: normal; font-size: 13.5px; }
+.dropbook:not(:has(p, form)) { flex: 0 1 auto; }
+.dropbook + .dropbook .quiet:last-child { margin-right: 0; }
 .dropbook p { margin: 4px 0; }
 .dropbook .quiet { padding: 4px 0; margin-right: 16px; font: inherit; }
 aside select { border: 0; background: none; color: var(--ink); }
@@ -1289,8 +1292,8 @@ body:has(.player) { padding-bottom: 64px; }
 
 /* Courses */
 .courses h2 { margin: 36px 0 4px; color: var(--soft); font: 15px/1.5 var(--sans); }
-.courses li a { display: grid; grid-template-columns: 96px 1fr auto; gap: 2px 16px; align-items: baseline; padding: 16px 0; border-top: 1px solid var(--line); font: 15px/1.5 var(--sans); text-decoration: none; }
-.courses li a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.courses .entry { display: grid; grid-template-columns: 96px 1fr auto; gap: 2px 16px; align-items: baseline; padding: 16px 0; border-top: 1px solid var(--line); font: 15px/1.5 var(--sans); text-decoration: none; }
+.courses .entry:hover strong { text-decoration: underline; text-underline-offset: 3px; }
 .courses strong { font: 500 20px/1.3 var(--serif); }
 .courses :is(.code, .what, .time) { color: var(--soft); }
 .courses .code { font-variant-numeric: tabular-nums; }
@@ -1298,6 +1301,13 @@ body:has(.player) { padding-bottom: 64px; }
 .courses .what { grid-column: 2 / -1; grid-row: 2; }
 .courses .time { grid-column: 3; grid-row: 1; }
 .courses progress { grid-column: 2 / -1; margin-top: 6px; }
+.held { display: grid; grid-template-columns: 96px auto 1fr; gap: 2px 16px; padding-bottom: 16px; color: var(--soft); font: 15px/1.5 var(--sans); }
+.held:first-child { padding-top: 16px; border-top: 1px solid var(--line); }
+.entry + .held { margin-top: -6px; }
+.held ul { display: flex; flex-wrap: wrap; gap: 4px 20px; min-width: 0; }
+.held li { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.held a { color: var(--ink); overflow-wrap: anywhere; text-decoration: none; }
+.held a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .leaf { display: grid; place-items: center; width: 140px; height: 200px; border: 1px solid var(--line); background: var(--raised); color: var(--ink); font: 500 18px/1.3 var(--serif); }
 
 /* Narrow windows */
@@ -1306,9 +1316,12 @@ body:has(.player) { padding-bottom: 64px; }
   .strip > a + a { display: none; }
   .places { flex-wrap: wrap; gap: 8px 20px; }
   .places a { white-space: nowrap; }
-  .courses li a { grid-template-columns: 1fr auto; }
-  .courses li :is(strong, .what, progress) { grid-column: 1 / -1; grid-row: auto; }
-  .courses li .time { grid-column: 2; }
+  .courses .entry { grid-template-columns: 1fr auto; }
+  .courses .entry :is(strong, .what, progress) { grid-column: 1 / -1; grid-row: auto; }
+  .courses .entry .time { grid-column: 2; }
+  .held { grid-template-columns: auto 1fr; }
+  .held .code { grid-column: 1 / -1; }
+  .held .code:empty { display: none; }
 }
 
 /* A book on its way to the shelf */
@@ -1316,11 +1329,15 @@ body:has(.player) { padding-bottom: 64px; }
 .bring a { color: var(--ink); text-underline-offset: 3px; }
 .decks { font: 15px/1.5 var(--sans); }
 .decks .importing { margin: 0 0 16px; }
-.decks :is(input:not([type="checkbox"]), select) { min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); font: inherit; }
+:is(.decks, .move) :is(input:not([type="checkbox"]), select) { min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); font: inherit; }
 .decks input[type="checkbox"] { accent-color: var(--plum); }
-.decks .course { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; margin-bottom: 24px; }
+:is(.decks, .move) .course { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; margin-bottom: 24px; }
 .decks .course select { margin-left: 4px; }
-.decks .year { width: 88px; }
+.move > label, .move .course label { display: block; flex: 1 0 100%; margin: 4px 0; }
+.move :is(label input, label select) { display: block; width: 100%; margin-top: 2px; }
+.move .course { margin: 8px 0 4px; }
+.move .course > input { flex: 1 1 100px; }
+:is(.decks, .move) .year { width: 88px; }
 .decks section { padding: 16px 0; border-top: 1px solid var(--line); }
 .decks section > p { margin-top: 8px; color: var(--soft); }
 .decks .head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }

@@ -1,31 +1,32 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { Deck, SlideCourse } from "../../../server/types";
+  import CoursePick, { key, meant, unpicked } from "./CoursePick.svelte";
   import { tr } from "./lang";
   import { app, go } from "./state.svelte";
 
-  /** Decks of slides, from when they're dropped on Courses until they're chapters of one. With "adding", they're looked over here. */
+  /** Decks of slides, from when they're dropped on Courses until they're in one. With "adding", they're looked over here. */
   let { adding }: { adding: boolean } = $props();
   type Part = { title: string; slides: Deck["slides"] };
-  interface Row { deck: Deck; parts: Part[]; name: string; chapter: string; keep: number[]; touched: boolean }
+  interface Row { deck: Deck; parts: Part[]; name: string; replaces: string; keep: number[]; touched: boolean }
 
   let input: HTMLInputElement, pdfs: HTMLInputElement;
   let rows = $state<Row[]>([]), courses = $state.raw<SlideCourse[]>([]), loaded = $state(false);
   let working = $state(""), problems = $state<string[]>([]), over = $state(false), busy = $state(false);
   let sending: AbortController | undefined, wanting = "";
-  const now = new Date();
-  let to = $state(""), code = $state(""), season = $state(now.getMonth() < 5 ? "Spring" : now.getMonth() < 7 ? "Summer" : "Fall"), year = $state(now.getFullYear());
+  let picked = $state(unpicked());
 
   const natural = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
   const stem = (name: string) => name.replace(/\.[a-z]+$/i, "").replace(/\s*\(\d+\)$/, "").replace(/[_\s]+/g, " ").trim();
+  /** A deck's name without its course's, which it's listed under. */
+  const bare = (name: string, code: string) => { const at = [...name].findIndex((_, i) => name.slice(0, i + 1).replace(/[^a-z0-9]/gi, "").toLowerCase() === code.replace(/[^a-z0-9]/gi, "").toLowerCase()); return (at >= 0 && /^[^\p{L}\p{N}]/u.test(name.slice(at + 1)) && name.slice(at + 1).replace(/^[^\p{L}\p{N}]+/u, "")) || name; };
   const same = (a: string, b: string) => stem(a).toLowerCase() === stem(b).toLowerCase();
-  const key = (c: { code: string; term: string }) => `${c.code}, ${c.term}`;
-  const course = $derived(courses.find((c) => key(c) === to) ?? courses.find((c) => !to && c.code.toLowerCase() === code.trim().toLowerCase() && c.term === `${season} ${year}`));
+  const into = $derived(meant(picked, courses)), course = $derived(into && courses.find((c) => key(c) === key(into)));
   const chosen = $derived(rows.filter((r) => r.keep.length)), slides = $derived(chosen.reduce((n, r) => n + r.keep.length, 0));
 
   /** The slides that are in the course already, or in a deck above this one. */
   function repeated(row: Row): Set<number> {
-    const had = new Set(course?.chapters.filter((c) => c.id !== row.chapter && !rows.some((r) => r !== row && r.chapter === c.id)).flatMap((c) => c.keys));
+    const had = new Set(course?.decks.filter((c) => !rows.some((r) => r.replaces === c.id)).flatMap((c) => c.keys));
     for (const r of rows) { if (r === row) break; for (const s of r.deck.slides) if (s.key) had.add(s.key); }
     const seen = new Set<string>(), out = new Set<number>();
     for (const s of row.deck.slides) { if (s.key && had.has(s.key) || seen.has(s.same)) out.add(s.n); seen.add(s.same); }
@@ -33,32 +34,32 @@
   }
   /** What to take unless you say otherwise: a slide that's hidden, was there before, or was left out of the older version is not. */
   function usual(row: Row): number[] {
-    const again = repeated(row), left = new Set(course?.chapters.find((c) => c.id === row.chapter)?.left);
+    const again = repeated(row), left = new Set(course?.decks.find((c) => c.id === row.replaces)?.left);
     return row.deck.slides.filter((s) => !s.hidden && !again.has(s.n) && !(s.key && left.has(s.key))).map((s) => s.n);
   }
-  /** After the course or the decks changed: which chapter each deck replaces, and its slides. */
-  function settle(chapters = true) {
-    if (chapters) for (const r of rows) {
-      const old = course?.chapters.find((c) => same(c.file, r.deck.name) && !rows.some((o) => o !== r && o.chapter === c.id));
-      r.chapter = old?.id ?? "";
-      if (old) r.name = old.title;
+  /** After the course or the decks changed: which deck each one replaces, and its slides. */
+  function settle(anew = true) {
+    if (anew) for (const r of rows) {
+      const old = course?.decks.find((c) => same(c.file, r.deck.name) && !rows.some((o) => o !== r && o.replaces === c.id));
+      r.replaces = old?.id ?? "";
+      if (old) r.name = old.title; else if (into) r.name = bare(r.name, into.code);
     }
     for (const r of rows) if (!r.touched) r.keep = usual(r);
   }
   function enter(deck: Deck) {
     const parts: Part[] = [];
     for (const s of deck.slides) { const last = parts.at(-1); if (last?.title === s.part) last.slides.push(s); else parts.push({ title: s.part, slides: [s] }); }
-    rows = [...rows, { deck, parts, name: stem(deck.name), chapter: "", keep: [], touched: false }].sort((a, b) => natural(stem(a.deck.name), stem(b.deck.name)));
+    rows = [...rows, { deck, parts, name: stem(deck.name), replaces: "", keep: [], touched: false }].sort((a, b) => natural(stem(a.deck.name), stem(b.deck.name)));
   }
   /** Which course the decks say they're for. */
   function guess() {
     const said = rows.map((r) => `${r.deck.name} ${r.deck.slides[0]?.title} ${r.deck.slides[0]?.text}`).join("\n"), flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
     const found = courses.find((c) => flat(said).includes(flat(c.code)));
-    if (found) to = key(found);
+    if (found) picked.to = key(found);
     else {
-      to = ""; code ||= /\b[A-Z]{2,5}[ -]?\d{3,4}\b/.exec(said)?.[0] ?? "";
+      picked.to = ""; picked.code ||= /\b[A-Z]{2,5}[ -]?\d{3,4}\b/.exec(said)?.[0] ?? "";
       const term = /\b(Spring|Summer|Fall)\s+(20\d\d)\b/i.exec(said);
-      if (term) { season = term[1]![0]!.toUpperCase() + term[1]!.slice(1).toLowerCase(); year = Number(term[2]); }
+      if (term) { picked.season = term[1]![0]!.toUpperCase() + term[1]!.slice(1).toLowerCase(); picked.year = Number(term[2]); }
     }
   }
 
@@ -128,19 +129,19 @@
     await Promise.all(gone.map((r) => fetch(`/api/slides/${r.deck.id}`, { method: "DELETE" }).catch(() => { /* it goes in a week */ })));
     if (!rows.length && adding) location.replace("#/courses");
   }
-  const named = $derived(!!course || !!code.trim() && year >= 2000 && year <= 2099);
   async function add() {
-    if (busy || working || !chosen.length || !named || chosen.some((r) => !r.name.trim())) return;
+    if (busy || working || !chosen.length || !into || chosen.some((r) => !r.name.trim())) return;
     busy = true; problems = [];
     try {
-      const r = await fetch("/api/slides/add", { method: "PUT", body: JSON.stringify({ code: course?.code ?? code.trim(), term: course?.term ?? `${season} ${year}`, decks: chosen.map((r) => ({ id: r.deck.id, name: r.name, chapter: r.chapter || null, keep: r.keep })) }) });
+      const r = await fetch("/api/slides/add", { method: "PUT", body: JSON.stringify({ ...into, decks: chosen.map((r) => ({ id: r.deck.id, name: r.name, replaces: r.replaces || null, keep: r.keep })) }) });
       if (r.status === 409) { await load(); problems = [tr`This course or these decks were changed in another tab. Look them over, then try again.`]; return; }
       if (!r.ok) throw new Error();
-      const { id, start } = await r.json();
+      const { ids } = await r.json() as { ids: string[] };
       const left = rows.filter((r) => !chosen.includes(r));
       rows = [];
       await Promise.all(left.map((r) => fetch(`/api/slides/${r.deck.id}`, { method: "DELETE" }).catch(() => { /* it goes in a week */ })));
-      location.replace(`#/${id}/${start}`);
+      if (ids.length > 1) await app.loadShelf();
+      location.replace(ids.length === 1 ? `#/${ids[0]}` : "#/courses");
     } catch { problems = [tr`This couldn’t be added. Check that Superbooks is running, then try again.`]; }
     finally { busy = false; }
   }
@@ -161,7 +162,6 @@
     e.preventDefault();
     input.click();
   }
-  const SEASONS: Record<string, string> = { Spring: tr`Spring`, Summer: tr`Summer`, Fall: tr`Fall` };
 </script>
 
 <svelte:window onkeydown={keys}
@@ -189,24 +189,17 @@
   {#if loaded && !working}<p class="none">{tr`Drop PowerPoint decks here, or choose them:`} <button class="quiet" onclick={() => input.click()}>{tr`Add slides`}</button></p>{/if}
 {:else}
   <form class="decks" onsubmit={(e) => { e.preventDefault(); void add(); }}>
-    <div class="course">
-      <label>{tr`Course`} <select bind:value={to} onchange={() => settle()}>{#each courses as c (key(c))}<option value={key(c)}>{key(c)}</option>{/each}<option value="">{tr`New course`}</option></select></label>
-      {#if !to}
-        <input aria-label={tr`Course code`} placeholder={tr`Course code`} maxlength="40" bind:value={code} onchange={() => settle()} />
-        <select aria-label={tr`Season`} bind:value={season} onchange={() => settle()}>{#each Object.entries(SEASONS) as [s, name] (s)}<option value={s}>{name}</option>{/each}</select>
-        <input class="year" type="number" min="2000" max="2099" aria-label={tr`Year`} bind:value={year} onchange={() => settle()} />
-      {/if}
-    </div>
+    <CoursePick {courses} bind:picked onchange={() => settle()} />
     {@render told()}
     {#each rows as row (row.deck.id)}
       {const again = $derived(repeated(row))}{const lacking = $derived(row.deck.slides.filter((s) => s.lacks && !s.page && row.keep.includes(s.n)).length)}
       <section aria-label={row.deck.name}>
         <div class="head">
-          <input aria-label={tr`Chapter name`} maxlength="200" bind:value={row.name} />
-          {#if course?.chapters.length}<select aria-label={tr`Where it goes`} bind:value={row.chapter} onchange={() => { row.touched = false; settle(false); }}><option value="">{tr`New chapter`}</option>{#each course.chapters as c (c.id)}<option value={c.id} disabled={rows.some((r) => r !== row && r.chapter === c.id)}>{tr`Replace “${c.title}”`}</option>{/each}</select>{/if}
+          <input aria-label={tr`Deck name`} maxlength="200" bind:value={row.name} />
+          {#if course?.decks.length}<select aria-label={tr`Where it goes`} bind:value={row.replaces} onchange={() => { row.touched = false; settle(false); }}><option value="">{tr`New deck`}</option>{#each course.decks as c (c.id)}<option value={c.id} disabled={rows.some((r) => r !== row && r.replaces === c.id)}>{tr`Replace “${c.title}”`}</option>{/each}</select>{/if}
           <button type="button" class="quiet" aria-label={tr`Discard ${row.deck.name}`} onclick={() => drop([row])}>{tr`Discard`}</button>
         </div>
-        {#if row.chapter}<p>{tr`Your notes and highlights stay with the slides that are still in it.`}</p>{/if}
+        {#if row.replaces}<p>{tr`Your notes and highlights stay with the slides that are still in it.`}</p>{/if}
         {#if row.deck.slides.length > 1 && again.size === row.deck.slides.length}<p>{tr`Every slide of this deck is in another one, or in the course already.`}</p>{/if}
         {#if lacking}<p>{lacking === 1 ? tr`1 slide has a drawing that can’t be read from the deck. To see it, export the deck as a PDF and add that too.` : tr`${lacking} slides have drawings that can’t be read from the deck. To see them, export the deck as a PDF and add that too.`} <button type="button" class="quiet" onclick={() => { wanting = row.deck.id; pdfs.click(); }}>{tr`Add its PDF`}</button></p>{/if}
         <details open={rows.length === 1}>
@@ -226,7 +219,7 @@
       </section>
     {/each}
     <div class="end">
-      <button class="button" title="⌘↵" disabled={busy || !!working || !chosen.length || !named || chosen.some((r) => !r.name.trim())}>{slides === 1 ? tr`Add 1 slide` : tr`Add ${slides} slides`}</button>
+      <button class="button" title="⌘↵" disabled={busy || !!working || !chosen.length || !into || chosen.some((r) => !r.name.trim())}>{slides === 1 ? tr`Add 1 slide` : tr`Add ${slides} slides`}</button>
       <button type="button" class="quiet" disabled={!!working} onclick={() => input.click()}>{tr`Add another deck`}</button>
       <button type="button" class="quiet" onclick={() => drop(rows)}>{rows.length === 1 ? tr`Discard` : tr`Discard all`}</button>
     </div>

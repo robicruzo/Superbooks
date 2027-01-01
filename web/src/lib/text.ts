@@ -188,7 +188,7 @@ export function search(book: Book, saved: { highlights: Highlight[]; notes: Reco
     }
   }
   for (const c of book.chapters) for (const s of c.sections) {
-    const where = `${c.label || c.title}${s.title !== c.title ? `, ${s.title}` : ""}`;
+    const where = book.slides ? s.title : `${c.label || c.title}${s.title !== c.title ? `, ${s.title}` : ""}`;
     add(s.title, { section: s.id, block: "", where, kind: "book" });
     for (const [id, t] of texts(s)) add(t, { section: s.id, block: id, where, kind: "book" });
   }

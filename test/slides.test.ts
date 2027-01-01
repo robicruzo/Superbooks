@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
@@ -48,8 +48,10 @@ const start = () => { app = serve(0, home); base = `http://127.0.0.1:${app.serve
 const get = async (path: string) => (await fetch(base + path)).json() as any;
 const put = (path: string, body?: unknown) => fetch(base + path, { method: "PUT", body: JSON.stringify(body ?? {}) });
 const send = async (file: Blob, name = "Week 1.pptx") => (await fetch(`${base}/api/slides?name=${encodeURIComponent(name)}`, { method: "PUT", body: file })).json() as Promise<{ deck: Deck; problem?: string }>;
-const order = (deck: Deck, { chapter = null as string | null, keep = deck.slides.map((s) => s.n), name = "Week 1", code = "TEST 101", term = "Fall 2026" } = {}) => ({ code, term, decks: [{ id: deck.id, name, chapter, keep }] });
-const add = async (o: unknown) => { const r = await put("/api/slides/add", o); return { status: r.status, ...(await r.json() as { id: string; start: string }) }; };
+const order = (deck: Deck, { replaces = null as string | null, keep = deck.slides.map((s) => s.n), name = "Week 1", code = "TEST 101", term = "Fall 2026" } = {}) => ({ code, term, decks: [{ id: deck.id, name, replaces, keep }] });
+const add = async (o: unknown) => { const r = await put("/api/slides/add", o); return { status: r.status, ...(await r.json() as { ids: string[] }) }; };
+/** Adds one deck, and says what it's called. */
+const enter = async (o: unknown) => (await add(o)).ids[0]!;
 const words = (b: any): string => (b.r ?? []).map(([t]: string[]) => t).join("");
 const blocks = (b: Book) => b.chapters.flatMap((c) => c.sections.flatMap((s) => s.blocks.map((x) => ({ ...x, section: s.id })))) as any[];
 const find = (b: Book, text: string) => blocks(b).find((x) => words(x).includes(text));
@@ -69,17 +71,18 @@ afterEach(async () => {
 });
 afterAll(async () => { await app.stop(); rmSync(home, { recursive: true }); });
 
-test("turns a deck into a chapter, by topic", async () => {
+test("puts a deck in its course, by topic", async () => {
   const { deck } = await send(await pptx(FULL));
   expect(deck.slides.map((s) => [s.n, s.part, s.hidden])).toEqual([[1, "Sorting", false], [2, "Sorting", false], [3, "Searching", false], [4, "Searching", true]]);      // too short for a section of its own
   // Nothing is in the course before it's told to.
   expect((await get("/api/books")).length).toBe(0);
   expect((await get("/api/slides")).decks.map((d: Deck) => d.name)).toEqual(["Week 1.pptx"]);
   const said = await add(order(deck, { keep: [1, 2, 3] }));
-  expect(said).toMatchObject({ status: 200, id: "slides-test-101-fall-2026", start: "week-1.sorting" });
-  const b = await get(`/api/books/${said.id}`) as Book;
-  expect(b).toMatchObject({ title: "TEST 101 Lecture slides", course: { code: "TEST 101", term: "Fall 2026" }, slides: true });
-  expect(b.chapters.map((c) => [c.title, c.sections.map((s) => s.title)])).toEqual([["Week 1", ["Sorting", "Searching"]]]);
+  expect(said).toEqual({ status: 200, ids: ["slides-test-101-week-1"] });
+  const b = await get(`/api/books/${said.ids[0]}`) as Book;
+  expect(b).toMatchObject({ title: "Week 1", author: "TEST 101", course: { code: "TEST 101", term: "Fall 2026" }, slides: true });
+  expect(b.chapters.map((c) => [c.title, c.sections.map((s) => s.id)])).toEqual([["Week 1", ["deck.sorting", "deck.searching"]]]);
+  expect(await get("/api/books")).toMatchObject([{ id: b.id, slides: true, course: { code: "TEST 101" } }]);
   expect(find(b, "Compare two").mk).toBe("•");
   expect(blocks(b).find((x) => x.t === "code")).toMatchObject({ r: [["for i in range(3):\n    print(i)", expect.any(String)]] });
   expect(blocks(b).find((x) => x.t === "box")).toMatchObject({ title: "Speaker notes", blocks: [{ r: [["Ask them to guess first.", ""]] }] });
@@ -93,51 +96,87 @@ test("turns a deck into a chapter, by topic", async () => {
 });
 
 test("a newer version keeps notes and highlights, also on what moved and was reworded", async () => {
-  const { id } = await add(order((await send(await pptx(FULL))).deck, { keep: [1, 2, 3] }));
+  const id = await enter(order((await send(await pptx(FULL))).deck, { keep: [1, 2, 3] }));
   const old = await get(`/api/books/${id}`) as Book, kept = find(old, "Many words"), gone = find(old, "Swap them");
   for (const [h, b] of [["a", kept], ["b", gone]] as const) expect((await put(`/api/highlights/${id}/${h}`, { id: h, section: b.section, spans: [{ b: b.id, s: 0, e: 4, q: words(b).slice(0, 4) }], color: "yellow", note: "", created: 1 })).status).toBe(200);
-  await put(`/api/notes/${id}/week-1`, { body: "Mine" });
+  await put(`/api/notes/${id}/deck`, { body: "Mine" });
   // Searching comes first now and says a little more, and a bullet is gone.
   const newer: Slide[] = [{ ...FULL[2], body: FULL[2]!.body!.replace("Many words", "Many more words") }, { ...FULL[0], body: bullet("Compare two at a time") + para(LONG) }, FULL[1]!];
   const { deck } = await send(await pptx(newer));
-  expect((await get("/api/slides")).courses).toMatchObject([{ code: "TEST 101", book: id, chapters: [{ id: "week-1", file: "Week 1.pptx" }] }]);
-  expect((await add(order(deck, { chapter: "week-1" }))).id).toBe(id);
+  expect((await get("/api/slides")).courses).toMatchObject([{ code: "TEST 101", decks: [{ id, file: "Week 1.pptx" }] }]);
+  expect(await enter(order(deck, { replaces: id }))).toBe(id);
   const b = await get(`/api/books/${id}`) as Book, saved = await get(`/api/saved/${id}`);
   expect(b.chapters.length).toBe(1);
   expect(b.chapters[0]!.sections.map((s) => s.title)).toEqual(["Searching", "Sorting"]);
   expect(find(b, "Many more").id).toBe(kept.id);
-  expect(saved.notes).toEqual({ "week-1": "Mine" });
+  expect(saved.notes).toEqual({ deck: "Mine" });
   expect(saved.highlights.map((h: any) => h.id).sort()).toEqual(["a", "b"]);
   expect(saved.highlights.find((h: any) => h.id === "a").section).toBe(find(b, "Many more").section);
   expect(blocks(b).some((x) => x.id === gone.id)).toBe(false);
   expect(new Set(blocks(b).map((x) => x.id)).size).toBe(blocks(b).length);
 });
 
-test("a second deck becomes the next chapter, and its slides are known again", async () => {
-  const one = (await send(await pptx(FULL))).deck, { id } = await add(order(one, { keep: [1, 2] }));
-  const two = (await send(await pptx([FULL[0]!, { title: "Trees", body: para(LONG) }]), "Week 2.pptx")).deck;
-  const [course] = (await get("/api/slides")).courses;
-  expect(course.chapters[0].keys).toContain(two.slides[0]!.key);
-  expect(course.chapters[0].keys).not.toContain(two.slides[1]!.key);
-  expect(course.chapters[0].left).toContain(one.slides[2]!.key);
-  await add(order(two, { name: "Week 2", keep: [2] }));
-  expect((await get(`/api/books/${id}`)).chapters.map((c: any) => [c.label, c.title])).toEqual([["1", "Week 1"], ["2", "Week 2"]]);
+/** A primer, as it's imported. */
+const primer = (id: string, code: string) => { mkdirSync(join(home, "books", id)); writeFileSync(join(home, "books", id, "book.json"), JSON.stringify({ id, title: "A primer", author: code, edition: "", course: { code, term: "Fall 2026" }, pageOffset: 0, chapters: [{ id: "one", label: "1", title: "One", part: null, epigraph: null, sections: [{ id: "one.a", title: "A", page: 1, blocks: [{ id: "one.p.1", t: "p", page: 1, r: [["Words.", ""]] }] }] }], answers: {}, answersIntro: [] })); };
+
+test("decks stand beside the primer in their course, each by itself", async () => {
+  primer("test101", "TEST 101"); primer("other", "TEST 102");
+  const one = (await send(await pptx(FULL))).deck, two = (await send(await pptx([FULL[0]!, { title: "Trees", body: para(LONG) }]), "Week 2.pptx")).deck;
+  // Together, and with the course as it's written there already.
+  const { ids } = await add({ code: " test 101", term: "Fall 2026", decks: [{ id: one.id, name: "Week 1", replaces: null, keep: [1, 2] }, { id: two.id, name: "Week 2: Trees", replaces: null, keep: [2] }] });
+  expect(ids).toEqual(["slides-test-101-week-1", "slides-test-101-week-2-trees"]);
+  const courses = (await get("/api/slides")).courses, { decks } = courses.find((c: any) => c.code === "TEST 101");
+  expect(courses.map((c: any) => [c.code, c.decks.length]).sort()).toEqual([["TEST 101", 2], ["TEST 102", 0]]);
+  expect(decks[0].keys).toContain(two.slides[0]!.key);
+  expect(decks[0].keys).not.toContain(two.slides[1]!.key);
+  expect(decks[0].left).toContain(one.slides[2]!.key);
+  const beside = [{ id: ids[0], title: "Week 1", slides: true }, { id: ids[1], title: "Week 2: Trees", slides: true }, { id: "test101", title: "A primer" }];
+  for (const id of ["test101", ids[0]]) expect(await get(`/api/course/${id}`)).toEqual(beside);
+  // Each has notes of its own, and one that's deleted takes only those with it.
+  for (const id of ids) await put(`/api/notes/${id}/deck`, { body: `On ${id}` });
+  expect((await get("/api/find?q=topic")).books.map((b: any) => [b.title, b.author]).sort()).toEqual([["Week 1", "TEST 101"], ["Week 2: Trees", "TEST 101"]]);
+  const { trash } = await (await fetch(`${base}/api/books/${ids[0]}`, { method: "DELETE" })).json() as { trash: string };
+  expect((await get("/api/course/test101")).map((b: any) => b.id)).toEqual([ids[1], "test101"]);
+  expect((await get(`/api/saved/${ids[1]}`)).notes).toEqual({ deck: `On ${ids[1]}` });
+  await put("/api/books", { restore: trash });
+  expect((await get(`/api/saved/${ids[0]}`)).notes).toEqual({ deck: `On ${ids[0]}` });
+  // Without the primer they're still there.
+  await fetch(`${base}/api/books/test101`, { method: "DELETE" });
+  expect((await get(`/api/course/${ids[0]}`)).map((b: any) => b.id)).toEqual(ids);
+});
+
+test("a deck can be renamed and moved, and keeps what's in it", async () => {
+  primer("other", "TEST 102");
+  const id = await enter(order((await send(await pptx(FULL))).deck)), was = await get(`/api/books/${id}`) as Book;
+  await put(`/api/notes/${id}/deck`, { body: "Mine" });
+  expect((await put(`/api/books/${id}`, { title: " Sorting: an intro ", code: "test 102", term: "Fall 2026" })).status).toBe(200);
+  const now = await get(`/api/books/${id}`) as Book;
+  expect(now).toMatchObject({ title: "Sorting: an intro", author: "TEST 102", edition: "TEST 102, Fall 2026", course: { code: "TEST 102", term: "Fall 2026" } });
+  expect(now.chapters[0]).toEqual({ ...was.chapters[0]!, title: "Sorting: an intro" });
+  expect((await get(`/api/saved/${id}`)).notes).toEqual({ deck: "Mine" });
+  expect((await get("/api/course/other")).map((b: any) => b.id)).toEqual(["other", id]);
+  // A newer version can't take its place in the course it has left.
+  const { deck } = await send(await pptx(FULL));
+  expect((await add(order(deck, { replaces: id }))).status).toBe(409);
+  expect((await add(order(deck, { replaces: id, code: "TEST 102" }))).status).toBe(200);
+  for (const bad of [{ title: " ", code: "A", term: "Fall 2026" }, { title: "A", code: "", term: "Fall 2026" }, { title: "A", code: "A", term: "Winter 2026" }, null]) expect((await put(`/api/books/${id}`, bad)).status).toBe(400);
+  for (const not of ["other", "nowhere"]) expect((await put(`/api/books/${not}`, { title: "A", code: "A", term: "Fall 2026" })).status).toBe(404);
 });
 
 test("a drawn slide is shown by its picture from a PDF, and says so without one", async () => {
   const drawn = [FULL[0]!, { title: "A tree", body: para(LONG), more: line.repeat(6) }];
   const plain = (await send(await pptx(drawn))).deck;
   expect(plain.slides.map((s) => s.lacks)).toEqual([false, true]);
-  const first = await add(order(plain));
-  expect(find(await get(`/api/books/${first.id}`), "The drawing on this slide isn’t here.")).toBeTruthy();
+  const first = await enter(order(plain));
+  expect(find(await get(`/api/books/${first}`), "The drawing on this slide isn’t here.")).toBeTruthy();
   const { deck } = await send(await pptx(drawn));
   const page = (n: number | string, body: Uint8Array) => fetch(`${base}/api/slides/${deck.id}/page/${n}`, { method: "PUT", body });
   expect((await page(1, png(10))).status).toBe(200);
   expect((await page(2, png(20))).status).toBe(200);
   expect((await page(3, png(30))).status).toBe(400);
   expect((await page(1, Buffer.from("not a picture"))).status).toBe(400);
-  await add(order(deck, { chapter: "week-1" }));
-  const b = await get(`/api/books/${first.id}`) as Book, figs = blocks(b).filter((x) => x.slide);
+  await add(order(deck, { replaces: first }));
+  const b = await get(`/api/books/${first}`) as Book, figs = blocks(b).filter((x) => x.slide);
   expect(figs.map((f) => [f.slide, !!f.shut])).toEqual([[1, true], [2, false]]);
   expect(find(b, "isn’t here")).toBeUndefined();
 });
@@ -159,10 +198,10 @@ test("says why a file can't be read, and keeps nothing of it", async () => {
 test("refuses an order that doesn't hold together", async () => {
   const { deck } = await send(await pptx(FULL));
   for (const bad of [order(deck, { term: "Winter 2026" }), order(deck, { code: " " }), order(deck, { keep: [] }), order(deck, { name: "" }), { ...order(deck), decks: [] }]) expect((await put("/api/slides/add", bad)).status).toBe(400);
-  expect((await put("/api/slides/add", order(deck, { chapter: "nowhere" }))).status).toBe(409);
+  expect((await put("/api/slides/add", order(deck, { replaces: "nowhere" }))).status).toBe(409);
   expect((await put("/api/slides/add", order({ ...deck, id: "slides-gone" }))).status).toBe(409);
   expect((await fetch(`${base}/api/slides/${deck.id}/fig/..%2Fdeck.json`)).status).not.toBe(200);
-  expect(existsSync(join(home, "books", "slides-test-101-fall-2026"))).toBe(false);
+  expect(readdirSync(join(home, "books"))).toEqual([]);
 });
 
 test("a deck that waits is still there after a restart", async () => {

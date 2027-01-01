@@ -180,9 +180,9 @@ class Tabs {
   async behind(path: string, said: string) {
     const id = path.split("/")[0]!;
     if (this.get(id)) return;
-    const all: { id: string; title: string }[] = id.startsWith("article-") ? app.articles ?? [] : app.shelf ?? await fetch("/api/books").then((r) => r.json()).catch(() => []);
-    const title = all.find((b) => b.id === id)?.title ?? said;
-    if (!this.get(id)) this.set((list) => [...list, { id, title: id.startsWith("article-") ? title : title.split(":")[0]!, path }]);
+    const all: { id: string; title: string; slides?: true }[] = id.startsWith("article-") ? app.articles ?? [] : app.shelf ?? await fetch("/api/books").then((r) => r.json()).catch(() => []);
+    const book = all.find((b) => b.id === id), title = book?.title ?? said;
+    if (!this.get(id)) this.set((list) => [...list, { id, title: id.startsWith("article-") || book?.slides ? title : title.split(":")[0]!, path }]);
   }
   /** ⌘-click or a click of the wheel on a link to another book. ⌥-click opens any link in the other half. */
   click = (e: MouseEvent) => {

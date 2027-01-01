@@ -11,7 +11,7 @@ import { isbnIn, lookUpBook } from "./isbn";
 import { sameBook } from "./same";
 import { Epubs, KINDS as BLOCKS } from "./epubs";
 import { problemOf } from "./python";
-import { places, Slides, validOrder } from "./slides";
+import { places, Slides, validOrder, validPlace } from "./slides";
 import { equation } from "./math";
 import { Notes, relink, settle, type Settled } from "./notes";
 import { marked } from "./marks";
@@ -25,7 +25,7 @@ import { sameTag, Store } from "./store";
 import { Trash } from "./trash";
 import { Silent, validSaying, validVoice, Voice } from "./voice";
 import { zip } from "./zip";
-import type { ArticleSummary, Book, BookSummary, CalibreBook, Graph, Highlight, Imported, Reading } from "./types";
+import type { ArticleSummary, Book, BookSummary, CalibreBook, Graph, Highlight, Imported, InCourse, Reading, SlideCourse } from "./types";
 import type { Word } from "./words";
 
 export const defaultHome = () => process.env.SUPERBOOKS_HOME ?? join(homedir(), ".superbooks");
@@ -192,7 +192,7 @@ export function serve(port: number, home = defaultHome()) {
       const saved = store.saved(id);
       out.push({ id, title: b.title, author: b.author, edition: b.edition, sections: ids.size,
         done: saved.done.filter((s) => ids.has(s)).length, last: saved.last, reference: b.reference, folder: folderOf(b, moved), star: stars.has(id), tags: tagged.get(id) ?? [],
-        course: b.course && { ...b.course, next: named(b, saved.last) ?? "" },
+        course: b.course && { ...b.course, next: named(b, saved.last) ?? "" }, slides: b.slides,
         programming: b.programming && { ...b.programming, next: named(b, saved.last) ?? "" },
         added: statSync(join(shelf, id)).birthtimeMs, read: read.get(id) ?? null,
         words: b.size.words, left: left(b.size, new Set(saved.done), saved.last, saved.at), paragraph: b.size.paragraph, time: spent.get(id) ?? nothing() });
@@ -265,13 +265,21 @@ export function serve(port: number, home = defaultHome()) {
       return req.method === "PUT" ? json({ problem }, 422) : json({ problem: "busy" });
     }
   }
+  const inCourses = async () => (await Promise.all((existsSync(shelf) ? readdirSync(shelf).sort() : []).map(about))).filter((b) => !!b?.course) as Outline[];
+  type Course = NonNullable<Book["course"]>;
+  const inSame = (a: Course, b: Course) => a.term === b.term && a.code.toLowerCase() === b.code.toLowerCase();
+  /** A course as it's written where there is something in it already. */
+  const theirs = (all: Outline[], { code, term }: Course): Course => all.find((b) => inSame(b.course!, { code: code.trim(), term }))?.course ?? { code: code.trim(), term };
   /** Decks of slides from when they're chosen until they're in a course. */
   async function decks(req: Request, id: string, item: string, name: string, params: URLSearchParams): Promise<Response> {
     const missing = () => json({ error: "Not found" }, 404), { method } = req;
-    const books = async () => (await Promise.all((existsSync(shelf) ? readdirSync(shelf) : []).map(about))).filter((b) => !!b?.course) as Outline[];
     if (!id && method === "GET") {
-      const all = new Map<string, ReturnType<typeof Slides.course>>();
-      for (const b of await books()) { const k = `${b.course!.code} ${b.course!.term}`; if (b.slides || !all.has(k)) all.set(k, Slides.course(b)); }
+      const all = new Map<string, SlideCourse>();
+      for (const b of await inCourses()) {
+        const { code, term } = b.course!, k = `${code} ${term}`.toLowerCase(), course = all.get(k) ?? { code, term, decks: [] };
+        all.set(k, course);
+        if (b.slides) course.decks.push({ id: b.id, title: b.title, ...b.chapters[0]!.deck! });
+      }
       return json({ decks: slides.list(), courses: [...all.values()] });
     }
     if (!id && method === "PUT") {
@@ -281,24 +289,19 @@ export function serve(port: number, home = defaultHome()) {
     if (id === "add" && method === "PUT") {
       const order = await req.json().catch(() => null);
       if (!validOrder(order)) return json({ error: "Bad request" }, 400);
-      order.code = order.code.trim();
-      const had = (await books()).find((b) => b.slides && b.course!.code.toLowerCase() === order.code.toLowerCase() && b.course!.term === order.term);
-      if (order.decks.some((d) => d.chapter && !had?.chapters.some((c) => c.id === d.chapter))) return json({ problem: "changed" }, 409);
-      let to = had?.id;
-      if (!to) {
-        const stem = `slides-${`${order.code} ${order.term}`.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`, taken = trash.names();
-        to = stem;
-        for (let n = 2; taken.has(to) || existsSync(join(shelf, to)); n++) to = `${stem}-${n}`;
-      }
+      const all = await inCourses(), course = theirs(all, order);
+      if (order.decks.some((d) => d.replaces && !all.some((b) => b.slides && b.id === d.replaces && inSame(b.course!, course)))) return json({ problem: "changed" }, 409);
+      const taken = trash.names(), to = order.decks.map((d) => {
+        const stem = `slides-${`${course.code} ${d.name}`.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 80).replace(/^-|-$/g, "")}`;
+        let id = d.replaces ?? stem;
+        if (!d.replaces) for (let n = 2; taken.has(id) || existsSync(join(shelf, id)); n++) id = `${stem}-${n}`;
+        taken.add(id);
+        return { id, home: join(shelf, id) };
+      });
       try {
-        const before = new Set(had?.chapters.map((c) => c.id)), replaced = order.decks.find((d) => d.chapter)?.chapter;
-        let start = "";
-        await slides.add({ ...order, code: had?.course!.code ?? order.code }, to, join(shelf, to), (b) => {
-          store.resettle(to, new Set(b.chapters.flatMap((c) => c.sections.map((s) => s.id))), places(b));
-          start = b.chapters.find((c) => (replaced ? c.id === replaced : !before.has(c.id)))?.sections[0]?.id ?? "";
-        });
-        open.delete(to); outlines.delete(to);
-        return json({ id: to, start });
+        await slides.add({ ...order, ...course }, to, (b) => store.resettle(b.id, new Set(b.chapters.flatMap((c) => c.sections.map((s) => s.id))), places(b)));
+        for (const { id } of to) { open.delete(id); outlines.delete(id); }
+        return json({ ids: to.map((t) => t.id) });
       } catch (e) { const problem = problemOf(e); if (problem === "broken") console.error("Slides:", e); return json({ problem }, problem === "gone" ? 409 : 500); }
     }
     if (!slides.has(id)) return missing();
@@ -364,7 +367,7 @@ export function serve(port: number, home = defaultHome()) {
     for (const id of [...existsSync(shelf) ? readdirSync(shelf).sort() : [], ...folder ? [] : articles.ids()]) {
       const b = await load(id, false);
       if (!b) continue;
-      const kept = b.article ? "Articles" : b.course ? `Courses/${b.course.term}` : b.programming ? "Programming" : folderOf(b, moved) ?? "";
+      const kept = b.article ? "Articles" : b.course ? `Courses/${b.course.term}${b.slides ? `/${b.course.code} slides` : ""}` : b.programming ? "Programming" : folderOf(b, moved) ?? "";
       if (folder && kept !== folder && !kept.startsWith(`${folder}/`)) continue;
       const saved = store.saved(id);
       if (what === "notes" && !hasNotes(saved)) continue;
@@ -385,7 +388,7 @@ export function serve(port: number, home = defaultHome()) {
       const done = new Set(store.saved(id).done);
       if (!b.reference && b.chapters.every((c) => c.sections.every((s) => s.extra || done.has(s.id)))) continue;
       const part = s.title === c.title ? "" : /^(\d+|[IVXLC]+)$/.test(s.title) ? `section ${s.title}` : s.title;
-      out.push({ id, title: b.title, site: b.paper ? `${documents.has(id) ? "Document" : "Paper"}, ${s.title.toLowerCase()}` : b.article && (b.article.site || "Article"), course: b.course?.code ?? b.programming?.about, section, block: block ?? "", where: b.article ? "" : [c.label || c.title, part].filter(Boolean).join(", ") });
+      out.push({ id, title: b.title, slides: b.slides, site: b.paper ? `${documents.has(id) ? "Document" : "Paper"}, ${s.title.toLowerCase()}` : b.article && (b.article.site || "Article"), course: b.course?.code ?? b.programming?.about, section, block: block ?? "", where: b.article ? "" : b.slides ? s.title : [c.label || c.title, part].filter(Boolean).join(", ") });
       if (out.length === most) break;
     }
     return out;
@@ -408,7 +411,7 @@ export function serve(port: number, home = defaultHome()) {
   /** The notes outside the books, and the books that have notes of their own. */
   async function vault() {
     const books: { id: string; title: string }[] = [];
-    for (const id of new Set(store.notes().map((n) => n.book))) { const b = await about(id); if (b) books.push({ id, title: b.article ? b.title : b.title.split(":")[0]! }); }
+    for (const id of new Set(store.notes().map((n) => n.book))) { const b = await about(id); if (b) books.push({ id, title: b.article || b.slides ? b.title : b.title.split(":")[0]! }); }
     return { ...notes.all(), books: books.sort((a, b) => a.title.localeCompare(b.title)) };
   }
   /** Makes, moves, pins or deletes a note or folder. */
@@ -530,6 +533,19 @@ export function serve(port: number, home = defaultHome()) {
     if (kind === "books" && !id && req.method === "PUT") {
       const back = trash.restore(shelf, (await req.json().catch(() => null) as any)?.restore);
       return back === "taken" ? json({ error: "Taken" }, 409) : back ? json(back) : json({ error: "Not found" }, 404);
+    }
+    if (kind === "books" && !item && req.method === "PUT") {      // only a deck can be renamed, or moved to another course
+      const to = await req.json().catch(() => null), b = /^[\w-]+$/.test(id) ? await about(id) : null;
+      if (!b?.slides) return json({ error: "No such deck" }, 404);
+      if (!validPlace(to)) return json({ error: "Bad request" }, 400);
+      try { await slides.place(join(shelf, id), { title: to.title.trim(), ...theirs((await inCourses()).filter((o) => o.id !== id), to) }); }
+      catch (e) { if (problemOf(e) === "gone") return json({ error: "No such deck" }, 404); throw e; }
+      open.delete(id); outlines.delete(id);
+      return json({ ok: true });
+    }
+    if (kind === "course" && id && req.method === "GET") {
+      const b = /^[\w-]+$/.test(id) ? await about(id) : null;
+      return json(b?.course ? (await inCourses()).filter((o) => inSame(o.course!, b.course!)).map(({ id, title, slides }): InCourse => ({ id, title, slides })) : []);
     }
     if (kind === "books" && !item && req.method === "DELETE") {
       const folders = allFolders(await summaries());

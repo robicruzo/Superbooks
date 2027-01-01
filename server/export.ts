@@ -17,7 +17,7 @@ export function exportMarkdown(book: Book, saved: Saved, only?: string, home = "
     if (only && ch.id !== only) continue;
     const part: string[] = [];
     const note = saved.notes[ch.id]?.trim();
-    if (note) part.push(`### ${ch.label.match(/^(Lesson|Essay|Selection) /)?.[1] ?? "Chapter"} notes`, "", note.replaceAll("](#/", `](${home}/#/`), "");
+    if (note) part.push(`### ${ch.label.match(/^(Lesson|Essay|Selection) /)?.[1] ?? (book.slides ? "Deck" : "Chapter")} notes`, "", note.replaceAll("](#/", `](${home}/#/`), "");
 
     for (const sec of ch.sections) {
       const order = new Map<string, number>();
@@ -141,7 +141,7 @@ export function bookMarkdown(book: Book): string {
   for (const c of book.chapters) {
     if (c.part && c.part !== part && c.part !== book.title.split(":")[0]) out.push(`*${c.part}*`, "");
     part = c.part;
-    if (!book.article) out.push(`## ${c.label && !c.title.startsWith(c.label) ? `${c.label}: ` : ""}${c.title}`, "");
+    if (!book.article && !book.slides) out.push(`## ${c.label && !c.title.startsWith(c.label) ? `${c.label}: ` : ""}${c.title}`, "");
     if (c.by) out.push(c.by, "");
     for (const e of c.epigraph ?? []) out.push(...`${text(e.q)}\n${text(e.by)}`.trim().split("\n").map((l) => `> ${l}  `), "");
     for (const s of c.sections) {

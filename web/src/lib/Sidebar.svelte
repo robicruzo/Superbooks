@@ -7,6 +7,7 @@
   import Bookmark from "./Bookmark.svelte";
   import BookTags from "./BookTags.svelte";
   import DeleteBook from "./DeleteBook.svelte";
+  import MoveDeck from "./MoveDeck.svelte";
   import Star from "./Star.svelte";
   import Tick from "./Tick.svelte";
   import { tabs } from "./tabs.svelte";
@@ -15,6 +16,9 @@
   const book = $derived(app.book!);
   const here = $derived(book.chapters.find((c) => current.startsWith(c.id + ".")));
   let nav: HTMLElement;
+  /** The course a deck is in goes by its primer. */
+  const primer = $derived(book.slides && app.course.find((b) => !b.slides));
+  const decks = $derived(book.course && !book.slides ? app.course.filter((b) => b.slides).sort((a, b) => a.title.localeCompare(b.title, "en", { numeric: true })) : []);
 
   $effect(() => {
     void current;
@@ -71,7 +75,7 @@
 
 <aside>
   <header>
-    {#if !app.preview}<div class="topline"><a class="back" href={book.article ? "#/articles" : book.course ? "#/courses" : book.programming ? "#/programming" : book.folder ? folderPath(book.folder) : "#/"}>{book.article ? tr`Articles` : book.course ? tr`Courses` : book.programming ? tr`Programming` : book.folder?.split("/").at(-1) ?? tr`Library`}</a>
+    {#if !app.preview}<div class="topline"><a class="back" href={primer ? `#/${primer.id}` : book.article ? "#/articles" : book.course ? "#/courses" : book.programming ? "#/programming" : book.folder ? folderPath(book.folder) : "#/"}>{primer ? book.course!.code : book.article ? tr`Articles` : book.course ? tr`Courses` : book.programming ? tr`Programming` : book.folder?.split("/").at(-1) ?? tr`Library`}</a>
       <span class="arrows">
         {#snippet arrow(way: "back" | "on", to: string | undefined, says: string, d: string)}
           <button disabled={!to} aria-label={says} title={says} onclick={() => tabs.step(way)}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path {d} fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
@@ -79,7 +83,7 @@
         {@render arrow("back", tabs.before, tabs.before ? tr`Back to ${named(tabs.before)}` : tr`Back`, "M13 8H3m4-4L3 8l4 4")}
         {@render arrow("on", tabs.after, tabs.after ? tr`Forward to ${named(tabs.after)}` : tr`Forward`, "M3 8h10M9 4l4 4-4 4")}
       </span></div>{/if}
-    {#if apart(book) || book.article || app.preview}<p class="book">{short(book)}</p>
+    {#if apart(book) || book.article || app.preview}<p class="book">{short(book)}</p>{#if book.slides && !primer}<p class="count">{book.edition}</p>{/if}
     {:else}<div class="named"><p class="book">{short(book)}</p><Star id={book.id} title={short(book)} on={app.saved.star} /></div>
     {#key book.id}<BookTags />{/key}{/if}
     {#if !book.reference && !book.article && !app.preview}<progress max={total} value={done} aria-label={tr`Sections complete`}></progress>
@@ -88,7 +92,7 @@
       {#if !book.reference && app.minutesLeft}<span>{tr`About ${lasting(app.minutesLeft, true)} left`}</span>{/if}
       {#if app.saved.time.seconds >= 60}<a href="#/time" title={tr`Your reading time`}>{tr`${lasting(app.saved.time.seconds / 60)} spent`}{usual ? tr`, about ${brief(usual / pace(app.saved.all, app.saved.time) * 60)} a paragraph` : ""}</a>{/if}
     </p>{/if}
-    <button class="find" onclick={onsearch}><span>{book.article ? tr`Search article and notes` : app.preview ? tr`Search this book` : tr`Search book and notes`}</span><kbd>/</kbd></button>
+    <button class="find" onclick={onsearch}><span>{book.article ? tr`Search article and notes` : app.preview ? tr`Search this book` : book.slides ? tr`Search deck and notes` : tr`Search book and notes`}</span><kbd>/</kbd></button>
     {#if onfocus}<button class="find" onclick={onfocus}><span>{tr`Read one sentence at a time`}</span><kbd>F</kbd></button>{/if}
     {#if onpresent}<button class="find" onclick={() => onpresent(true)}><span>{tr`Read the page full screen`}</span><kbd>D</kbd></button>
     <button class="find" onclick={() => onpresent(false)}><span>{tr`Read as slides`}</span><kbd>S</kbd></button>{/if}
@@ -101,7 +105,7 @@
     {/if}
   </header>
 
-  {#if marked.length}
+  {#if marked.length && !book.slides}
     <details class="bookmarks" open={shown} ontoggle={(e) => { shown = e.currentTarget.open; if (shown) localStorage.removeItem("bookmarks"); else localStorage.setItem("bookmarks", "closed"); }}>
       <summary>{tr`Bookmarks`} <span>{marked.length}</span></summary>
       <ul>{#each marked as c (c.id)}<li><a href="#/{book.id}/{c.sections[0]!.id}" title={c.title}>{number(c)} {c.title}</a></li>{/each}</ul>
@@ -113,13 +117,13 @@
       {#if i > 0 && c.part !== book.chapters[i - 1]!.part}
         <p class="part">{c.part ?? tr`Reference`}</p>
       {/if}
-      <div class="chapline"><a class={["chapter", { open: c === here }]} aria-current={c.sections.length === 1 && c.sections[0]!.id === current && !book.reference && c.sections[0]!.title === c.title ? "page" : undefined} href="#/{book.id}/{c.sections[0]!.id}">
+      {#if !book.slides}<div class="chapline"><a class={["chapter", { open: c === here }]} aria-current={c.sections.length === 1 && c.sections[0]!.id === current && !book.reference && c.sections[0]!.title === c.title ? "page" : undefined} href="#/{book.id}/{c.sections[0]!.id}">
         <span class="num">{number(c)}</span>
         <span>{c.title}</span>
         {#if whole(c) && count(c) >= whole(c)}<Tick />{:else if count(c)}<span class="n">{count(c)}/{whole(c)}</span>{/if}
-      </a>{#if !book.article && !app.preview}<Bookmark {c} open={c === here} />{/if}{@render takeout(c.title, c.sections.map((s) => s.id))}</div>
-      {#if c === here}
-        <ul>
+      </a>{#if !book.article && !app.preview}<Bookmark {c} open={c === here} />{/if}{@render takeout(c.title, c.sections.map((s) => s.id))}</div>{/if}
+      {#if c === here || book.slides}
+        <ul class={{ alone: book.slides }}>
           {#each !book.reference && c.sections.length === 1 && c.sections[0]!.title === c.title ? [] : c.sections as s, j (s.id)}
             <li class={{ nested: s.sub }}>
               <a href="#/{book.id}/{s.id}" aria-current={s.id === current ? "page" : undefined}>
@@ -132,11 +136,13 @@
             </li>
           {/each}
           {#if !app.preview}<li class="mine">
-            <a href="#/{book.id}/{c.id}.notes" aria-current={current === `${c.id}.notes` ? "page" : undefined}>{tr`My notes on this ${word(c.label.match(/^(Lesson|Essay|Selection) /)?.[1]!.toLowerCase() ?? (book.article ? "article" : "chapter"))}`}</a>
+            <a href="#/{book.id}/{c.id}.notes" aria-current={current === `${c.id}.notes` ? "page" : undefined}>{tr`My notes on this ${word(c.label.match(/^(Lesson|Essay|Selection) /)?.[1]!.toLowerCase() ?? (book.article ? "article" : book.slides ? "deck" : "chapter"))}`}</a>
           </li>{/if}
         </ul>
       {/if}
     {/each}
+    {#if decks.length}<p class="part" id="decks">{tr`Slides`}</p>
+      <ul class="alone" aria-labelledby="decks">{#each decks as d (d.id)}<li><a href="#/{d.id}">{d.title}</a></li>{/each}</ul>{/if}
   </nav>
 
   <footer>
@@ -147,6 +153,6 @@
         <option value="auto">{tr`Match Mac`}</option><option value="light">{tr`Light`}</option><option value="dark">{tr`Dark`}</option>
       </select>
     </label>
-    {#if !app.preview && !book.article}{#key book.id}<DeleteBook />{/key}{/if}
+    {#if !app.preview && !book.article}{#key book.id}{#if book.slides}<MoveDeck />{/if}<DeleteBook />{/key}{/if}
   </footer>
 </aside>

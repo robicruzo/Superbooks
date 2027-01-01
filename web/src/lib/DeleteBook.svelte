@@ -17,9 +17,9 @@
 
 <div class="dropbook">
   {#if asking}
-    <p>{written ? tr`Delete this book and what you’ve written in it?` : tr`Delete this book?`}</p>
+    <p>{app.book!.slides ? (written ? tr`Delete this deck and what you’ve written in it?` : tr`Delete this deck?`) : written ? tr`Delete this book and what you’ve written in it?` : tr`Delete this book?`}</p>
     <button class="quiet" disabled={busy} onclick={drop}>{tr`Delete`}</button>
     <button class="quiet" disabled={busy} onclick={() => { asking = false; problem = ""; }} {@attach focus}>{tr`Keep`}</button>
     {#if problem}<p role="alert">{problem}</p>{/if}
-  {:else}<button class="quiet" onclick={() => (asking = true)}>{tr`Delete book`}</button>{/if}
+  {:else}<button class="quiet" onclick={() => (asking = true)}>{app.book!.slides ? tr`Delete deck` : tr`Delete book`}</button>{/if}
 </div>

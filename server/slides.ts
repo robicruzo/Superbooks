@@ -1,25 +1,29 @@
-/** PowerPoint decks on their way into a course. Each waits in imports/slides-<id>/ until it's looked over, and then becomes a chapter of the course's slides.
+/** PowerPoint decks on their way into a course. Each waits in imports/slides-<id>/ until it's looked over, and then has a folder of its own in books/, beside the course's primer.
  *
  *  imports/slides-<id>/state.json   its name, and which file it was
  *                      deck.json    what's on each slide, and fig/ with the pictures there
  *                      pages/       a picture of each slide, out of a PDF of the deck
  *
  *  The work is done by importer/slides.py. */
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Problem, Pythons, run } from "./python";
-import type { Block, Book, Deck, SlideCourse } from "./types";
+import type { Block, Book, Deck } from "./types";
 
 const IMPORTER = join(import.meta.dir, "..", "importer", "slides.py");
 const LARGEST = 500 * 2 ** 20, PICTURE = 20 * 2 ** 20, LIMIT = 4 * 60_000, KEPT = 7 * 24 * 3600_000;
 const TERM = /^(Spring|Summer|Fall) (20\d\d)$/;
 
 interface Read { slides: (Deck["slides"][number] & { blocks: Block[] })[] }
-/** Which decks go where: into the course's slides, each as a new chapter or in place of one. */
-export interface Order { code: string; term: string; decks: { id: string; name: string; chapter: string | null; keep: number[] }[] }
-export const validOrder = (o: any): o is Order => o && typeof o.code === "string" && !!o.code.trim() && o.code.length <= 40 && TERM.test(o.term) && Array.isArray(o.decks) && o.decks.length > 0 && o.decks.length <= 100
-  && o.decks.every((d: any) => typeof d?.id === "string" && typeof d.name === "string" && !!d.name.trim() && d.name.length <= 200 && (d.chapter === null || typeof d.chapter === "string") && Array.isArray(d.keep) && d.keep.length > 0 && d.keep.every(Number.isInteger))
-  && new Set(o.decks.map((d: any) => d.id)).size === o.decks.length && new Set(o.decks.map((d: any) => d.chapter).filter(Boolean)).size === o.decks.filter((d: any) => d.chapter).length;
+/** What a deck is called, and the course it's in. */
+export interface Place { title: string; code: string; term: string }
+const validCourse = (o: any) => typeof o?.code === "string" && !!o.code.trim() && o.code.length <= 40 && typeof o.term === "string" && TERM.test(o.term), validName = (n: unknown) => typeof n === "string" && !!n.trim() && n.length <= 200;
+export const validPlace = (o: any): o is Place => validCourse(o) && validName(o.title);
+/** The decks that go into a course, each as a new one or in place of one that's there. */
+export interface Order { code: string; term: string; decks: { id: string; name: string; replaces: string | null; keep: number[] }[] }
+export const validOrder = (o: any): o is Order => validCourse(o) && Array.isArray(o.decks) && o.decks.length > 0 && o.decks.length <= 100
+  && o.decks.every((d: any) => typeof d?.id === "string" && validName(d.name) && (d.replaces === null || typeof d.replaces === "string") && Array.isArray(d.keep) && d.keep.length > 0 && d.keep.every(Number.isInteger))
+  && new Set(o.decks.map((d: any) => d.id)).size === o.decks.length && new Set(o.decks.map((d: any) => d.replaces).filter(Boolean)).size === o.decks.filter((d: any) => d.replaces).length;
 
 const read = <T>(file: string): T => JSON.parse(readFileSync(file, "utf8")) as T;
 
@@ -108,31 +112,37 @@ export class Slides {
     return true;
   }
 
-  /** The slides that a course already has. */
-  static course(b: Pick<Book, "id" | "course" | "slides"> & { chapters: (Pick<Book["chapters"][number], "id" | "title" | "deck">)[] }): SlideCourse {
-    return { ...b.course!, ...(b.slides ? { book: b.id, chapters: b.chapters.flatMap(({ id, title, deck }) => (deck ? [{ id, title, ...deck }] : [])) } : { chapters: [] }) };
-  }
-
-  /** Puts decks in the course's book, which is made if there's none. "moved" is told of the new book before anything else is asked of it. */
-  add(order: Order, book: string, file: string, moved: (book: Book) => void): Promise<void> {
+  /** Puts each deck in its own folder. "moved" is told of every new book before anything else is asked of it. */
+  add(order: Order, to: { id: string; home: string }[], moved: (book: Book) => void): Promise<void> {
     return this.next(async () => {
-      const fresh = !existsSync(join(file, "book.json")), said = join(this.root, `.order-${crypto.randomUUID().slice(0, 8)}.json`);
-      const code = order.code.trim();
-      if (order.decks.some((d) => !this.has(d.id))) throw new Problem("gone");
+      const said = join(this.root, `.order-${crypto.randomUUID().slice(0, 8)}.json`), fresh = to.filter(({ home }) => !existsSync(join(home, "book.json")));
+      if (order.decks.some((d) => !this.has(d.id)) || fresh.some(({ id }) => order.decks.some((d) => d.replaces === id))) throw new Problem("gone");
       try {
         writeFileSync(said, JSON.stringify({
-          home: file, facts: { id: book, title: `${code} Lecture slides`, author: "", edition: "", course: { code, term: order.term } },
-          decks: order.decks.map((d) => {
+          course: { code: order.code, term: order.term },
+          decks: order.decks.map((d, i) => {
             const { name, sha, slides } = this.deck(d.id);
-            return { dir: this.dir(d.id), name: d.name.trim(), chapter: d.chapter, keep: d.keep, sha, file: name, pages: Object.fromEntries(slides.filter((s) => s.page).map((s) => [s.n, `${s.n}.png`])) };
+            return { ...to[i], dir: this.dir(d.id), name: d.name.trim(), keep: d.keep, sha, file: name, pages: Object.fromEntries(slides.filter((s) => s.page).map((s) => [s.n, `${s.n}.png`])) };
           }),
         }));
-        mkdirSync(file, { recursive: true });
+        for (const { home } of to) mkdirSync(home, { recursive: true });
         await this.python(this.stopped.signal, this.root, "add", said);
-        moved(read<Book>(join(file, "book.json")));
+        for (const { home } of to) moved(read<Book>(join(home, "book.json")));
         for (const d of order.decks) this.drop(d.id);
-      } catch (e) { if (fresh && !existsSync(join(file, "book.json"))) rmSync(file, { recursive: true, force: true }); throw e; }
+      } catch (e) { for (const { home } of fresh) if (!existsSync(join(home, "book.json"))) rmSync(home, { recursive: true, force: true }); throw e; }
       finally { rmSync(said, { force: true }); }
+    });
+  }
+  /** Gives a deck that's in a course another name, or another course. */
+  place(home: string, { title, code, term }: Place): Promise<void> {
+    return this.next(async () => {
+      const file = join(home, "book.json");
+      if (!existsSync(file)) throw new Problem("gone");
+      const book = read<Book>(file);
+      book.title = book.chapters[0]!.title = title;
+      Object.assign(book, { author: code, edition: `${code}, ${term}`, course: { code, term } });
+      writeFileSync(`${file}.new`, JSON.stringify(book));
+      renameSync(`${file}.new`, file);
     });
   }
   stop() { this.stopped.abort(); }

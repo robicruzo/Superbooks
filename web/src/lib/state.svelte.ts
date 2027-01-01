@@ -2,7 +2,7 @@ import { flushSync } from "svelte";
 import { tr } from "./lang";
 import type { Found, Pages, Paper } from "../../../server/papers";
 import type { ByIsbn } from "../../../server/isbn";
-import type { ArticleSummary, Book, BookSummary, Chapter, Graph, Highlight, Mark, Reading, Saved, Section, Span, Spent } from "../../../server/types";
+import type { ArticleSummary, Book, BookSummary, Chapter, Graph, Highlight, InCourse, Mark, Reading, Saved, Section, Span, Spent } from "../../../server/types";
 import type { Word } from "../../../server/words";
 import { TAGS } from "../../../server/address";
 import { left, nothing, pace } from "../../../server/pace";
@@ -44,6 +44,7 @@ class App {
   folders = $state.raw<string[]>([]);      // "Fiction/Russian Literature" is inside "Fiction"
   all = $state.raw<Spent>(nothing());      // time spent on everything
   book = $state.raw<Book | null>(null);
+  course = $state.raw<InCourse[]>([]);      // what's in its course, with the book itself
   saved = $state<Saved>({ highlights: [], notes: {}, answers: {}, graphs: {}, marks: {}, done: [], last: null, at: null, star: false, tags: [], bookmarks: [], time: nothing(), all: nothing() });
   /** The book on the screen isn't on the shelf yet. */
   preview = $derived(!!this.book?.id.startsWith("import-"));
@@ -168,13 +169,23 @@ class App {
     this.wanted = id;
     if (this.book?.id === id) return;
     await queue.flush();
-    const [book, saved] = await Promise.all([get<Book>(`/api/books/${id}`), get<Saved>(`/api/saved/${id}`)]);
+    const [book, saved, course] = await Promise.all([get<Book>(`/api/books/${id}`), get<Saved>(`/api/saved/${id}`), get<InCourse[]>(`/api/course/${id}`).catch(() => [])]);
     if (this.wanted !== id) return;
-    this.saved = known(id, saved); this.book = book; this.gone = null;
+    this.saved = known(id, saved); this.book = book; this.course = course; this.gone = null;
     this.recall = localStorage.getItem(recallKey(book)) === "on";
   }
   /** Reads the book on the screen again, once it's been corrected. */
   async reopen(id: string) { const book = await get<Book>(`/api/books/${id}`); if (this.book?.id === id) this.book = book; }
+  /** Gives a deck another name, or puts it in another course. Returns what went wrong, if anything did. */
+  async placeDeck(id: string, to: { title: string; code: string; term: string }): Promise<string> {
+    try {
+      if (!(await fetch(`/api/books/${id}`, { method: "PUT", body: JSON.stringify(to) })).ok) throw new Error();
+      const course = await get<InCourse[]>(`/api/course/${id}`);
+      await this.reopen(id);
+      if (this.book?.id === id) this.course = course;
+      return "";
+    } catch { return tr`This couldn’t be saved. Check that Superbooks is running, then try again.`; }
+  }
   /** Takes in what another tab has written, unless something was written here meanwhile. Only the notes that changed are read afresh. */
   async look() {
     const { papers } = this, here = this.route[0] === "papers", book = here ? null : this.book, { edits } = queue;
@@ -240,10 +251,10 @@ class App {
     if (this.book?.id === id) this.saved.star = on;
     save(`/api/star/${id}`, { on }, 0);
   }
-  /** Deletes the open book with everything written in it, and goes to the library, where it can be undone. Returns what went wrong, if anything did. */
+  /** Deletes the open book with everything written in it, and goes to the library or Courses, where it can be undone. Returns what went wrong, if anything did. */
   dropBook = (id: string): Promise<string> => still(async () => {
     const mine = (url: string) => url.split("/")[3] === id && !/^\/api\/(papers|vault)\//.test(url);
-    const title = short(this.book!), failed = tr`This couldn’t be deleted. Check that Superbooks is running, then try again.`;
+    const title = short(this.book!), home = this.book!.course ? "courses" : "", failed = tr`This couldn’t be deleted. Check that Superbooks is running, then try again.`;
     try {
       this.clock.end();
       await queue.flush();      // so that undoing it brings back the last of it too
@@ -253,7 +264,7 @@ class App {
       if (!r.ok) return failed;
       const { trash } = await r.json();
       this.clock.drop();
-      flushSync(() => { history.pushState(null, "", "#/"); this.route = []; });
+      flushSync(() => { history.pushState(null, "", `#/${home}`); this.route = home ? [home] : []; });
       queue.forget(mine);
       this.gone = { title, trash };
       return "";
@@ -534,7 +545,7 @@ class App {
 
 export function parse(hash = location.hash) { return hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent); }
 /** A title without its subtitle. An article's colon is part of its headline. */
-export const short = (b: Book) => (b.article ? b.title : b.title.split(":")[0]!);
+export const short = (b: { title: string; article?: object; slides?: true }) => (b.article || b.slides ? b.title : b.title.split(":")[0]!);
 /** What a tag is called when it's typed: no commas or stray spaces, and one that's in use keeps its spelling. */
 export const tagName = (typed: string, known: string[]) => {
   const t = typed.replace(/[\s,]+/g, " ").trim().slice(0, 40).trim();

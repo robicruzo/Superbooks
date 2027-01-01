@@ -6,11 +6,12 @@
   import ChooseBooks from "./ChooseBooks.svelte";
   import ImportBook from "./ImportBook.svelte";
   import Star from "./Star.svelte";
+  import Undo from "./Undo.svelte";
   import Tags from "./Tags.svelte";
   import { findBooks, same } from "./find";
   import Passages, { type Answer } from "./Passages.svelte";
   import { minutesLeft, onPage, plainTitle, sortBooks, sortFolders, SORTS, type Sort } from "./sort";
-  import { apart, app, folderPath } from "./state.svelte";
+  import { short, apart, app, folderPath } from "./state.svelte";
   import { isVine } from "./vine";
   import Vine from "./Vine.svelte";
 
@@ -140,8 +141,6 @@
     const key = `place:${r.id}:${r.section}`;
     if (r.block && !localStorage.getItem(key)?.startsWith(`["${r.block}",`)) localStorage.setItem(key, JSON.stringify([r.block, 0]));
   }
-  let stays = $state("");
-  async function undo() { stays = await app.undrop(); }
   const ready = (el: HTMLInputElement) => { el.focus(); el.select(); };
 </script>
 
@@ -163,7 +162,7 @@
     {#if app.shelf?.length && exists && doing !== "choose"}<div class="seek"><input type="search" placeholder={tr`Search titles and text`} aria-label={tr`Search your library by title or author, and the text of every book`} bind:value={query} bind:this={field} oninput={() => { eager = ""; if (!query.trim()) answer = null; if (isVine(query)) growing = true; }} onkeydown={seek} /></div>{/if}
     <div class="places"><a href="#/time">{tr`Reading time`}</a><a href="#/courses">{tr`Courses`}</a><a href="#/programming">{tr`Programming`}</a><a href="#/notes">{tr`Notes`}</a><a href="#/highlights">{tr`Highlights`}</a><a href="#/articles">{tr`Articles`}</a><a href="#/papers">{tr`Papers`}</a><a href="#/vocab">{tr`Vocab`}</a><a href="#/settings">{tr`Settings`}</a></div>
   </header>
-  {#if app.gone}<p class="told" role="status">{stays || tr`Deleted “${app.gone.title}”.`} <button class="quiet" onclick={undo}>{tr`Undo`}</button></p>{/if}
+  <Undo />
   {#if !folder && !found && picks.length && doing !== "tags"}
     <div class="picks" role="group" aria-label={tr`Show only`}>
       {#each picks as { tag, n } (tag)}<button aria-pressed={picked.includes(tag)} onclick={() => pick(tag)}>{tag === "*" ? tr`Favorites` : tag} <span>{n}</span></button>{/each}
@@ -177,7 +176,7 @@
         {#each app.reading as r (r.id)}
           <a href="#/{r.id}/{r.section}{r.block && `/${r.block}`}" onclick={() => resume(r)}>
             {#if r.site || r.course}<span class="page" aria-hidden="true"></span>{:else}<img src="/api/fig/{r.id}/cover.png" alt="" />{/if}
-            <span><strong>{r.site ? r.title : r.title.split(":")[0]}</strong><small>{r.site ?? [r.course, r.where].filter(Boolean).join(", ")}</small></span>
+            <span><strong>{r.site ? r.title : short(r)}</strong><small>{r.site ?? [r.course, r.where].filter(Boolean).join(", ")}</small></span>
           </a>
         {/each}
       </div>
@@ -264,7 +263,7 @@
       <li>
         <a href="#/{b.id}" title={[b.title, b.edition, b.done ? tr`${b.done} of ${b.sections} sections complete` : ""].filter(Boolean).join("\n")}>
           <span class="cover">{#if apart(b)}<span class="leaf">{b.course?.code ?? b.programming!.about}</span>{:else}<img src="/api/fig/{b.id}/cover.png" alt="" />{/if}</span>
-          <strong>{b.title.split(":")[0]}</strong>
+          <strong>{short(b)}</strong>
           {#if found || filtering || b.author !== trail.at(-1)}<span>{b.author}</span>{/if}
           {#if (found || filtering) && b.folder && b.folder.split("/").at(-1) !== b.author}<span>{tr`In ${b.folder.split("/").join(" / ")}`}</span>{/if}
           <span>{status(b)}</span>

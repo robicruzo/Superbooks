@@ -596,7 +596,7 @@
       <label for="recall">{app.book!.article ? tr`What was this article about?` : tr`What was this section about?`}</label>
       <textarea id="recall" rows="4" bind:value={gist} {@attach attend} placeholder={tr`From memory, in a sentence or two`}
         onkeydown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); answer(); } else if (e.key === "Escape") { e.stopPropagation(); wave(); } }}></textarea>
-      <span><kbd>Return</kbd> {gist.trim() ? tr`save it to your notes and go on` : tr`skip`} <kbd>Esc</kbd> {tr`back to the text`} <button type="button" onclick={turnRecall}>{app.book!.article ? tr`stop asking in articles` : tr`stop asking in this book`}</button></span>
+      <span><kbd>Return</kbd> {gist.trim() ? tr`save it to your notes and go on` : tr`skip`} <kbd>Esc</kbd> {tr`back to the text`} <button type="button" onclick={turnRecall}>{app.book!.article ? tr`stop asking in articles` : app.book!.slides ? tr`stop asking in this deck` : tr`stop asking in this book`}</button></span>
     </form>
   {:else if choosing}
     <p><strong>{tr`How much do you want to read?`}</strong></p>
@@ -607,7 +607,7 @@
   {:else if writing}
     <form onsubmit={(e) => { e.preventDefault(); keep(); }}>
       <input bind:value={line} {@attach attend} aria-label={tr`Its point, in your words`} placeholder={tr`Its point, in your words`} onkeydown={(e) => { if (e.key === "Escape") { e.stopPropagation(); writing = false; } }} />
-      <span><kbd>Return</kbd> {app.book!.article ? tr`saves it to this article’s notes` : tr`saves it to this chapter’s notes`}</span>
+      <span><kbd>Return</kbd> {app.book!.article ? tr`saves it to this article’s notes` : app.book!.slides ? tr`saves it to this deck’s notes` : tr`saves it to this chapter’s notes`}</span>
     </form>
   {:else if app.clear}
     <p class="keys-list"><kbd>Space</kbd> {app.reveal === "line" ? tr`light a line` : tr`light a sentence`} <button onclick={redact}><kbd>R</kbd> {app.reveal === "line" ? tr`hide the other lines` : tr`hide the other sentences`}</button> {@render ear()} {@render aim()} <kbd>+</kbd><kbd>-</kbd> {tr`size`} {@render help()} <kbd>Esc</kbd> {tr`leave`}</p>

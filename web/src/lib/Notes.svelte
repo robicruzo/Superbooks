@@ -20,7 +20,7 @@
     });
   }
   const chapters = $derived(chapter ? [chapter] : book.chapters.filter((c) => app.saved.notes[c.id]?.trim() || marks(c).length));
-  const unit = $derived(chapter?.label.match(/^(Lesson|Essay|Selection) /)?.[1]!.toLowerCase() ?? (book.article ? "article" : "chapter"));
+  const unit = $derived(chapter?.label.match(/^(Lesson|Essay|Selection) /)?.[1]!.toLowerCase() ?? (book.article ? "article" : book.slides ? "deck" : "chapter"));
   const name = (c: Chapter) => (c.label ? `${c.label}: ${c.title}` : c.title);
   const file = $derived(`/api/export/${book.id}${chapter ? `/${chapter.id}` : ""}`);
   /** The file is made from what's saved, so the last words typed are saved first. */
