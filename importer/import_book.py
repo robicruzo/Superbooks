@@ -13,6 +13,8 @@ import pymupdf
 def main():
     if len(sys.argv) != 3: sys.exit(__doc__)
     pdf, shelf = sys.argv[1], Path(sys.argv[2])
+    import import_albo
+    if import_albo.find(pdf): return report(import_albo.Albo(pdf, shelf).run())
     import import_primers
     if import_primers.find(pdf):
         for book in import_primers.run(pdf, shelf): report(book)

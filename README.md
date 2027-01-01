@@ -73,6 +73,7 @@ Superbooks can import these books, and works out which one you gave it:
 - Jane Austen's complete works, from Delphi Classics' EPUB, as fourteen books in a folder of their own: the six novels, *Lady Susan*, *The Watsons*, *Sanditon*, the juvenilia, the letters, ten essays on her, her nephew's *Memoir* and the family's *Life and Letters*
 - John Steinbeck's *East of Eden*, Alexandre Dumas's *The Count of Monte Cristo* (tr. Robin Buss, Penguin Classics) with its introduction and notes, and Victor Hugo's *Les Misérables* (tr. Isabel F. Hapgood, Project Gutenberg) with its illustrations and notes, each from its EPUB
 - Bewketu Seyoum's *ከአሜን ባሻገር*, in Amharic, from an EPUB made with Mistral's OCR, with its photographs and notes
+- Berhanu Dinke's *አልቦ ዘመድ*, in Amharic. Give it the folder that holds the corrected text of its scan: `superbooks import scan-albo`
 - Albert Camus's collected works, from Delphi Classics' EPUB, as eleven books in a folder of their own: the three novels, the stories, the plays, the essays, *The Myth of Sisyphus* and *The Rebel*
 - Henry James's complete works, from Delphi Classics' EPUB, as fifty-one books in a folder of their own: the novels, the tales, the plays, the travels, the essays, the memoirs, the letters, and what others wrote on him
 - Franz Kafka, from an EPUB that joins four editions, as four books in a folder of their own: *The Trial*, *The Castle*, *Amerika* and *The Complete Stories*
