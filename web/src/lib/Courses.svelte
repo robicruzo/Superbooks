@@ -1,6 +1,9 @@
 <script lang="ts">
   import { tr } from "./lang";
   import type { BookSummary } from "../../../server/types";
+  import Agenda from "./Agenda.svelte";
+  import Brightspace from "./Brightspace.svelte";
+  import ClassTimes from "./ClassTimes.svelte";
   import Line from "./Line.svelte";
   import { app } from "./state.svelte";
   import Slides from "./Slides.svelte";
@@ -26,8 +29,11 @@
 </script>
 
 <main class="vocab courses">
+  {#if page === "brightspace"}<Brightspace />
+  {:else if page === "times"}<ClassTimes />
+  {:else}
   {#if adding}<a class="up" href="#/courses">{tr`Courses`}</a><h1>{tr`Add slides`}</h1>
-  {:else}<h1>{tr`Courses`}</h1><Undo />{/if}
+  {:else}<h1>{tr`Courses`}</h1><Undo /><Agenda />{/if}
   <Slides {adding} />
   {#if !adding}{#each terms as { term, courses } (term)}
     <h2>{term}</h2>
@@ -39,4 +45,5 @@
       </li>
     {/each}</ul>
   {:else}{#if app.shelf}<p class="none">{tr`No courses yet. Drop your slides here, or import your primers from the terminal:`}</p><pre>superbooks import path/to/primers</pre>{/if}{/each}{/if}
+  {/if}
 </main>

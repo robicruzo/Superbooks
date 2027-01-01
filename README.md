@@ -196,6 +196,18 @@ superbooks import "FablePrimers copy"
 
 The importer reads the rendered pages in `_book`. It needs `quarto` for the formulas, and Xcode's command line tools to draw flowcharts.
 
+### What's due
+
+The top of **Courses** is your week: what's overdue, then seven days from today with your classes and deadlines, then the exams after that and everything later. Tick things off there. When something is due today or tomorrow, a line in the library says so.
+
+- **Brightspace** brings in your deadlines. Paste your private calendar link once (in Brightspace: **Calendar**, then **Subscribe**), and they're updated when you open Courses, at most every half hour, or when you choose **Update now**. Or add a calendar file (`.ics`) whenever you like. Dates your instructors move are moved here too, and your ticks and chapters stay.
+- The link works like a password. It's kept in `~/.superbooks/calendar.json`, which only you can read, and is used only to fetch the calendar. **Forget the link** deletes it and keeps the deadlines. To make the old link useless, get a new one in Brightspace.
+- What's already past when it comes goes under **Done**. When something becomes available, or stops being, is left out, and surveys are shown quietly.
+- Courses are matched by name. If one is wrong, choose the right one under **Brightspace**.
+- **Add what's due** is for what Brightspace doesn't have. You can edit those freely. Of what came from Brightspace, you choose the kind and the chapters.
+- Under **Details** or **Edit**, tick the chapters or decks to read for it. You then see how many are left and how long they'll take. A **Reading** is done once its chapters are, and a quiz or an exam once it's over, unless you tick or untick it yourself.
+- **Class times** holds when and where each course meets, since calendars from Brightspace don't say.
+
 ### Lecture slides
 
 Drop PowerPoint decks (`.pptx` or `.pptm`) on **Courses**, or press `A` there. Choose the course or name a new one, look the slides over, and press `⌘↵`. Nothing is added before that, and your decks aren't changed.
@@ -493,7 +505,7 @@ The search box in the library finds titles and authors, and under them passages 
 
 On a Mac, `superbooks autostart on` keeps the reader running in the background, so http://localhost:4321 works without a terminal, also after a restart. `superbooks autostart off` undoes it. After an update to the app itself, run `superbooks autostart on` again to restart it. New books only need a page reload.
 
-Books and notes live in `~/.superbooks`, outside this repository. `superbooks.db` holds what you write in books, `notes` holds the notes outside them, `articles` holds your articles `papers` holds your PDFs, `books` holds the books and `translations` the work behind the translated ones. `voice` holds the voice, `voice.json` your choices for it and `audio` what's been read aloud; the first and last can be made again. Copy the whole folder to back it all up, when nothing is being saved. `search.db` is only an index of the text, and is made again if you delete it. To get your notes as Markdown, open **All notes**, or one chapter's notes, and choose **Export as Markdown**.
+Books and notes live in `~/.superbooks`, outside this repository. `superbooks.db` holds what you write in books, `notes` holds the notes outside them, `articles` holds your articles `papers` holds your PDFs, `books` holds the books and `translations` the work behind the translated ones. `calendar.json` holds your Brightspace link, if you gave one, so mind where a copy goes. `voice` holds the voice, `voice.json` your choices for it and `audio` what's been read aloud; the first and last can be made again. Copy the whole folder to back it all up, when nothing is being saved. `search.db` is only an index of the text, and is made again if you delete it. To get your notes as Markdown, open **All notes**, or one chapter's notes, and choose **Export as Markdown**.
 
 Importing a book again keeps your notes. Highlights find their words again if the text moved within its paragraph.
 

@@ -48,6 +48,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS retired (id TEXT PRIMARY KEY, body TEXT); -- papers that were deleted. Notes may still cite them
       CREATE TABLE IF NOT EXISTS dropped (key TEXT PRIMARY KEY, paper TEXT, body TEXT, at INTEGER); -- each time one was deleted, with everything written on it
       CREATE TABLE IF NOT EXISTS undoing (paper TEXT PRIMARY KEY, key TEXT); -- which of its deletions a paper is being brought back from
+      CREATE TABLE IF NOT EXISTS coursework (kind TEXT, id TEXT, body TEXT, PRIMARY KEY (kind, id)); -- what's due, when classes meet, and which course a calendar means
     `);
     if (!(this.db.query("PRAGMA table_info(highlights)").all() as Row[]).some((c) => c.name === "was")) this.db.exec("ALTER TABLE highlights ADD COLUMN was TEXT");
     // Where in the section you were, and when. Before this was kept, the last thing written in a book tells when it was read.
@@ -227,6 +228,11 @@ export class Store {
     this.db.transaction(() => { for (const w of words) put.run(w.id, JSON.stringify(w), w.created); })();
   }
   deleteWord(id: string) { this.db.query("DELETE FROM words WHERE id = ?").run(id); }
+  coursework<T = any>(kind: "due" | "meeting" | "match"): T[] { return (this.db.query("SELECT body FROM coursework WHERE kind = ? ORDER BY rowid").all(kind) as Row[]).map((r) => JSON.parse(r.body)); }
+  putCoursework<T extends { id: string }>(kind: "due" | "meeting" | "match", put: T[], drop: string[] = []) {
+    const keep = this.db.query("INSERT INTO coursework VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET body = excluded.body"), lose = this.db.query("DELETE FROM coursework WHERE kind = ? AND id = ?");
+    this.db.transaction(() => { for (const x of put) keep.run(kind, x.id, JSON.stringify(x)); for (const id of drop) lose.run(kind, id); })();
+  }
   /** The catalogue, the latest first. */
   papers(): Paper[] {
     return (this.db.query("SELECT id, body, note, added FROM papers ORDER BY added DESC, rowid DESC").all() as Row[]).map((r) => ({ ...JSON.parse(r.body), id: r.id, note: r.note, added: r.added }));

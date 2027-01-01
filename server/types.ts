@@ -151,6 +151,33 @@ export interface SlideCourse { code: string; term: string; decks: { id: string; 
 /** What's in a course: its primer, and its decks. */
 export interface InCourse { id: string; title: string; slides?: true }
 
+export interface Course { code: string; term: string }
+export type DueKind = "homework" | "reading" | "quiz" | "exam" | "other";
+/** Something to hand in, read or sit. */
+export interface Due {
+  id: string; title: string; at: number; /** The day counts, and not the time. */ allDay?: true; kind: DueKind; course: Course | null; about: string;
+  /** Null until you say: it then goes by its chapters, or by whether it's over. */
+  done: boolean | null;
+  covers: { book: string; chapter: string }[];
+  /** From a calendar: the course's name there, and its page. "gone": the calendar doesn't have it anymore. */
+  feed?: { from: string; url: string; linked?: true; gone?: true };
+  /** It was over already when it came. */
+  past?: true;
+  hidden?: true;
+}
+/** When a class meets. Days go from 0, a Sunday. Without a first or last day, it's for the whole term. */
+export interface Meeting { id: string; course: Course; days: number[]; from: string; to: string; room: string; first: string; last: string }
+/** Why a calendar couldn't be had. */
+export type Problem = "address" | "refused" | "unreachable" | "kind";
+export interface CourseBook { id: string; title: string; slides?: true; chapters: { id: string; title: string; sections: number; done: number; /** The first section that isn't complete. */ next: string; minutes: number }[] }
+export interface Coursework {
+  items: Due[]; meetings: Meeting[];
+  courses: (Course & { title: string; books: CourseBook[] })[];
+  /** What the calendar calls each course, and which one that is. */
+  names: { id: string; name: string; term: string; course: Course | null }[];
+  link: { host: string; at: number; tried: number; problem?: Problem } | null;
+}
+
 /** In bytes. */
 export interface LibrarySize { books: number; papers: number; articles: number; notes: number; deleted: number; search: number; audio: number }
 export interface ArticleSummary { id: string; title: string; author: string; url: string; site: string; date: string; words: number; added: number; done: boolean }

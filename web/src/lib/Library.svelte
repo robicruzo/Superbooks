@@ -4,6 +4,7 @@
   import type { BookSummary, Reading } from "../../../server/types";
   import { untrack } from "svelte";
   import ChooseBooks from "./ChooseBooks.svelte";
+  import DueSoon from "./DueSoon.svelte";
   import ImportBook from "./ImportBook.svelte";
   import Star from "./Star.svelte";
   import Undo from "./Undo.svelte";
@@ -143,6 +144,7 @@
     {#if app.shelf?.length && exists && doing !== "choose"}<div class="seek"><input type="search" placeholder={tr`Search titles and text`} aria-label={tr`Search your library by title or author, and the text of every book`} bind:value={query} bind:this={field} oninput={() => { eager = ""; if (!query.trim()) answer = null; if (isVine(query)) growing = true; }} onkeydown={seek} /></div>{/if}
   </header>
   <Undo />
+  {#if !folder && !found}<DueSoon />{/if}
   {#if !folder && !found && picks.length && doing !== "tags"}
     <div class="picks" role="group" aria-label={tr`Show only`}>
       {#each picks as { tag, n } (tag)}<button aria-pressed={picked.includes(tag)} onclick={() => pick(tag)}>{tag === "*" ? tr`Favorites` : tag} <span>{n}</span></button>{/each}

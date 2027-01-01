@@ -1332,6 +1332,50 @@ body:has(.player) { padding-bottom: 64px; }
 .held li { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .held a { color: var(--ink); overflow-wrap: anywhere; text-decoration: none; }
 .held a:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* What's due */
+.agenda { margin-bottom: 40px; font: 15px/1.5 var(--sans); }
+.agenda > .tools { margin-bottom: 16px; }
+.courses .agenda h2 { margin: 0 auto 0 0; color: var(--ink); font: 22px/1.3 var(--serif); }
+.agenda .day { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 0 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.agenda h3 { color: var(--soft); font: inherit; font-variant-numeric: tabular-nums; }
+.agenda .late h3 { color: var(--red); }
+.agenda li + li { margin-top: 10px; }
+.due { display: flex; align-items: baseline; gap: 10px; }
+.due > input { flex: none; align-self: start; width: 16px; height: 16px; margin: 4px 0 0; accent-color: var(--plum); }
+.due > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.due > div label { font-weight: 500; }
+.due small, .pairs small { display: block; color: var(--soft); font-size: 14px; }
+.due > .edit { flex: 1; min-width: 0; }
+.due.slight label { font-weight: 400; }
+.due.did label { color: var(--soft); font-weight: 400; text-decoration: line-through; }
+.meets { color: var(--soft); }
+.meets span { margin-right: 6px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.over { padding: 12px 0; border-top: 1px solid var(--line); }
+.over summary { color: var(--soft); cursor: pointer; }
+.over ul { margin-top: 12px; }
+.courses .edit { font: 15px/1.5 var(--sans); }
+.courses .edit small { color: var(--soft); font-size: 14px; }
+.courses .edit strong { font-size: 18px; }
+.courses .about { max-height: 220px; overflow-y: auto; white-space: pre-line; overflow-wrap: anywhere; }
+.courses .fields { display: flex; flex-wrap: wrap; gap: 10px 16px; }
+.courses .fields label { display: grid; gap: 2px; min-width: 0; color: var(--soft); font-size: 14px; }
+.courses .fields :is(input, select) { max-width: 100%; color: var(--ink); }
+.courses fieldset { display: grid; gap: 4px; max-height: 260px; margin: 0; padding: 0; overflow-y: auto; border: 0; }
+.courses legend { margin-bottom: 4px; padding: 0; color: var(--soft); font-size: 14px; }
+.courses fieldset label { display: flex; align-items: baseline; gap: 8px; }
+.courses fieldset input { flex: none; accent-color: var(--plum); }
+.courses fieldset small { flex: none; margin-left: auto; padding-left: 12px; }
+.courses .days { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.pairs { font: 15px/1.5 var(--sans); }
+.pairs > li { display: flex; align-items: baseline; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.pairs > li > :is(div, label, form) { flex: 1; min-width: 0; }
+.pairs label:has(> select) { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+.pairs select { max-width: 100%; }
+.library > .soon { max-width: none; margin: 0 0 20px; font: 15px/1.5 var(--sans); }
+.soon a { text-decoration: none; }
+.soon a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.soon span { margin-right: 16px; }
+.soon b { font-weight: 500; color: var(--plum); }
 .leaf { display: grid; place-items: center; width: 140px; height: 200px; border: 1px solid var(--line); background: var(--raised); color: var(--ink); font: 500 18px/1.3 var(--serif); }
 
 /* Narrow windows */
@@ -1343,6 +1387,7 @@ body:has(.player) { padding-bottom: 64px; }
   .held { grid-template-columns: auto 1fr; }
   .held .code { grid-column: 1 / -1; }
   .held .code:empty { display: none; }
+  .agenda .day { grid-template-columns: 1fr; gap: 6px; }
 }
 
 /* A book on its way to the shelf */

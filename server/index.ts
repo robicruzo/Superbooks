@@ -7,6 +7,7 @@ import { define } from "./dictionary";
 import { lineText, validDraft } from "./draft";
 import { bookMarkdown, exportMarkdown, paperMarkdown, fileName, hasNotes } from "./export";
 import { Calibre } from "./calibre";
+import { Coursebook } from "./due";
 import { isbnIn, lookUpBook } from "./isbn";
 import { sameBook } from "./same";
 import { Epubs, KINDS as BLOCKS } from "./epubs";
@@ -27,7 +28,7 @@ import { flat, hasAll, wordsOf } from "./texts";
 import { Trash } from "./trash";
 import { Dropped, Silent, validSaying, validVoice, Voice } from "./voice";
 import { zip } from "./zip";
-import type { ArticleSummary, Book, BookSummary, CalibreBook, Graph, Highlight, Imported, InCourse, Reading, SlideCourse } from "./types";
+import type { ArticleSummary, Book, BookSummary, CalibreBook, Course, Graph, Highlight, Imported, InCourse, Reading, SlideCourse } from "./types";
 import type { Word } from "./words";
 
 export const defaultHome = () => process.env.SUPERBOOKS_HOME ?? join(homedir(), ".superbooks");
@@ -272,7 +273,7 @@ export function serve(port: number, home = defaultHome()) {
     }
   }
   const inCourses = async () => (await Promise.all((existsSync(shelf) ? readdirSync(shelf).sort() : []).map(about))).filter((b) => !!b?.course) as Outline[];
-  type Course = NonNullable<Book["course"]>;
+  const coursebook = new Coursebook(home, store, inCourses);
   const inSame = (a: Course, b: Course) => a.term === b.term && a.code.toLowerCase() === b.code.toLowerCase();
   /** A course as it's written where there is something in it already. */
   const theirs = (all: Outline[], { code, term }: Course): Course => all.find((b) => inSame(b.course!, { code: code.trim(), term }))?.course ?? { code: code.trim(), term };
@@ -678,6 +679,11 @@ export function serve(port: number, home = defaultHome()) {
     if (kind === "linked" && id === "notes" && req.method === "GET") return json(await finder.linkedNote(item));
     if (kind === "highlights" && !id && req.method === "GET") return json(await marked(store, about));
     if (kind === "calibre") return fromCalibre(req, id, item);
+    if (kind === "due" && !id && req.method === "GET") return json(await coursebook.list());
+    if (["due", "meetings", "calendar"].includes(kind!) && id && !item && req.method !== "GET") {
+      const now = await coursebook.change(req.method, kind!, id, req);
+      return now ? json(now, "problem" in now ? 422 : 200) : json({ error: "Bad request" }, 400);
+    }
     if (kind === "slides") return decks(req, id, item, path[3] ?? "", params);
     if (kind === "imports") return importing(req, id, item, path[3] ?? "", params);
     if (kind === "voice" || kind === "listen") return aloud(req, kind, id, item, path[3] ?? "");

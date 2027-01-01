@@ -34,27 +34,34 @@ export const outside = (url: URL | null): url is URL => {
   return !!url && /^https?:$/.test(url.protocol) && host.includes(".") && !/^(127|10|0|169\.254|192\.168|172\.(1[6-9]|2\d|3[01]))\.|\.(local|localhost|internal)$/.test(host);
 };
 /** The whole answer, or null when it's too big. */
-async function read(r: Response): Promise<Uint8Array | null> {
+export async function read(r: Response): Promise<Uint8Array | null> {
   const parts: Uint8Array[] = [];
   let size = 0;
   for await (const part of r.body ?? []) { if ((size += part.byteLength) > BIGGEST) return null; parts.push(part); }
   return Buffer.concat(parts);
 }
 
+/** Asks for an address, and for those it's sent on to. Each is looked at first. Null when one isn't allowed. */
+export async function follow(url: URL, accept: string, allowed: (u: URL | null) => u is URL = outside): Promise<{ r: Response; url: URL } | null> {
+  const signal = AbortSignal.timeout(20_000), ask = (to: URL) => fetch(to.href, { signal, redirect: "manual", headers: { "user-agent": "Mozilla/5.0 (compatible; personal reader)", accept } });
+  let r = await ask(url);
+  for (let n = 0; [301, 302, 303, 307, 308].includes(r.status) && r.headers.has("location"); n++) {
+    await r.body?.cancel();
+    const to = URL.parse(r.headers.get("location")!, url.href);
+    if (n > 9 || !allowed(to)) return null;
+    r = await ask(url = to);
+  }
+  return { r, url };
+}
+
 /** Fetches a page as anyone would see it, without the reader's sign-ins. */
 export async function fetchPage(address: string): Promise<{ url: string; html: string } | { problem: "address" | "refused" | "missing" | "unreachable" | "kind" }> {
-  let url = URL.parse(address);
-  if (!outside(url)) return { problem: "address" };
+  const first = URL.parse(address);
+  if (!outside(first)) return { problem: "address" };
   try {
-    const signal = AbortSignal.timeout(20_000), ask = (to: URL) => fetch(to.href, { signal, redirect: "manual", headers: { "user-agent": "Mozilla/5.0 (compatible; personal reader)", accept: "text/html,application/xhtml+xml" } });
-    let r = await ask(url);
-    // Each address it's sent on to is looked at as well.
-    for (let n = 0; [301, 302, 303, 307, 308].includes(r.status) && r.headers.has("location"); n++) {
-      await r.body?.cancel();
-      const to = URL.parse(r.headers.get("location")!, url.href);
-      if (n > 9 || !outside(to)) return { problem: "refused" };
-      r = await ask(url = to);
-    }
+    const got = await follow(first, "text/html,application/xhtml+xml");
+    if (!got) return { problem: "refused" };
+    const { r, url } = got;
     if (r.status === 404 || r.status === 410) return { problem: "missing" };
     if (!r.ok) return { problem: r.status >= 500 ? "unreachable" : "refused" };
     const type = r.headers.get("content-type") ?? "";
