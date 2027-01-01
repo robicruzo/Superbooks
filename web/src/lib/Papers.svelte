@@ -2,6 +2,9 @@
   import { documents, papers as many, tr } from "./lang";
   import PaperForm, { draft } from "./PaperForm.svelte";
   import PaperPage from "./PaperPage.svelte";
+  import { paged } from "./paged.svelte";
+  import Pages from "./Pages.svelte";
+  import { onPage } from "./sort";
   import Tags from "./Tags.svelte";
   import { untrack } from "svelte";
   import { app, go } from "./state.svelte";
@@ -16,10 +19,10 @@
   const docs = $derived(page === "documents" || !!app.papers?.find((p) => p.id === page)?.doc);
   const home = $derived(docs ? "papers/documents" : "papers");
   const total = (doc: boolean) => (app.papers ?? []).filter((p) => !!p.doc === doc).length;
-  $effect(() => { void docs; untrack(() => { query = said = ""; had = offer = null; picked = []; grouping = false; room = 50; added = 0; odd = []; }); });
+  $effect(() => { void docs; untrack(() => { query = said = ""; had = offer = null; picked = []; grouping = false; added = 0; odd = []; }); });
 
   let busy = $state(false), said = $state(""), had = $state.raw<Paper | null>(null), field = $state<HTMLInputElement>();
-  let query = $state(""), room = $state(50), gone = $state.raw<{ paper: Paper; trash: string }[]>([]);      // those just deleted, the last one first
+  let query = $state(""), gone = $state.raw<{ paper: Paper; trash: string }[]>([]);      // those just deleted, the last one first
   let sorts = $state({ papers: localStorage.getItem("papers") ?? "added", documents: localStorage.getItem("documents") ?? "added" });
   const by = $derived(sorts[docs ? "documents" : "papers"]), undoable = $derived(gone.find(({ paper: p }) => !!p.doc === docs && !app.papers?.some((x) => x.id === p.id)));
 
@@ -141,7 +144,7 @@
   const inAll = $derived(papers.filter((p) => picked.every((g) => p.groups?.includes(g))));
   const picks = $derived([...new Set([...papers.flatMap((p) => p.groups ?? []), ...picked])].sort((a, b) => a.localeCompare(b))
     .map((group) => ({ group, n: inAll.filter((p) => p.groups?.includes(group)).length })).filter((g) => g.n || picked.includes(g.group)));
-  const pick = (g: string) => { picked = picked.includes(g) ? picked.filter((x) => x !== g) : [...picked, g]; room = 50; };
+  const pick = (g: string) => { picked = picked.includes(g) ? picked.filter((x) => x !== g) : [...picked, g]; };
   /** The file is made from what's saved, so the last change is saved first. */
   async function download(e: MouseEvent) {
     e.preventDefault();
@@ -152,6 +155,8 @@
     const words = fold(adding ? "" : query).split(/\s+/).filter(Boolean);
     return inAll.filter((p) => { const t = fold([p.title, everyone(p.authors), p.within, p.year, p.doi, p.abstract, p.note, ...p.groups ?? []].join("\n")); return words.every((w) => t.includes(w)); }).sort(order[by] ?? order.added);
   });
+  const at = paged(() => [page, by, adding ? "" : query.trim(), ...picked].join("\n"));
+  const sheet = $derived(onPage([], shown, at.page));
 </script>
 
 {#snippet trouble()}
@@ -193,7 +198,7 @@
         {#if page && page !== "documents"}<p class="none">{tr`That paper isn’t here. It may have been deleted.`}</p>{/if}
         <form class="tools" onsubmit={enter}>
           <input type="search" aria-label={docs ? tr`Search your documents` : tr`Search your papers, or paste a DOI or ISBN to add one`} placeholder={docs ? tr`Search your documents` : tr`Search, or paste a DOI or ISBN`} bind:value={query} bind:this={field} autocomplete="off" spellcheck="false"
-            oninput={() => { grouping = false; said = ""; had = offer = null; room = 50; }} onkeydown={(e) => { if (e.key === "Escape") { e.preventDefault(); query = said = ""; had = offer = null; } }} />
+            oninput={() => { grouping = false; said = ""; had = offer = null; }} onkeydown={(e) => { if (e.key === "Escape") { e.preventDefault(); query = said = ""; had = offer = null; } }} />
           {#if adding || busy}<button class="button" disabled={busy}>{busy ? tr`Fetching…` : book ? tr`Find book` : tr`Add paper`}</button>{/if}
           <label class="button second pdf">{tr`Add PDFs`}<input type="file" accept="application/pdf,.pdf" multiple onchange={(e) => { const all = [...e.currentTarget.files ?? []]; e.currentTarget.value = ""; void take(all); }} /></label>
         </form>
@@ -230,8 +235,9 @@
           {#if inAll.length && !docs}<a class="quiet" href="/api/papers/export?{new URLSearchParams(picked.map((g) => ["group", g]))}" download onclick={download}>{picked.length ? tr`Export BibTeX (${inAll.length})` : tr`Export BibTeX`}</a>{/if}
           {#if shown.length}<span class="count" role="status">{(docs ? documents : many)(shown.length)}</span>{/if}
         </div>
+        <Pages pages={sheet.pages} page={sheet.page} onturn={(to) => (at.page = to)}>
         <ul class="articles">
-          {#each shown.slice(0, room) as p (p.id)}
+          {#each sheet.books as p (p.id)}
             <li>
               <a class="what" href="#/papers/{p.id}">{p.title}</a>
               <span class="none">{#if docs}{[byline(p.authors), p.year].filter(Boolean).join(", ")}{:else}{#if p.pdf}<span class="has">PDF</span>{/if}{#if p.authors.length}{byline(p.authors)}{p.within || p.publisher || p.year ? ", " : ""}{/if}{#if p.within}<i>{p.within}</i>{:else}{p.publisher}{/if}{(p.within || p.publisher) && p.year ? ", " : ""}{p.year}{/if}</span>
@@ -240,7 +246,7 @@
           {/each}
         </ul>
         {#if !papers.length}<p class="none">{docs ? tr`No documents yet. Drop a PDF here to read it, highlight it and take notes. It’s for what you read but don’t cite, such as reports and manuals.` : tr`No papers yet. Drop a PDF here or paste a DOI above, and the title, authors and journal are filled in for you.`}</p>{:else if !shown.length}<p class="none">{query.trim() && !adding || inAll.length ? docs ? tr`No documents match.` : tr`No papers match.` : tr`Nothing is in all of these.`}</p>{/if}
-        {#if shown.length > room}<button class="quiet" onclick={() => (room += 200)}>{tr`Show more (${shown.length - room})`}</button>{/if}
+        </Pages>
         {/if}
       {/if}
     {/if}

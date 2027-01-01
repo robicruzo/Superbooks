@@ -4,6 +4,7 @@
   import { alike } from "../../../server/texts";
   import ImportBook from "./ImportBook.svelte";
   import { books as many, tr } from "./lang";
+  import Pages from "./Pages.svelte";
   import { onPage } from "./sort";
   import { app, folderPath, go } from "./state.svelte";
 
@@ -11,7 +12,7 @@
   let { pdfs = false }: { pdfs?: boolean } = $props();
   const kind = untrack(() => (pdfs ? "pdf" : "epub"));
   let books = $state.raw<CalibreBook[] | null>(null), problem = $state("");
-  let adder = $state<ImportBook>(), field = $state<HTMLInputElement>(), numbers = $state<HTMLElement>();
+  let adder = $state<ImportBook>(), field = $state<HTMLInputElement>();
   const at = app.catalogue[kind];      // kept while a book is looked at, and on the way back
   const into = app.into;
 
@@ -71,13 +72,6 @@
   });
   const found = $derived(at.fresh ? matching.filter((b) => !b.here) : matching);
   const shelf = $derived(onPage([], found, at.page));
-  async function turn(to: number, below: boolean) {
-    at.page = to;
-    if (!below) return;
-    await tick();
-    numbers?.scrollIntoView();
-    numbers?.querySelector<HTMLElement>("[aria-current]")?.focus({ preventScroll: true });
-  }
   function keys(e: KeyboardEvent) {
     if (!field || !(e.key === "k" && (e.metaKey || e.ctrlKey) || (e.key === "/" && !(e.target as HTMLElement).closest("input, select")))) return;
     e.preventDefault();
@@ -86,14 +80,6 @@
 </script>
 
 <svelte:window onkeydown={keys} onfocus={again} />
-
-{#snippet pages(below: boolean)}
-  {#if shelf.pages > 1}
-    {#snippet buttons()}{#each { length: shelf.pages }, i}<button aria-label={tr`Page ${i + 1}`} aria-current={shelf.page === i + 1 ? "page" : undefined} onclick={() => turn(i + 1, below)}>{i + 1}</button>{/each}{/snippet}
-    {#if below}<nav class="pages" aria-label={tr`Pages, below the shelf`}>{@render buttons()}</nav>
-    {:else}<nav class="pages" aria-label={tr`Pages`} bind:this={numbers}>{@render buttons()}</nav>{/if}
-  {/if}
-{/snippet}
 
 {#snippet face(b: CalibreBook)}
   <span class="cover">{#if b.cover !== null}<img src="/api/calibre/{b.id}/cover?{b.cover}" alt="" loading="lazy" />{:else}<span class="empty"></span>{/if}</span>
@@ -119,7 +105,7 @@
       <span class="sort"><label>{tr`Sort by`} <select bind:value={at.by} onchange={() => (at.page = 1)}><option value="added">{tr`Date added`}</option><option value="title">{tr`Title`}</option><option value="author">{tr`Author`}</option></select></label></span>
     </div>
     {#if found.length}
-      {@render pages(false)}
+      <Pages pages={shelf.pages} page={shelf.page} onturn={(to) => (at.page = to)}>
       <ul>
         {#each shelf.books as b (b.id)}
           <li title={[b.title, b.tags.join(", ")].filter(Boolean).join("\n")}>
@@ -128,7 +114,7 @@
           </li>
         {/each}
       </ul>
-      {@render pages(true)}
+      </Pages>
     {:else}<p>{matching.length ? tr`You already have every book that would be here.` : at.query.trim() ? tr`No books match.` : pdfs ? tr`No book in Calibre has only a PDF.` : tr`No book in Calibre has an EPUB.`}</p>{/if}
   {/if}
 </main>

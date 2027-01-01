@@ -2,10 +2,14 @@
   import { books as many, brief, lasting, tr } from "./lang";
   import { AVERAGE, pace } from "../../../server/pace";
   import { short, app } from "./state.svelte";
-  import { minutesLeft } from "./sort";
+  import { paged } from "./paged.svelte";
+  import Pages from "./Pages.svelte";
+  import { minutesLeft, onPage } from "./sort";
 
   const all = $derived(app.all);
   const books = $derived((app.shelf ?? []).filter((b) => b.time.seconds >= 15).sort((a, b) => (b.read ?? 0) - (a.read ?? 0)));
+  const at = paged(() => "");
+  const sheet = $derived(onPage([], books, at.page));
   /** How much of a book is behind you, by words, in percent. */
   const share = (b: { words: number; left: number }) => b.words ? Math.round((1 - b.left / b.words) * 100) : 0;
   const known = $derived(all.words >= 300);      // before that, it says more about the average than about you
@@ -26,10 +30,11 @@
     </div>
     <p class="none">{tr`Your pace starts from the average and moves to your own as you read. Time left and paragraph times use it too.`}</p>
     {#if books.length}
+      <Pages pages={sheet.pages} page={sheet.page} onturn={(to) => (at.page = to)}>
       <div class="table"><table>
         <thead><tr><th>{tr`Book`}</th><th>{tr`Spent`}</th><th class="daily">{tr`A day`}</th><th>{tr`A paragraph`}</th><th>{tr`Left`}</th></tr></thead>
         <tbody>
-          {#each books as b (b.id)}
+          {#each sheet.books as b (b.id)}
             <tr>
               <td><a href="#/{b.id}">{short(b)}</a>{#if b.slides}<small>{b.edition}</small>{/if}{#if !b.reference}<progress max="100" value={share(b)} aria-label={tr`${share(b)}% read`} title={tr`${share(b)}% read`}></progress>{/if}</td>
               <td>{lasting(b.time.seconds / 60)}</td>
@@ -40,6 +45,7 @@
           {/each}
         </tbody>
       </table></div>
+      </Pages>
       <p class="none">{tr`A paragraph is one of that book’s usual length.`}</p>
     {:else}
       <p class="none">{tr`The books you read will be listed here. The clock runs while a section is open, and stops when you’ve been away for three minutes.`}</p>

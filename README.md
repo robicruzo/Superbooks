@@ -320,7 +320,7 @@ Choose **New folder** in the library, name it, and tick the books to put in it. 
 - Deleting a folder never deletes books. What it holds moves up a level.
 - Folders that came with an import work the same way. Your arrangement is kept in `superbooks.db`, so importing a book again doesn't undo it.
 
-A shelf with more than 20 books and folders goes on over pages. The numbers above and below it turn them. **Sort by**, on the right, puts books in order of title, author, date added, last read, length, time left or time spent. Choose the words beside it to turn the order around. The choice covers the library and every folder, and is kept in your browser.
+A shelf with more than 20 books and folders goes on over pages. The numbers above and below it turn them. Vocab, Papers, Documents, Articles, Highlights and Reading time have the same numbers once their lists are long, 50 words or 20 of the others to a page. **Sort by**, on the right, puts books in order of title, author, date added, last read, length, time left or time spent. Choose the words beside it to turn the order around. The choice covers the library and every folder, and is kept in your browser.
 
 ## Favorites and tags
 

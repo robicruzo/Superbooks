@@ -2,17 +2,23 @@
   import { tr } from "./lang";
   import type { ArticleSummary } from "../../../server/types";
   import AddArticle from "./AddArticle.svelte";
+  import { paged } from "./paged.svelte";
+  import Pages from "./Pages.svelte";
+  import { onPage } from "./sort";
   import { app } from "./state.svelte";
   import { tabs } from "./tabs.svelte";
   import { credits } from "./text";
 
   let { page }: { page?: string } = $props();
   const archived = $derived(page === "archive");
-  let room = $state(10), query = $state("");
+  let query = $state("");
   let hits = $state.raw<Set<string> | null>(null);
   let asking = $state<string | null>(null);      // the article about to be deleted
   const total = (done: boolean) => (app.articles ?? []).filter((a) => a.done === done).length;
   const list = $derived((app.articles ?? []).filter((a) => a.done === archived && (!hits || hits.has(a.id))));
+
+  const at = paged(() => [page, query.trim()].join("\n"));
+  const sheet = $derived(onPage([], list, at.page));
 
   $effect(() => {
     const q = query.trim();
@@ -40,8 +46,9 @@
         <a href="#/articles/archive" aria-current={archived ? "page" : undefined}>{tr`Archive`} <span>{total(true)}</span></a>
       </nav>
       {#if archived && (list.length || query)}<div class="tools"><input type="search" aria-label={tr`Search the archive`} placeholder={tr`Search the archive`} bind:value={query} /></div>{/if}
+      <Pages pages={sheet.pages} page={sheet.page} onturn={(to) => (at.page = to)}>
       <ul class="articles">
-        {#each list.slice(0, room) as a (a.id)}
+        {#each sheet.books as a (a.id)}
           <li>
             <a class="what" href="#/{a.id}">{a.title}</a>
             {#if asking === a.id}
@@ -57,7 +64,7 @@
         {/each}
       </ul>
       {#if !list.length}<p class="none">{query ? tr`Nothing in the archive matches.` : archived ? tr`Articles you’ve finished are kept here.` : tr`Nothing to read. Add an article with its link.`}</p>{/if}
-      {#if list.length > room}<button class="quiet" onclick={() => (room += 20)}>{tr`Show more (${list.length - room})`}</button>{/if}
+      </Pages>
     {/if}
   {/if}
 </main>

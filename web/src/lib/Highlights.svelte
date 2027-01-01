@@ -3,6 +3,8 @@
   import type { Marked } from "../../../server/types";
   import { alike } from "../../../server/texts";
   import { highlights as many, locale, tr, word } from "./lang";
+  import Pages from "./Pages.svelte";
+  import { onPage } from "./sort";
   import { app, COLORS } from "./state.svelte";
 
   /** Everything you've highlighted, wherever it is. A click on one goes to its place. */
@@ -39,15 +41,16 @@
   const colors = $derived(COLORS.map((color) => ({ color, n: found.filter((h) => h.color === color && tagged(h)).length })).filter((c) => c.n || at.colors.includes(c.color)));
   const tags = $derived([...new Set((all ?? []).flatMap((h) => h.tags))].sort((a, b) => a.localeCompare(b))
     .map((tag) => ({ tag, n: shown.filter((h) => h.tags.includes(tag)).length })).filter((t) => t.n || at.tags.includes(t.tag)));
-  const flip = (list: string[], x: string) => { at.room = 50; return list.includes(x) ? list.filter((y) => y !== x) : [...list, x]; };
+  const flip = (list: string[], x: string) => { at.page = 1; return list.includes(x) ? list.filter((y) => y !== x) : [...list, x]; };
 
   const titled = (s: string) => s[0]!.toUpperCase() + s.slice(1);
   const month = (h: Marked) => new Date(h.created).toLocaleDateString(locale, { month: "long", year: "numeric" });
   const day = (h: Marked) => new Date(h.created).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" });
   // The server sends them by title, in reading order.
+  const sheet = $derived(onPage([], at.by === "newest" ? [...shown].sort((a, b) => b.created - a.created) : shown, at.page));
   const groups = $derived.by(() => {
     const newest = at.by === "newest", out: { key: string; items: Marked[] }[] = [];
-    for (const h of (newest ? [...shown].sort((a, b) => b.created - a.created) : shown).slice(0, at.room)) {
+    for (const h of sheet.books) {
       const key = newest ? month(h) : h.book;
       if (out.at(-1)?.key === key) out.at(-1)!.items.push(h); else out.push({ key, items: [h] });
     }
@@ -69,9 +72,9 @@
   {:else if all && !all.length}<p class="none">{tr`Nothing highlighted yet. Select some text while you read, and it’s gathered here.`}</p>
   {:else if all}
     <div class="tools">
-      <input type="search" aria-label={tr`Search your highlights`} placeholder={tr`Search your highlights`} bind:value={at.query} bind:this={field} oninput={() => (at.room = 50)} onkeydown={(e) => { if (e.key === "Escape") at.query = ""; else if (e.key === "Enter" && !e.isComposing && shown.length === 1) { at.y = scrollY; location.hash = shown[0]!.to; } }} />
+      <input type="search" aria-label={tr`Search your highlights`} placeholder={tr`Search your highlights`} bind:value={at.query} bind:this={field} oninput={() => (at.page = 1)} onkeydown={(e) => { if (e.key === "Escape") { at.query = ""; at.page = 1; } else if (e.key === "Enter" && !e.isComposing && shown.length === 1) { at.y = scrollY; location.hash = shown[0]!.to; } }} />
       {#if sources.length > 1}
-        <select aria-label={tr`Show only`} bind:value={at.book} onchange={() => (at.room = 50)}>
+        <select aria-label={tr`Show only`} bind:value={at.book} onchange={() => (at.page = 1)}>
           <option value="">{tr`Everything you’ve read`}</option>
           {#each sources as [id, name] (id)}<option value={id}>{name}</option>{/each}
         </select>
@@ -81,13 +84,14 @@
       <div class="picks" role="group" aria-label={tr`Show only`}>
         {#each colors as { color, n } (color)}<button aria-pressed={at.colors.includes(color)} onclick={() => (at.colors = flip(at.colors, color))}><i class={["hue", color]}></i>{titled(word(color))} <span>{n}</span></button>{/each}
         {#each tags as { tag, n } (tag)}<button aria-pressed={at.tags.includes(tag)} onclick={() => (at.tags = flip(at.tags, tag))}>{tag} <span>{n}</span></button>{/each}
-        {#if at.colors.length || at.tags.length}<button class="quiet" onclick={() => { at.colors = []; at.tags = []; at.room = 50; }}>{tr`Clear`}</button>{/if}
+        {#if at.colors.length || at.tags.length}<button class="quiet" onclick={() => { at.colors = []; at.tags = []; at.page = 1; }}>{tr`Clear`}</button>{/if}
       </div>
     {/if}
     <div class="tools">
-      <select aria-label={tr`Sort by`} bind:value={at.by} onchange={() => (at.room = 50)}><option value="newest">{tr`Newest first`}</option><option value="book">{tr`Title`}</option></select>
+      <select aria-label={tr`Sort by`} bind:value={at.by} onchange={() => (at.page = 1)}><option value="newest">{tr`Newest first`}</option><option value="book">{tr`Title`}</option></select>
       <span class="count" role="status">{shown.length ? many(shown.length) : tr`No highlights match.`}</span>
     </div>
+    <Pages pages={sheet.pages} page={sheet.page} onturn={(to) => (at.page = to)}>
     {#each groups as g (g.key)}
       <h2>{#if at.by === "newest"}{g.key}{:else}<a href="#/{g.key}">{g.items[0]!.name}</a>{/if}</h2>
       {#each g.items as h (`${h.book} ${h.id}`)}
@@ -98,6 +102,6 @@
         </div>
       {/each}
     {/each}
-    {#if shown.length > at.room}<button class="quiet" onclick={() => (at.room += 200)}>{tr`Show more (${shown.length - at.room})`}</button>{/if}
+    </Pages>
   {/if}
 </main>

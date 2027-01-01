@@ -3,7 +3,10 @@
   import { around, blank, same, sitting, today, type Word } from "../../../server/words";
   import ImportWords from "./ImportWords.svelte";
   import Meaning from "./Meaning.svelte";
+  import { paged } from "./paged.svelte";
+  import Pages from "./Pages.svelte";
   import Practice from "./Practice.svelte";
+  import { onPage } from "./sort";
   import { app } from "./state.svelte";
 
   let { page }: { page?: string } = $props();
@@ -12,14 +15,16 @@
   const now = $derived(sitting(words, day).length);
   const bare = $derived(words.filter((w) => !w.def.trim()).length);
 
-  let query = $state(""), only = $state("all"), room = $state(60);
+  let query = $state(""), only = $state("all");
   const shown = $derived.by(() => {
     const q = query.trim().toLowerCase();
     return words.filter((w) => (only === "all" || only === "new" && !w.known && !w.step || only === "learning" && !w.known && w.step > 0 || only === "known" && w.known || only === "bare" && !w.def.trim())
       && (!q || [w.word, w.def, w.sentence, w.from].some((t) => t.toLowerCase().includes(q))));
   });
 
-  const rows = $derived(shown.slice(0, room).map((w) => ({ w, parts: w.sentence ? around(w.sentence, w.form, w.word) : null })));
+  const at = paged(() => [page, only, query.trim()].join("\n"));
+  const sheet = $derived(onPage([], shown, at.page, 50));
+  const rows = $derived(sheet.books.map((w) => ({ w, parts: w.sentence ? around(w.sentence, w.form, w.word) : null })));
 
   let edited = $state<Word | null>(null);      // a copy, saved when it's done
   let gone = $state.raw<Word | null>(null);
@@ -93,6 +98,7 @@
       </div>
       {#if gone}<p class="none" role="status">{tr`Deleted “${gone.word}”.`} <button class="quiet" onclick={() => { app.putWord(gone!); gone = null; }}>{tr`Undo`}</button></p>{/if}
       {#if isNew}{@render form()}{/if}
+      <Pages pages={sheet.pages} page={sheet.page} onturn={(to) => (at.page = to)}>
       <ul class="words">
         {#each rows as { w, parts } (w.id)}
           <li>
@@ -106,7 +112,7 @@
           {#if words.length}<li class="none">{tr`No words match.`}</li>{/if}
         {/each}
       </ul>
-      {#if shown.length > room}<button class="quiet" onclick={() => (room += 200)}>{tr`Show more (${shown.length - room})`}</button>{/if}
+      </Pages>
     {/if}
   {/if}
 </main>

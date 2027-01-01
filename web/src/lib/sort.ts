@@ -48,3 +48,9 @@ export function onPage<F, B>(folders: F[], books: B[], page: number, size = PAGE
   const from = (at - 1) * size, to = at * size, n = folders.length;
   return { pages, page: at, folders: folders.slice(from, to), books: books.slice(Math.max(0, from - n), Math.max(0, to - n)) };
 }
+/** The pages to choose from: all of them, or with very many those around this one, the first and the last. A 0 is a gap. */
+export function numbered(page: number, pages: number): number[] {
+  if (pages <= 15) return Array.from({ length: pages }, (_, i) => i + 1);
+  const from = Math.min(Math.max(page - 5, 2), pages - 11);
+  return [1, ...from > 2 ? [0] : [], ...Array.from({ length: 11 }, (_, i) => from + i), ...from + 11 < pages ? [0] : [], pages];
+}

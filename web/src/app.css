@@ -135,7 +135,9 @@ button { cursor: pointer; }
 .pages button { min-width: 36px; height: 36px; padding: 0 6px; border: 0; border-radius: 6px; background: none; color: var(--soft); font: 15px/1 var(--sans); font-variant-numeric: tabular-nums; }
 .pages button:hover { background: var(--side); color: var(--ink); }
 .pages button[aria-current] { background: light-dark(#0000000f, #ffffff1a); color: var(--ink); font-weight: 600; }
-.library ul + .pages { margin: 28px 0 0 -11px; }
+.pages.below { margin: 28px 0 0 -11px; }
+.pages span { align-self: center; min-width: 16px; color: var(--soft); text-align: center; }
+.vocab .pages { margin: 16px 0 4px -11px; }
 /* Covers stand on a board that runs the full width, even under a short row. */
 .library ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 36px 28px; overflow: hidden; margin: 0 -16px; padding: 0 16px 8px; }
 .library li { position: relative; }

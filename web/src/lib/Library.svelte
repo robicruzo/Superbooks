@@ -2,13 +2,15 @@
   import Logo from "./Logo.svelte";
   import { books as many, lasting, locale, tr, word } from "./lang";
   import type { BookSummary, Reading } from "../../../server/types";
-  import { tick, untrack } from "svelte";
+  import { untrack } from "svelte";
   import ChooseBooks from "./ChooseBooks.svelte";
   import ImportBook from "./ImportBook.svelte";
   import Star from "./Star.svelte";
   import Undo from "./Undo.svelte";
   import Tags from "./Tags.svelte";
   import { findBooks, same } from "./find";
+  import { paged } from "./paged.svelte";
+  import Pages from "./Pages.svelte";
   import Passages, { type Answer } from "./Passages.svelte";
   import { minutesLeft, onPage, plainTitle, sortBooks, sortFolders, SORTS, type Sort } from "./sort";
   import { short, apart, app, folderPath } from "./state.svelte";
@@ -26,7 +28,7 @@
   const KIND: Record<string, string> = { paper: tr`Paper`, document: tr`Document`, note: tr`Note` };
   // Favorites, as "*", and tags. Picking some shows the books that have them all, from every folder.
   let picked = $state<string[]>(untrack(() => folder) ? [] : history.state?.picked ?? []);
-  $effect(() => { if (query !== (history.state?.query ?? "") || picked.join() !== (history.state?.picked ?? []).join()) history.replaceState({ query, picked: [...picked], page }, ""); });
+  $effect(() => { if (query !== (history.state?.query ?? "") || picked.join() !== (history.state?.picked ?? []).join()) history.replaceState({ ...history.state, query, picked: [...picked] }, ""); });
   const has = (b: BookSummary, p: string) => (p === "*" ? b.star : b.tags?.includes(p));
   const own = $derived((app.shelf ?? []).filter((b) => !apart(b)));
   const matches = $derived(own.filter((b) => picked.every((p) => has(b, p))));
@@ -75,21 +77,8 @@
   });
 
   // The shelf goes on over pages. Another search, choice or order starts again from the first.
-  let page = $state<number>(history.state?.page ?? 1);
-  const shelf = $derived(onPage(folders, books, page));
-  const listed = $derived([query.trim(), ...picked, sort, back].join("\n"));
-  let before = untrack(() => listed);
-  $effect.pre(() => { if (listed !== before) { before = listed; page = 1; } });
-  $effect(() => { if (page !== (history.state?.page ?? 1)) history.replaceState({ ...history.state, page }, ""); });
-  let numbers = $state<HTMLElement>();
-  /** From the numbers below the shelf, the next page is read from its top. */
-  async function turn(to: number, below: boolean) {
-    page = to;
-    if (!below) return;
-    await tick();
-    numbers?.scrollIntoView();
-    numbers?.querySelector<HTMLElement>("[aria-current]")?.focus({ preventScroll: true });
-  }
+  const at = paged(() => [query.trim(), ...picked, sort, back].join("\n"));
+  const shelf = $derived(onPage(folders, books, at.page));
   const trail = $derived(folder?.split("/") ?? []);
   const above = $derived(trail.slice(0, -1).join("/"));
   const exists = $derived(!folder || app.folders.includes(folder));
@@ -145,14 +134,6 @@
 </script>
 
 <svelte:window onkeydown={keys} />
-
-{#snippet pages(below: boolean)}
-  {#if shelf.pages > 1}
-    {#snippet buttons()}{#each { length: shelf.pages }, i}<button aria-label={tr`Page ${i + 1}`} aria-current={shelf.page === i + 1 ? "page" : undefined} onclick={() => turn(i + 1, below)}>{i + 1}</button>{/each}{/snippet}
-    {#if below}<nav class="pages" aria-label={tr`Pages, below the shelf`}>{@render buttons()}</nav>
-    {:else}<nav class="pages" aria-label={tr`Pages`} bind:this={numbers}>{@render buttons()}</nav>{/if}
-  {/if}
-{/snippet}
 
 <main class="library">
   {#if growing}<Vine leaves={(app.shelf ?? []).filter((b) => b.sections && b.done === b.sections).length} onend={() => (growing = false)} />{/if}
@@ -248,7 +229,7 @@
     <p>{tr`This folder is empty.`}</p>
   {/if}
   {#if doing !== "choose" && (doing !== "tags" || found) && (folders.length || books.length)}
-  {@render pages(false)}
+  <Pages pages={shelf.pages} page={shelf.page} onturn={(to) => (at.page = to)}>
   <ul>
     {#each shelf.folders as { name, path, held } (path)}
       <li>
@@ -272,7 +253,7 @@
       </li>
     {/each}
   </ul>
-  {@render pages(true)}
+  </Pages>
   {/if}
   {#if found}<Passages {query} others={!!(books.length || folders.length)} bind:answer />{/if}
 </main>

@@ -53,7 +53,7 @@ class App {
   into = "";      // the folder it was brought to
   /** What Calibre's catalogue is showing. */
   /** What the highlights page shows, kept while one of them is looked at. */
-  marked = $state({ query: "", by: "newest", book: "", colors: [] as string[], tags: [] as string[], room: 50, y: 0 });
+  marked = $state({ query: "", by: "newest", book: "", colors: [] as string[], tags: [] as string[], page: 1, y: 0 });
   catalogue = $state({ epub: { query: "", fresh: false, by: "added", page: 1, y: 0 }, pdf: { query: "", fresh: false, by: "added", page: 1, y: 0 } });
   error = $state("");
   unsaved = $state(false);
