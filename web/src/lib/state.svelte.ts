@@ -5,36 +5,31 @@ import type { ByIsbn } from "../../../server/isbn";
 import type { ArticleSummary, Book, BookSummary, Chapter, Graph, Highlight, InCourse, Mark, Reading, Saved, Section, Span, Spent } from "../../../server/types";
 import type { Word } from "../../../server/words";
 import { TAGS } from "../../../server/address";
+import { bookOf, isSeen, isTold, itemOf, paperOf } from "../../../server/routes";
 import { left, nothing, pace } from "../../../server/pace";
 import { Clock } from "./clock";
 import { guest, half, other, shared } from "./half";
 import { passing, Queue } from "./queue";
+import { changed, keep, pref, PREFS, type Prefs } from "./prefs";
 import { recallKey } from "./recall";
 
 export const COLORS = ["yellow", "blue", "green", "orange"] as const;
 
-/** What stands in for the hidden sentences on slides. */
-export type Cover = "bars" | "nothing";
-export type Reveal = "sentence" | "line";
-/** When a ■ shows where the paragraph ends. "count": only for one split over several slides, instead of the 1/2. */
-export type EndMark = "off" | "always" | "last" | "count";
 // These were once a single choice.
 const was = localStorage.getItem("cover");
 if (was === "end" || was === "mark" || was === "box") {
   localStorage.setItem("cover", "nothing");
   if (was === "box") localStorage.setItem("framed", "on"); else localStorage.setItem("endmark", was === "end" ? "always" : "last");
 }
-function endMark(): EndMark {
-  const kept = localStorage.getItem("endmark");
-  return kept === "always" || kept === "last" || kept === "count" ? kept : "off";
-}
-
 /** How much to read before a stop. "done" counts paragraphs or seconds. */
 export interface Goal { unit: "paragraphs" | "minutes"; of: number; done: number; met: boolean }
 function goal(): Goal | null {
   const [, of, unit] = localStorage.getItem("goal")?.match(/^(\d+) (paragraphs|minutes)$/) ?? [];
   return of ? { unit: unit as Goal["unit"], of: Number(of), done: 0, met: false } : null;
 }
+
+/** The voice has its own speed. */
+type Shown = Exclude<keyof Prefs, "speed">;
 
 class App {
   route = $state<string[]>(parse());
@@ -66,26 +61,26 @@ class App {
   /** Counts up when notes on the screen have to be replaced. */
   turns = $state.raw<Record<string, number>>({});
   told = $state.raw<{ url: string; step: "saving" | "saved" } | null>(null);      // what the page of a note says about it
-  theme = $state(localStorage.getItem("theme") ?? "auto");
-  paper = $state(localStorage.getItem("paper") ?? "plain");      // the background
-  accent = $state(localStorage.getItem("accent") ?? "plum");
-  font = $state(localStorage.getItem("font") ?? "");      // of the books' text; empty for the one it comes with
-  size = $state(Number(localStorage.getItem("size")) || 1);
+  theme = $state(pref("theme"));
+  paper = $state(pref("paper"));      // the background
+  accent = $state(pref("accent"));
+  font = $state(pref("font"));      // of the books' text; empty for the one it comes with
+  size = $state(pref("size"));
   editing = $state<string | null>(null);
   focusing = $state(false);      // one sentence lit at a time
-  big = $state(localStorage.getItem("big") !== "off");      // with larger text there
-  stops = $state(localStorage.getItem("stops") !== "off");      // where a paragraph is looked back on before the next
+  big = $state(pref("big"));      // with larger text there
+  stops = $state(pref("stops"));      // where a paragraph is looked back on before the next
   slides = $state(false);      // the same, full screen, with one paragraph at a time
   full = $state(false);      // the same, full screen, with the whole page to scroll
   clear = $state(false);      // nothing is lit there, so all of it can be read
-  redacted = $state(localStorage.getItem("redacted") === "on");      // with the sentences that aren't lit out of sight
-  cover = $state<Cover>(localStorage.getItem("cover") === "nothing" ? "nothing" : "bars");      // and this in their place
-  reveal = $state<Reveal>(localStorage.getItem("reveal") === "line" ? "line" : "sentence");      // how much of it shows at a time
-  framed = $state(localStorage.getItem("framed") === "on");      // with a box around the paragraph
-  endMark = $state<EndMark>(endMark());
-  countRests = $state(localStorage.getItem("count") === "moving");      // the 1/2 shows only while the mouse moves
-  trail = $state(localStorage.getItem("trail") === "on");      // hiding only the sentences still to come
-  tint = $state(localStorage.getItem("tint") === "on");      // a color behind the sentence that's read aloud
+  redacted = $state(pref("redacted"));      // with the sentences that aren't lit out of sight
+  cover = $state(pref("cover"));      // and this in their place
+  reveal = $state(pref("reveal"));      // how much of it shows at a time
+  framed = $state(pref("framed"));      // with a box around the paragraph
+  endMark = $state(pref("endMark"));
+  countRests = $state(pref("countRests"));      // the 1/2 shows only while the mouse moves
+  trail = $state(pref("trail"));      // hiding only the sentences still to come
+  tint = $state(pref("tint"));      // a color behind the sentence that's read aloud
   slide = $state.raw<{ id: string; s: number; e: number } | null>(null);      // the part of a long paragraph that's on the screen
   goal = $state<Goal | null>(goal());
   recall = $state(false);      // asks what each section of this book was about
@@ -93,16 +88,15 @@ class App {
   passed = new Set<string>();      // paragraphs counted towards it
   from: string | null = null;      // the paragraph at the top of the page when the full screen began or ended
 
-  setStops(on: boolean) { this.stops = on; if (on) localStorage.removeItem("stops"); else localStorage.setItem("stops", "off"); }
-  setBig(on: boolean) { this.big = on; if (on) localStorage.removeItem("big"); else localStorage.setItem("big", "off"); }
-  setRedacted(on: boolean) { this.redacted = on; if (on) localStorage.setItem("redacted", "on"); else localStorage.removeItem("redacted"); }
-  setTrail(on: boolean) { this.trail = on; if (on) localStorage.setItem("trail", "on"); else localStorage.removeItem("trail"); }
-  setTint(on: boolean) { this.tint = on; if (on) localStorage.setItem("tint", "on"); else localStorage.removeItem("tint"); }
-  setCover(to: Cover) { this.cover = to; localStorage.setItem("cover", to); }
-  setReveal(to: Reveal) { this.reveal = to; localStorage.setItem("reveal", to); }
-  setFramed(on: boolean) { this.framed = on; localStorage.setItem("framed", on ? "on" : "off"); }
-  setCountRests(on: boolean) { this.countRests = on; localStorage.setItem("count", on ? "moving" : "always"); }
-  setEndMark(to: EndMark) { this.endMark = to; localStorage.setItem("endmark", to); }
+  /** Makes a choice, and keeps it for every window. */
+  set<K extends Shown>(name: K, to: Prefs[K]) { this.wear(name, to); keep(name, to); }
+  /** Goes by a choice, made here or in another window. */
+  wear<K extends Shown>(name: K, to: Prefs[K]) {
+    (this as Pick<Prefs, Shown>)[name] = to;
+    const { dataset, style } = document.documentElement, said = PREFS[name].write(to);
+    if (name === "size") { if (said) style.setProperty("--size", said); else style.removeProperty("--size"); }
+    else if (name === "theme" || name === "paper" || name === "accent" || name === "font") { if (said) dataset[name] = said; else delete dataset[name]; }
+  }
 
   private held = false;      // the full screen, as far as the page has been told
   private leaving = false;      // it, which takes a moment
@@ -253,7 +247,7 @@ class App {
   }
   /** Deletes the open book with everything written in it, and goes to the library or Courses, where it can be undone. Returns what went wrong, if anything did. */
   dropBook = (id: string): Promise<string> => still(async () => {
-    const mine = (url: string) => url.split("/")[3] === id && !/^\/api\/(papers|vault)\//.test(url);
+    const mine = (url: string) => bookOf(url) === id;
     const title = short(this.book!), home = this.book!.course ? "courses" : "", failed = tr`This couldn’t be deleted. Check that Superbooks is running, then try again.`;
     try {
       this.clock.end();
@@ -307,7 +301,7 @@ class App {
   dropArticle(id: string) {
     this.articles = this.articles!.filter((a) => a.id !== id);
     if (this.book?.id === id) this.book = null;
-    queue.forget((url) => url.split("/")[3] === id && !url.startsWith("/api/papers/"));
+    queue.forget((url) => bookOf(url) === id);
     save(`/api/articles/${id}`, null, 0);
   }
 
@@ -520,27 +514,6 @@ class App {
     this.recall = on;
     if (on) localStorage.setItem(recallKey(this.book!), "on"); else localStorage.removeItem(recallKey(this.book!));
   }
-  setFont(font: string) {
-    this.font = font;
-    if (font) { localStorage.setItem("font", font); document.documentElement.dataset.font = font; }
-    else { localStorage.removeItem("font"); delete document.documentElement.dataset.font; }
-  }
-  setSize(size: number) {
-    this.size = size;
-    if (size !== 1) { localStorage.setItem("size", String(size)); document.documentElement.style.setProperty("--size", String(size)); }
-    else { localStorage.removeItem("size"); document.documentElement.style.removeProperty("--size"); }
-  }
-  /** The background, or the color of titles, buttons and marks. */
-  setShade(which: "paper" | "accent", to: string) {
-    this[which] = to;
-    if (to === (which === "paper" ? "plain" : "plum")) { localStorage.removeItem(which); delete document.documentElement.dataset[which]; }
-    else { localStorage.setItem(which, to); document.documentElement.dataset[which] = to; }
-  }
-  setTheme(theme: string) {
-    this.theme = theme;
-    if (theme === "auto") { localStorage.removeItem("theme"); delete document.documentElement.dataset.theme; }
-    else { localStorage.setItem("theme", theme); document.documentElement.dataset.theme = theme; }
-  }
 }
 
 export function parse(hash = location.hash) { return hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent); }
@@ -583,7 +556,7 @@ function tell(now: typeof app.told) { clearTimeout(telling); app.told = now; }
 
 /** Which paper is meant. If it was deleted elsewhere and added again, the new one has the same address. A note has its own way of telling. */
 function whose(url: string): Record<string, string> {
-  const id = url.match(/^\/api\/papers\/([^/]+)/)?.[1], p = id && app.papers?.find((p) => p.id === id);
+  const id = paperOf(url), p = id && app.papers?.find((p) => p.id === id);
   return p ? { "x-paper": String(p.added) } : {};
 }
 
@@ -597,8 +570,8 @@ export const queue: Queue = new Queue({
     state: (now) => { app.unsaved = now.unsaved; app.stuck = now.stuck; },
     refused: () => { app.refused = true; },
     step(url, step) {
-      if (half && step === "saved" && /^\/api\/(notes|vault|papers|answers|highlights|done|bookmarks)\/(?!.*\/last$)/.test(url)) shared[other(half)]?.look();
-      if (!/^\/api\/(notes|vault|papers)\//.test(url)) return;
+      if (half && step === "saved" && isSeen(url)) shared[other(half)]?.look();
+      if (!isTold(url)) return;
       if (step === "typing") { if (app.told?.url === url) tell(null); }
       else if (step === "saving") { began = Date.now(); tell({ url, step }); }
       // Saving takes a few milliseconds, so the word stays up long enough to read.
@@ -619,14 +592,14 @@ export const save = (url: string, body: unknown, wait?: number, then?: (answer: 
 export const waiting = queue.waiting;
 /** Highlights with what couldn't be saved yet over them. */
 export function laid(highlights: Highlight[], at: string): Highlight[] {
-  for (const [url, body] of queue.under(`${at}/`, whose(at)["x-paper"])) { const id = url.split("/").at(-1); highlights = [...highlights.filter((h) => h.id !== id), ...(body ? [body as Highlight] : [])]; }
+  for (const [url, body] of queue.under(`${at}/`, whose(at)["x-paper"])) { const id = itemOf(url); highlights = [...highlights.filter((h) => h.id !== id), ...(body ? [body as Highlight] : [])]; }
   return highlights.sort((a, b) => a.created - b.created);
 }
 /** What's saved in a book, with what couldn't be saved yet over it. */
 function known(id: string, saved: Saved): Saved {
   for (const [c, body] of Object.entries(saved.notes)) queue.base(`/api/notes/${id}/${c}`, body);
-  for (const [url, body] of queue.under(`/api/notes/${id}/`)) saved.notes[url.split("/").at(-1)!] = body.body;
-  for (const [url, body] of queue.under(`/api/answers/${id}/`)) saved.answers[decodeURIComponent(url.split("/").at(-1)!)] = body.body;
+  for (const [url, body] of queue.under(`/api/notes/${id}/`)) saved.notes[itemOf(url)] = body.body;
+  for (const [url, body] of queue.under(`/api/answers/${id}/`)) saved.answers[itemOf(url)] = body.body;
   saved.highlights = laid(saved.highlights, `/api/highlights/${id}`);
   return saved;
 }
@@ -648,12 +621,7 @@ const recover = () => queue.recover(async () => (navigator.locks ? new Set((awai
 void recover();
 addEventListener("focus", () => { void recover(); void app.look(); });
 addEventListener("stale", () => void app.look());
-// How it looks was changed in the other half, or in another window.
-addEventListener("storage", ({ key, newValue: to }) => {
-  if (key === "theme") app.setTheme(to ?? "auto");
-  else if (key === "paper" || key === "accent") app.setShade(key, to ?? (key === "paper" ? "plain" : "plum"));
-  else if (key === "font") app.setFont(to ?? "");
-  else if (key === "size") app.setSize(Number(to) || 1);
-});
+// A choice was made in the other half, or in another window.
+addEventListener("storage", ({ key }) => { for (const name of changed(key)) if (name !== "speed") app.wear(name, pref(name)); });
 addEventListener("pagehide", () => queue.left());
 addEventListener("beforeunload", (e) => { if (queue.leaving()) e.preventDefault(); });

@@ -65,7 +65,7 @@
 </fieldset>
 <fieldset class="choice">
   <legend>{tr`Color on the line being read`} <kbd>H</kbd></legend>
-  {#each [[false, tr`Off`], [true, tr`On`]] as const as [is, name] (is)}<label><input type="radio" name="tint" value={is} checked={app.tint === is} onchange={() => app.setTint(is)} />{name}</label>{/each}
+  {#each [[false, tr`Off`], [true, tr`On`]] as const as [is, name] (is)}<label><input type="radio" name="tint" value={is} checked={app.tint === is} onchange={() => app.set("tint", is)} />{name}</label>{/each}
   <p>{tr`By sentence, on slides and full screen, it moves down line by line with the voice. The rest of the sentence stays lit.`}</p>
 </fieldset>
 <fieldset class="choice said">

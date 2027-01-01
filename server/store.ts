@@ -12,8 +12,8 @@ export const sameTag = (a: string, b: string) => a.normalize().toLowerCase() ===
 /** Books have tags, and papers have groups, which work the same way. */
 type Kind = "tags" | "paper_groups";
 
-/** The tables with something about each book. */
-const OF_BOOK = ["highlights", "notes", "answers", "marks", "graphs", "done", "last", "sittings", "bookmarks", "stars", "tags", "shelved"];
+/** The tables with something about each book. They go when it's deleted, and come back with it. A test looks for any that are missing here. */
+export const OF_BOOK = ["highlights", "notes", "answers", "marks", "graphs", "done", "last", "sittings", "bookmarks", "stars", "tags", "shelved"];
 export interface Written { rows: Record<string, Row[]>; words: Record<string, string> }
 
 const highlight = (r: Row): Highlight => ({ id: r.id, section: r.section, spans: JSON.parse(r.spans), color: r.color, note: r.note, created: r.created, ...(r.was === null ? {} : { was: r.was }) });

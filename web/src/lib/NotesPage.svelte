@@ -5,7 +5,8 @@
   import { tr } from "./lang";
   import Guard from "./Guard.svelte";
   import Markdown from "./Markdown.svelte";
-  import { at, folderOf, mine, nameOf, type What } from "./mine.svelte";
+  import { vaultAt as at } from "../../../server/routes";
+  import { folderOf, mine, nameOf, type What } from "./mine.svelte";
   import Status from "./Status.svelte";
   import { app } from "./state.svelte";
   import { tabs } from "./tabs.svelte";

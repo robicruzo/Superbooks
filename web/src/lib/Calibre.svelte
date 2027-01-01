@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
   import type { CalibreBook } from "../../../server/types";
-  import { alike } from "../../../server/texts";
+  import { flat, hasAll, wordsOf } from "../../../server/texts";
   import ImportBook from "./ImportBook.svelte";
   import { books as many, tr } from "./lang";
   import Pages from "./Pages.svelte";
@@ -60,15 +60,14 @@
     else if (!id) failed = now === "changed" ? tr`“${b.title}” changed in Calibre while it was being read, so nothing was added. Try again.` : got === "locked" ? tr`“${b.title}” is locked with a password, so it can’t be added.` : tr`“${b.title}” couldn’t be read, so nothing was added.`;
   }
 
-  const fold = (s: string) => alike(s).normalize("NFD").replace(/\p{M}/gu, "").replace(/[’‘]/g, "'").toLowerCase();
   const plain = (s: string) => s.replace(/^(The|A|An) /, "");
   const surname = (b: CalibreBook) => { const first = b.author.split(/,| and /)[0]!.trim(); return /[ሀ-፿]/.test(first) ? first : first.split(" ").at(-1)!; };
   const name = (a: CalibreBook, b: CalibreBook) => plain(a.title).localeCompare(plain(b.title), undefined, { numeric: true });
   const order: Record<string, (a: CalibreBook, b: CalibreBook) => number> = { added: (a, b) => b.added - a.added || name(a, b), title: name, author: (a, b) => Number(!a.author) - Number(!b.author) || surname(a).localeCompare(surname(b)) || name(a, b) };
-  const texts = $derived(new Map((books ?? []).map((b) => [b.id, fold([b.title, b.author, b.series, ...b.tags].join("\n"))])));
+  const texts = $derived(new Map((books ?? []).map((b) => [b.id, flat([b.title, b.author, b.series, ...b.tags].join("\n"))])));
   const matching = $derived.by(() => {
-    const words = fold(at.query).split(/\s+/).filter(Boolean);
-    return (books ?? []).filter((b) => b[kind] && words.every((w) => texts.get(b.id)!.includes(w))).sort(order[at.by]);
+    const words = wordsOf(at.query);
+    return (books ?? []).filter((b) => b[kind] && hasAll(texts.get(b.id)!, words)).sort(order[at.by]);
   });
   const found = $derived(at.fresh ? matching.filter((b) => !b.here) : matching);
   const shelf = $derived(onPage([], found, at.page));

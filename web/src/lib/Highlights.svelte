@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import type { Marked } from "../../../server/types";
-  import { alike } from "../../../server/texts";
+  import { flat, hasAll, wordsOf } from "../../../server/texts";
   import { highlights as many, locale, tr, word } from "./lang";
   import Pages from "./Pages.svelte";
   import { onPage } from "./sort";
@@ -28,12 +28,11 @@
     at.y = 0;
   });
 
-  const fold = (s: string) => alike(s).normalize("NFD").replace(/\p{M}/gu, "").replace(/[’‘]/g, "'").toLowerCase();
-  const texts = $derived(new Map((all ?? []).map((h) => [h, fold([h.text, h.note, h.name, h.where].join("\n"))])));
+  const texts = $derived(new Map((all ?? []).map((h) => [h, flat([h.text, h.note, h.name, h.where].join("\n"))])));
   const sources = $derived([...new Map((all ?? []).map((h) => [h.book, h.name]))]);
   const found = $derived.by(() => {
-    const words = fold(at.query).split(/\s+/).filter(Boolean);
-    return (all ?? []).filter((h) => (!at.book || h.book === at.book) && words.every((w) => texts.get(h)!.includes(w)));
+    const words = wordsOf(at.query);
+    return (all ?? []).filter((h) => (!at.book || h.book === at.book) && hasAll(texts.get(h)!, words));
   });
   const tagged = (h: Marked) => at.tags.every((t) => h.tags.includes(t)), colored = (h: Marked) => !at.colors.length || at.colors.includes(h.color);
   /** Any of the colors, and all of the tags. Each number is how many there are with the other choices as they are. */

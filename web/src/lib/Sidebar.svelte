@@ -149,7 +149,7 @@
     {#if !app.preview}<a href="#/{book.id}/notes" aria-current={current === "notes" ? "page" : undefined}>{tr`All notes`}</a>{/if}
     {#if app.missed.length}<a href="#/{book.id}/missed" aria-current={current === "missed" ? "page" : undefined}>{book.graphs ? tr`Come back to` : tr`Missed items`} ({app.missed.length})</a>{/if}
     <label>{tr`Theme`}
-      <select value={app.theme} onchange={(e) => app.setTheme(e.currentTarget.value)}>
+      <select value={app.theme} onchange={(e) => app.set("theme", e.currentTarget.value)}>
         <option value="auto">{tr`Match Mac`}</option><option value="light">{tr`Light`}</option><option value="dark">{tr`Dark`}</option>
       </select>
     </label>

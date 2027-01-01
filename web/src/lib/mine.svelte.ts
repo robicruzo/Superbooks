@@ -1,12 +1,12 @@
 /** The notes outside the books: what there is, and the one that's open. */
 import { address, folderOf, nameOf } from "../../../server/address";
+import { pathOf, vaultAt as at } from "../../../server/routes";
 import type { Vault } from "../../../server/types";
 import { tr } from "./lang";
 import { app, queue, save, waiting } from "./state.svelte";
 import { tabs } from "./tabs.svelte";
 
 export type What = "note" | "folder";
-export const at = (path: string) => `/api/vault/${encodeURIComponent(path)}`;
 const within = (path: string, folder: string) => path.startsWith(`${folder}/`);
 
 class Mine {
@@ -85,7 +85,7 @@ class Mine {
       if (change.do === "move") {
         const moved = (p: string) => (hit(p) ? now.path + p.slice(path.length) : p), open = this.note?.path;
         tabs.moved((id) => (id.startsWith("notes/") ? `notes/${moved(id.slice(6))}` : id));
-        queue.moved((url) => (url.startsWith("/api/vault/") ? at(moved(decodeURIComponent(url.slice(11)))) : url));
+        queue.moved((url) => { const p = pathOf(url); return p === undefined ? url : at(moved(p)); });
         // The address changes in the same step as the note, so the editor stays, with the cursor in it.
         if (open && hit(open)) {
           this.note = { path: moved(open) };
@@ -93,7 +93,7 @@ class Mine {
         }
       } else if (change.do === "delete") {
         if (this.note && hit(this.note.path)) this.note = null;
-        queue.forget((url) => url.startsWith("/api/vault/") && hit(decodeURIComponent(url.slice(11))));
+        queue.forget((url) => hit(pathOf(url) ?? ""));
         tabs.moved((id) => (id.startsWith("notes/") && hit(id.slice(6)) ? null : id));
       }
       return now;

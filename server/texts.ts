@@ -7,6 +7,15 @@ for (const [a, b] of ["ሃሀ", "ሓሀ", "ኃሀ", "ኣአ", "ዓአ"]) ALIKE.s
 /** Amharic with one letter for each sound, so that "ስዩም" finds "ሥዩም". As long as it was. */
 export const alike = (s: string) => s.replace(/[ሀ-ፆ]/g, (c) => ALIKE.get(c) ?? c);
 
+/** Without capitals or accents, with straight quotes, and with one letter for each sound in Amharic. As long as it was, so a place in one is the same place in the other. */
+export const fold = (s: string) => alike(s).replace(/[^\x00-\x7f]/g, (c) => c.normalize("NFD")[0]!).replace(/[’‘]/g, "'").replace(/[“”]/g, '"').toLowerCase();
+/** The same for a text that's only looked through, however its accents are written. */
+export const flat = (s: string) => fold(s.normalize("NFC")).replace(/\p{M}/gu, "");
+/** The words of what was typed. Everything that searches or filters goes by these. "C++" keeps its signs. */
+export const wordsOf = (query: string): string[] => flat(query).match(/[\p{L}\p{N}]+(?:[+#]+(?![\p{L}\p{N}]))?/gu) ?? [];
+/** Whether a text has all the words, in any order. They can be inside longer ones. "text" is flat already. */
+export const hasAll = (text: string, words: string[]) => words.every((w) => text.includes(w));
+
 /** Every block of a section, with those inside boxes. */
 export const every = (blocks: Block[]): Block[] => blocks.flatMap((b) => (b.t === "box" ? [b, ...every(b.blocks)] : [b]));
 

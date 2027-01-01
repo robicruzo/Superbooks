@@ -1,7 +1,8 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import { lasting, tr } from "./lang";
-  import { listener, SPEEDS } from "./listen.svelte";
+  import { listener } from "./listen.svelte";
+  import { SPEEDS } from "./prefs";
   import { app, short } from "./state.svelte";
   import { stretch } from "./text";
 

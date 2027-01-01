@@ -19,9 +19,11 @@ import { outline, type Outline } from "./outline";
 import { left, nothing } from "./pace";
 import { bibtex, blankPaper, doiIn, everyone, titled, FIELDS, keyFor, KINDS, lookUp, plainCite, type Found, type Pages, type Paper } from "./papers";
 import { Pdfs, validPages } from "./pdfs";
+import { noteAt } from "./routes";
 import { Finder } from "./search";
 import { librarySize } from "./size";
 import { sameTag, Store } from "./store";
+import { flat, hasAll, wordsOf } from "./texts";
 import { Trash } from "./trash";
 import { Dropped, Silent, validSaying, validVoice, Voice } from "./voice";
 import { zip } from "./zip";
@@ -406,13 +408,13 @@ export function serve(port: number, home = defaultHome()) {
 
   /** Newest first. A query looks through the whole text. */
   async function kept(query: string): Promise<ArticleSummary[]> {
-    const fold = (s: string) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"'), q = fold(query.trim());
+    const words = wordsOf(query);
     const out: ArticleSummary[] = [], been = store.progress();
     for (const id of articles.ids()) {
       const b = await load(id, false);
       if (!b?.article) continue;
-      const text = () => fold([b.title, b.author, b.article!.site, ...b.chapters[0]!.sections[0]!.blocks.map((x) => lineText(x as any))].join("\n"));
-      if (q && !text().includes(q)) continue;
+      const text = () => flat([b.title, b.author, b.article!.site, ...b.chapters[0]!.sections[0]!.blocks.map((x) => lineText(x as any))].join("\n"));
+      if (words.length && !hasAll(text(), words)) continue;
       out.push({ id, title: b.title, author: b.author, ...b.article, done: been.done(id).length > 0 });
     }
     return out.sort((a, b) => b.added - a.added);
@@ -791,7 +793,7 @@ export function serve(port: number, home = defaultHome()) {
   /** What a tab saves is numbered. One at a time per address, and one that comes after a newer one is let go. One that comes twice gets the same answer. */
   async function inTurn(req: Request, path: string[], url: URL): Promise<Response> {
     const tab = req.headers.get("x-tab"), turn = Number(req.headers.get("x-turn")), at = url.pathname;
-    const numbered = tab && turn > 0, note = req.method === "PUT" && (path[0] === "notes" && path[2] || path[0] === "vault" && path[1] || path[0] === "papers" && path[2] === "note");
+    const numbered = tab && turn > 0, note = req.method === "PUT" && noteAt(path);
     if (req.method === "GET" || !numbered && !note) return api(req, path, url);
     const body = req.method === "PUT" ? await req.arrayBuffer() : undefined, before = lines.get(at), key = `${tab} ${at}`;
     let said: any = null;

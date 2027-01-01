@@ -308,7 +308,7 @@ Under **Theme and color**, choose light or dark, a background (plain, cream, sla
 
 ## Font and size
 
-The theme, and the choices you make with `P`, `B`, `R` and `T`, are in **Settings** too. A key and its setting are the same choice, so changing one changes the other.
+The theme, and the choices you make with `P`, `B`, `R` and `T`, are in **Settings** too. A key and its setting are the same choice, so changing one changes the other. Your other windows, and the other half of a split one, follow without a reload.
 
 **Text of your books** has the font and size of your books' text, with a **Default** button for each. They apply to every book, article and primer. Slides use the font but fit the size to the screen; change that with `+` and `-`. The fonts come with your Mac, except Libron, which is listed only if you've installed it. The choice is kept in your browser.
 

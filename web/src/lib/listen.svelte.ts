@@ -3,9 +3,9 @@ import { following, places, preceding, rejoin, script, timed, type Line, type Sa
 import type { Book } from "../../../server/types";
 import { shared } from "./half";
 import { tr } from "./lang";
+import { changed, keep, pref, SPEEDS } from "./prefs";
 import { app, go, save } from "./state.svelte";
 
-export const SPEEDS = [0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 /** Fetched before they're needed, so that one follows the other without a gap. */
 const READY = 3;
 /** Safari only lets a page play sounds on an element that began to play at a click. This one is played then, and can't be heard. */
@@ -34,7 +34,7 @@ class Listener {
   held = $state(false);      // while you look at a word
   /** It was reading then, and goes on after. */
   going = false;
-  speed = $state(SPEEDS.find((s) => s === Number(localStorage.getItem("speed"))) ?? 1);
+  speed = $state(pref("speed"));
   /** When to stop: at a time, or at the section's end. */
   sleep = $state.raw<number | "section" | null>(null);
   /** What was picked for that. */
@@ -196,9 +196,10 @@ class Listener {
     this.book = null; this.section = ""; this.n = 0; this.sleep = null; this.asked = ""; this.problem = ""; this.away = false;
     if (navigator.mediaSession) navigator.mediaSession.metadata = null;
   }
-  setSpeed(to: number) {
+  setSpeed(to: number) { this.hasten(to); keep("speed", to); }
+  /** Goes at a speed, picked here or in another window. */
+  hasten(to: number) {
     this.speed = to;
-    if (to === 1) localStorage.removeItem("speed"); else localStorage.setItem("speed", String(to));
     if (this.audio) this.audio.playbackRate = to;
   }
 
@@ -337,3 +338,4 @@ class Listener {
 }
 export const listener = new Listener();
 addEventListener("pagehide", () => listener.store());
+addEventListener("storage", ({ key }) => { if (changed(key).includes("speed")) listener.hasten(pref("speed")); });

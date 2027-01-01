@@ -1,7 +1,8 @@
 <script lang="ts">
   import { lang, tr, type Lang } from "./lang";
   import { listener } from "./listen.svelte";
-  import { app, type Cover, type EndMark, type Reveal } from "./state.svelte";
+  import type { Cover, EndMark, Reveal } from "./prefs";
+  import { app } from "./state.svelte";
   import { half } from "./half";
   import LibrarySize from "./LibrarySize.svelte";
   import VoiceSettings from "./VoiceSettings.svelte";
@@ -68,19 +69,19 @@
     <fieldset class="choice">
       <legend>{tr`Theme`}</legend>
       {#each [["auto", tr`Match Mac`], ["light", tr`Light`], ["dark", tr`Dark`]] as const as [is, name] (is)}
-        <label><input type="radio" name="theme" value={is} checked={app.theme === is} onchange={() => app.setTheme(is)} />{name}</label>
+        <label><input type="radio" name="theme" value={is} checked={app.theme === is} onchange={() => app.set("theme", is)} />{name}</label>
       {/each}
     </fieldset>
     <fieldset class="choice shades">
       <legend>{tr`Background`}</legend>
       {#each PAPERS as [is, name] (is)}
-        <label><input type="radio" name="paper" value={is} checked={app.paper === is} onchange={() => app.setShade("paper", is)} /><i data-paper={is}></i>{name}</label>
+        <label><input type="radio" name="paper" value={is} checked={app.paper === is} onchange={() => app.set("paper", is)} /><i data-paper={is}></i>{name}</label>
       {/each}
     </fieldset>
     <fieldset class="choice shades">
       <legend>{tr`Color`}</legend>
       {#each ACCENTS as [is, name] (is)}
-        <label><input type="radio" name="accent" value={is} checked={app.accent === is} onchange={() => app.setShade("accent", is)} /><i data-accent={is}></i>{name}</label>
+        <label><input type="radio" name="accent" value={is} checked={app.accent === is} onchange={() => app.set("accent", is)} /><i data-accent={is}></i>{name}</label>
       {/each}
       <p>{tr`For section titles, buttons, your progress and your bookmarks.`}</p>
     </fieldset>
@@ -91,16 +92,16 @@
     <fieldset class="choice">
       <legend>{tr`Font`}</legend>
       {#each FONTS.filter(([is]) => is !== "libron" || libron) as [is, name] (is)}
-        <label data-font={is}><input type="radio" name="font" value={is} checked={(app.font || "iowan") === is} onchange={() => app.setFont(is === "iowan" ? "" : is)} />{name}</label>
+        <label data-font={is}><input type="radio" name="font" value={is} checked={(app.font || "iowan") === is} onchange={() => app.set("font", is === "iowan" ? "" : is)} />{name}</label>
       {/each}
-      <button class="quiet" aria-label={tr`Default font`} disabled={!app.font} onclick={() => app.setFont("")}>{tr`Default`}</button>
+      <button class="quiet" aria-label={tr`Default font`} disabled={!app.font} onclick={() => app.set("font", "")}>{tr`Default`}</button>
     </fieldset>
     <fieldset class="choice sizes">
       <legend>{tr`Size`}</legend>
       {#each SIZES as [is, name] (is)}
-        <label><input type="radio" name="size" value={is} checked={app.size === is} onchange={() => app.setSize(is)} />{name}</label>
+        <label><input type="radio" name="size" value={is} checked={app.size === is} onchange={() => app.set("size", is)} />{name}</label>
       {/each}
-      <button class="quiet" aria-label={tr`Default size`} disabled={app.size === 1} onclick={() => app.setSize(1)}>{tr`Default`}</button>
+      <button class="quiet" aria-label={tr`Default size`} disabled={app.size === 1} onclick={() => app.set("size", 1)}>{tr`Default`}</button>
     </fieldset>
     <div class="specimen"><div>
       <h3>{tr`How a page will look`}</h3>
@@ -119,12 +120,12 @@
     <p>{tr`These keys change the same choices while you read.`}</p>
     <fieldset class="choice">
       <legend>{tr`Stop after each paragraph`} <kbd>P</kbd></legend>
-      {#each [[false, tr`Off`], [true, tr`On`]] as const as [is, name] (is)}<label><input type="radio" name="stops" value={is} checked={app.stops === is} onchange={() => app.setStops(is)} />{name}</label>{/each}
+      {#each [[false, tr`Off`], [true, tr`On`]] as const as [is, name] (is)}<label><input type="radio" name="stops" value={is} checked={app.stops === is} onchange={() => app.set("stops", is)} />{name}</label>{/each}
       <p>{app.stops ? tr`After a paragraph of some length, you’re asked what its point was. Slides do this too.` : tr`Space goes straight on to the next paragraph, on slides too.`}</p>
     </fieldset>
     <fieldset class="choice">
       <legend>{tr`Text size while reading by sentence`} <kbd>B</kbd></legend>
-      {#each [[false, tr`As on the page`], [true, tr`Bigger`]] as const as [is, name] (is)}<label><input type="radio" name="big" value={is} checked={app.big === is} onchange={() => app.setBig(is)} />{name}</label>{/each}
+      {#each [[false, tr`As on the page`], [true, tr`Bigger`]] as const as [is, name] (is)}<label><input type="radio" name="big" value={is} checked={app.big === is} onchange={() => app.set("big", is)} />{name}</label>{/each}
     </fieldset>
   </section>
   {:else if part === "slides"}
@@ -133,37 +134,37 @@
     <p>{tr`The same choices count when you read the page full screen, with D.`}</p>
     <fieldset class="choice">
       <legend>{tr`Show at a time`}</legend>
-      {#each REVEALS as r (r.is)}<label><input type="radio" name="reveal" value={r.is} checked={app.reveal === r.is} onchange={() => app.setReveal(r.is)} />{r.name}</label>{/each}
+      {#each REVEALS as r (r.is)}<label><input type="radio" name="reveal" value={r.is} checked={app.reveal === r.is} onchange={() => app.set("reveal", r.is)} />{r.name}</label>{/each}
       <p>{REVEALS.find((r) => r.is === app.reveal)!.what}</p>
     </fieldset>
     <fieldset class="choice">
       <legend>{tr`Hide the text you’re not on`} <kbd>R</kbd></legend>
-      {#each [[false, tr`Off`], [true, tr`On`]] as const as [is, name] (is)}<label><input type="radio" name="redacted" value={is} checked={app.redacted === is} onchange={() => app.setRedacted(is)} />{name}</label>{/each}
+      {#each [[false, tr`Off`], [true, tr`On`]] as const as [is, name] (is)}<label><input type="radio" name="redacted" value={is} checked={app.redacted === is} onchange={() => app.set("redacted", is)} />{name}</label>{/each}
       <p>{app.redacted ? tr`Slides open with only the part you’re on showing.` : tr`Slides open with all their text showing. The choices below count once you hide it.`}</p>
     </fieldset>
     <fieldset class="choice">
       <legend>{tr`What you’ve already read`} <kbd>T</kbd></legend>
-      {#each [[false, tr`Hidden too`], [true, tr`Faintly visible`]] as const as [is, name] (is)}<label><input type="radio" name="trail" value={is} checked={app.trail === is} onchange={() => app.setTrail(is)} />{name}</label>{/each}
+      {#each [[false, tr`Hidden too`], [true, tr`Faintly visible`]] as const as [is, name] (is)}<label><input type="radio" name="trail" value={is} checked={app.trail === is} onchange={() => app.set("trail", is)} />{name}</label>{/each}
     </fieldset>
     <fieldset class="choice">
       <legend>{tr`Over the rest`}</legend>
-      {#each COVERS as c (c.is)}<label><input type="radio" name="cover" value={c.is} checked={app.cover === c.is} onchange={() => app.setCover(c.is)} />{c.name}</label>{/each}
+      {#each COVERS as c (c.is)}<label><input type="radio" name="cover" value={c.is} checked={app.cover === c.is} onchange={() => app.set("cover", c.is)} />{c.name}</label>{/each}
       <p>{COVERS.find((c) => c.is === app.cover)!.what}</p>
     </fieldset>
     <fieldset class="choice">
       <legend>{tr`Box around the paragraph`}</legend>
-      {#each [[false, tr`Off`], [true, tr`On`]] as const as [is, name] (is)}<label><input type="radio" name="framed" value={is} checked={app.framed === is} onchange={() => app.setFramed(is)} />{name}</label>{/each}
+      {#each [[false, tr`Off`], [true, tr`On`]] as const as [is, name] (is)}<label><input type="radio" name="framed" value={is} checked={app.framed === is} onchange={() => app.set("framed", is)} />{name}</label>{/each}
       {#if app.framed}<p>{tr`A rectangle around the paragraph, so you can see how long it is.`}</p>{/if}
     </fieldset>
     <fieldset class="choice">
       <legend>{tr`■ where the paragraph ends`}</legend>
-      {#each MARKS as m (m.is)}<label><input type="radio" name="endmark" value={m.is} checked={app.endMark === m.is} onchange={() => app.setEndMark(m.is)} />{m.name}</label>{/each}
+      {#each MARKS as m (m.is)}<label><input type="radio" name="endmark" value={m.is} checked={app.endMark === m.is} onchange={() => app.set("endMark", m.is)} />{m.name}</label>{/each}
       {#if app.endMark !== "off"}<p>{MARKS.find((m) => m.is === app.endMark)!.what}</p>{/if}
     </fieldset>
     {#if app.endMark !== "count"}
       <fieldset class="choice">
         <legend>{tr`Part count (1/2) on split paragraphs`}</legend>
-        {#each [[false, tr`Always`], [true, tr`When the mouse moves`]] as const as [is, name] (is)}<label><input type="radio" name="count" value={is} checked={app.countRests === is} onchange={() => app.setCountRests(is)} />{name}</label>{/each}
+        {#each [[false, tr`Always`], [true, tr`When the mouse moves`]] as const as [is, name] (is)}<label><input type="radio" name="count" value={is} checked={app.countRests === is} onchange={() => app.set("countRests", is)} />{name}</label>{/each}
         {#if app.countRests}<p>{tr`It comes and goes with the keys and the time left.`}</p>{/if}
       </fieldset>
     {/if}

@@ -10,6 +10,7 @@
   import { app, go } from "./state.svelte";
   import { tabs } from "./tabs.svelte";
   import { blankPaper, byline, doiIn, doisIn, everyone, type Found, type Paper } from "../../../server/papers";
+  import { flat, hasAll, wordsOf } from "../../../server/texts";
   import { isbnGoneWrong, isbnIn, type ByIsbn } from "../../../server/isbn";
 
   let { page, spot = [] }: { page?: string; spot?: string[] } = $props();
@@ -138,7 +139,6 @@
     year: (a, b) => b.year.localeCompare(a.year) || surname(a).localeCompare(surname(b)),
     within: (a, b) => Number(!a.within) - Number(!b.within) || plain(a.within).localeCompare(plain(b.within)) || b.year.localeCompare(a.year),
   };
-  const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/[’‘]/g, "'").toLowerCase();
   // Picking some groups shows the papers that are in them all.
   let picked = $state<string[]>([]), grouping = $state(false);
   const inAll = $derived(papers.filter((p) => picked.every((g) => p.groups?.includes(g))));
@@ -152,8 +152,8 @@
     if (await app.settle()) location.href = to;
   }
   const shown = $derived.by(() => {
-    const words = fold(adding ? "" : query).split(/\s+/).filter(Boolean);
-    return inAll.filter((p) => { const t = fold([p.title, everyone(p.authors), p.within, p.year, p.doi, p.abstract, p.note, ...p.groups ?? []].join("\n")); return words.every((w) => t.includes(w)); }).sort(order[by] ?? order.added);
+    const words = wordsOf(adding ? "" : query);
+    return inAll.filter((p) => hasAll(flat([p.title, everyone(p.authors), p.within, p.year, p.doi, p.abstract, p.note, ...p.groups ?? []].join("\n")), words)).sort(order[by] ?? order.added);
   });
   const at = paged(() => [page, by, adding ? "" : query.trim(), ...picked].join("\n"));
   const sheet = $derived(onPage([], shown, at.page));

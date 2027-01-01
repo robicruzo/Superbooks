@@ -8,7 +8,7 @@ import type { Outline } from "./outline";
 import { byline, citedIn, everyone, inText, readCitation, type Paper } from "./papers";
 import type { Store } from "./store";
 import { cellsOf, isRules } from "./table";
-import { alike, plain, texts } from "./texts";
+import { alike, flat, fold, hasAll, plain, texts, wordsOf } from "./texts";
 import type { Backlink, Book, Chapter, Found, Passage, Run, Section, Target } from "./types";
 
 const VERSION = 3;
@@ -30,9 +30,6 @@ function* passages(book: Book, read = plain): Generator<{ c: Chapter; s: Section
     for (const [block, text] of texts(s, read)) yield { c, s, block, text };
   }
 }
-
-/** Without capitals or accents, with one letter for each sound in Amharic, and as long as it was. */
-const fold = (s: string) => alike(s).replace(/[^\x00-\x7f]/g, (c) => c.normalize("NFD")[0]!).toLowerCase();
 
 export interface Query { all: string; phrase: string; words: RegExp; exact: RegExp; each: RegExp[] }
 /** Every word has to be there, in any order. From four letters on, a word also finds longer ones that begin with it.
@@ -205,13 +202,12 @@ export class Finder {
 
   /** The papers, documents and notes with these words in their names, or their authors'. The one called just that is first, then those that begin with it. */
   private called(query: string): Target[] {
-    const flat = (s: string) => fold(s.normalize("NFC")).match(/[\p{L}\p{N}]+/gu) ?? [], words = flat(query), all = words.join(" ");
-    const rank = (name: string) => { const n = flat(name).join(" "); return n === all ? 0 : n.replace(/^(the|a|an) /, "").startsWith(all) || n.startsWith(all) ? 1 : words.every((w) => n.includes(w)) ? 2 : 3; };
+    const words = wordsOf(query), all = words.join(" ");
+    const rank = (name: string) => { const n = wordsOf(name).join(" "); return n === all ? 0 : n.replace(/^(the|a|an) /, "").startsWith(all) || n.startsWith(all) ? 1 : hasAll(n, words) ? 2 : 3; };
     const here: Target[] = this.own.texts().map(({ path }) => ({ kind: "note", to: address(path), label: path.split("/").at(-1)!, where: path.split("/").slice(0, -1).join(", ") }));
     const named = here.map((t) => ({ t, rank: rank(t.label) })).filter((x) => x.rank < 3);
     for (const p of this.store.papers()) {
-      const text = fold(about(p));
-      if (words.every((w) => text.includes(w))) named.push({ t: { kind: p.doc ? "document" : "paper", to: `#/papers/${p.id}`, label: p.title, where: credit(p) }, rank: rank(p.title) });
+      if (hasAll(flat(about(p)), words)) named.push({ t: { kind: p.doc ? "document" : "paper", to: `#/papers/${p.id}`, label: p.title, where: credit(p) }, rank: rank(p.title) });
     }
     return named.sort((x, y) => x.rank - y.rank).slice(0, 8).map(({ t }) => t);
   }
@@ -227,8 +223,8 @@ export class Finder {
 
   /** What a link in a note can lead to: your notes, books, chapters, and passages with these words. */
   async targets(query: string, from: string): Promise<Target[]> {
-    const words = fold(query.normalize("NFC")).match(/[\p{L}\p{N}]+/gu) ?? [];
-    const has = (text: string) => { const t = fold(text); return words.every((w) => t.includes(w)); };
+    const words = wordsOf(query);
+    const has = (text: string) => hasAll(flat(text), words);
     const out: Target[] = [];
     const kind = (k: Target["kind"], most: number) => { const max = out.length + most; return (t: Omit<Target, "kind">) => { if (out.length < max) out.push({ kind: k, ...t }); return out.length < max; }; };
 
@@ -273,19 +269,19 @@ export class Finder {
 
   /** The books and papers an "@" can mean, by title or author. Without words, the ones read or added last. A note on a book has that book first. */
   async books(query: string, from: string): Promise<Target[]> {
-    const words = fold(query.normalize("NFC")).match(/[\p{L}\p{N}]+/gu) ?? [], own = from.split("/")[0]!;
+    const words = wordsOf(query), own = from.split("/")[0]!;
     const ids = words.length ? this.files().map(([id]) => id) : [...new Set([own, ...this.lately()])];
     const all = (await Promise.all(ids.map((id) => this.about(id)))).filter((b) => !!b);
     // Titles that begin with the words, then titles and authors with words that do. Only without any of those, words that have them inside.
     const rank = (b: Outline) => {
       if (!words.length) return 0;
       const title = fold(b.title).replace(/^(the|a|an) /, "");
-      return title.startsWith(words.join(" ")) ? 0 : words.every((w) => (fold(`${b.title} ${b.author}`).match(/[\p{L}\p{N}]+/gu) ?? []).some((t) => t.startsWith(w))) ? 1 : 2;
+      return title.startsWith(words.join(" ")) ? 0 : words.every((w) => wordsOf(`${b.title} ${b.author}`).some((t) => t.startsWith(w))) ? 1 : 2;
     };
-    const found = all.filter((b) => { const t = fold(`${b.title} ${b.author}`); return words.every((w) => t.includes(w)); })
+    const found = all.filter((b) => hasAll(flat(`${b.title} ${b.author}`), words))
       .map((b) => ({ b, rank: rank(b) })).sort((x, y) => x.rank - y.rank);
     const inside = new Set(this.sheets().map(([id]) => id));
-    const papers = this.store.papers().filter((p) => `papers/${p.id}` !== from && words.every((w) => fold(about(p)).includes(w)));
+    const papers = this.store.papers().filter((p) => `papers/${p.id}` !== from && hasAll(flat(about(p)), words));
     return [...found.filter((f) => f.rank < 2 || found[0]!.rank === 2).slice(0, 8)
       .map(({ b }): Target => ({ kind: "book", to: `#/${b.id}`, label: short(b), where: b.article?.site || b.author, book: b.id })),
       ...papers.slice(0, words.length ? 6 : 3).map((p): Target => ({ kind: p.doc ? "document" : "paper", to: `#/papers/${p.id}`, label: p.title, where: credit(p), book: inside.has(`papers/${p.id}`) ? `papers/${p.id}` : undefined }))];
@@ -295,8 +291,8 @@ export class Finder {
   async within(id: string, query: string): Promise<Target[]> {
     const book = await this.load(id);
     if (!book) return [];
-    const words = fold(query.normalize("NFC")).match(/[\p{L}\p{N}]+/gu) ?? [], out: Target[] = [];
-    const has = (text: string) => { const t = fold(text); return words.every((w) => t.includes(w)); };
+    const words = wordsOf(query), out: Target[] = [];
+    const has = (text: string) => hasAll(flat(text), words);
     const some = (text: string) => { const w = text.split(/\s+/); return w.length > 16 ? `${w.slice(0, 16).join(" ")}…` : text; };
     const kept = this.store.saved(id).highlights.reverse().flatMap((h) => {
       if (h.was !== undefined) return [];

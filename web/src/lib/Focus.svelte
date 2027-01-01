@@ -341,6 +341,7 @@
     if (full && !app.goal?.met && (app.clear || away())) { pickUp(by < 0); return; }
     const all = steps();
     let i = now ? all.findIndex((x) => same(x, now!)) : -1;
+    if (i < 0 && now?.kind === "back") i = all.findLastIndex((x) => x.p === now!.p) + (by < 0 ? 1 : 0);      // the stops were turned off in another window
     moves++;
     if (slides && by > 0 && scrollY + innerHeight < document.documentElement.scrollHeight - 4) { scrollBy({ top: innerHeight * 0.75, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }); return; }
     const more = app.goal?.met;
@@ -422,13 +423,13 @@
 
   function turnStops() {
     if (app.stops && now?.kind === "back") move(1);
-    app.setStops(!app.stops);
+    app.set("stops", !app.stops);
     moves = 0;    // so that the bar shows what the key does now
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
   function redact() {
-    app.setRedacted(!app.redacted);
+    app.set("redacted", !app.redacted);
     if (app.redacted && app.clear) pickUp(false);
     (document.activeElement as HTMLElement | null)?.blur();
   }
@@ -442,7 +443,7 @@
   }
   function cover() {
     peek = 0;
-    app.setRedacted(true);
+    app.set("redacted", true);
     if (app.clear) pickUp(true);
   }
   function lift(e: KeyboardEvent) {
@@ -451,12 +452,12 @@
   }
 
   function turnTrail() {
-    app.setTrail(!app.trail);
+    app.set("trail", !app.trail);
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
   function turnTint() {
-    app.setTint(!app.tint);
+    app.set("tint", !app.tint);
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
@@ -466,13 +467,15 @@
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
-  async function turnBig() {
-    app.setBig(!app.big);
+  function turnBig() {
+    app.set("big", !app.big);
     moves = 0;
     (document.activeElement as HTMLElement | null)?.blur();
-    await tick();
-    show(now, false);
   }
+  // These can be changed in another window too.
+  let was = app.big;
+  $effect(() => { if (app.big !== was) { was = app.big; void tick().then(() => { if (!screen && now) show(now, false); }); } });
+  $effect(() => { if (app.redacted && app.clear) untrack(() => pickUp(false)); });
 
   function resize(by: number) {
     const held = full ? now && !app.clear && !away() ? now : inView(steps()) : undefined, was = held && range(held).getBoundingClientRect().top;
@@ -555,7 +558,7 @@
     const watch = new ResizeObserver(fit);
     if (slides) watch.observe(article);
     return () => {
-      if (peek) app.setRedacted(true);
+      if (peek) app.set("redacted", true);
       listener.release(); cancelAnimationFrame(frame); clearInterval(clock); app.recalling = false; clearTimeout(rest); watch.disconnect(); dark();
       if (!screen) return;
       const here = app.from, was = here ? steps().find((x) => x.id === here) : now;
