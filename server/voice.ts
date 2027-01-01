@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { alike, following, pronounced, script, spoken, VOICES, type Choice, type Line, type Said, type Timed, type VoiceName, type VoiceState } from "./listen";
+import { alike, following, pronounced, script, spoken, timed, VOICES, type Choice, type Line, type Said, type Timed, type VoiceName, type VoiceState } from "./listen";
 import { weigh } from "./size";
 import type { Book } from "./types";
 
@@ -65,8 +65,8 @@ export class Speaker {
         const lines = (rest + text.decode(bytes, { stream: true })).split("\n");
         rest = lines.pop()!;
         for (const line of lines) {
-          const said = JSON.parse(line) as { id?: number; error?: string; words?: Timed }, job = this.asked.get(said.id ?? -1);
-          if (said.error) job?.fail(new Silent(said.error)); else job?.done(said.words ?? []);
+          const said = JSON.parse(line) as { id?: number; error?: string; words?: unknown }, job = this.asked.get(said.id ?? -1);
+          if (said.error) job?.fail(new Silent(said.error)); else job?.done(timed(said.words));
         }
       }
     })().catch(() => p.kill("SIGKILL")).then(() => Promise.all([p.exited, heard])).then(() => {
@@ -194,7 +194,7 @@ export class Voice {
     const { text, file } = this.file(job);
     const times = file.replace(/mp3$/, "json");
     // One kept from before its words were timed is made again.
-    if (existsSync(file) && existsSync(times)) return Bun.file(times).json().catch(() => []).then((words) => ({ sound: Bun.file(file), words }));
+    if (existsSync(file) && existsSync(times)) return Bun.file(times).json().catch(() => []).then((words) => ({ sound: Bun.file(file), words: timed(words) }));
     const going = this.making.get(file);
     if (going) return going;
     const now = this.next(async () => {

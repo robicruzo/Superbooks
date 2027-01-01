@@ -15,7 +15,7 @@ export class Trash {
     const each = (dir: string, what: (name: string) => void) => {
       for (const name of existsSync(dir) ? readdirSync(dir) : []) try { what(name); } catch (e) { console.error(`Trash: ${name}:`, e); }
     };
-    each(shelf, (id) => this.settle(join(shelf, id), id));
+    each(shelf, (id) => { if (!id.startsWith(".")) this.settle(join(shelf, id), id); });
     each(this.dir, (name) => {
       const dir = join(this.dir, name);
       if (!existsSync(join(dir, GOING))) return;

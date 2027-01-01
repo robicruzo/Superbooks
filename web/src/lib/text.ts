@@ -94,7 +94,7 @@ export function* nodes(el: HTMLElement): Generator<Text> {
   while (walk.nextNode()) yield walk.currentNode as Text;
 }
 /** A paragraph's text, with the numbers of its notes masked. */
-export const masked = (el: HTMLElement) => [...nodes(el)].map((n) => (n.parentElement!.closest(".sup") && n.parentElement!.closest(".term, .ref") ? NOTE.repeat(n.length) : n.data)).join("");
+export const masked = (el: HTMLElement) => (!el.querySelector(".sup") ? el.textContent ?? "" : [...nodes(el)].map((n) => (n.parentElement!.closest(".sup") && n.parentElement!.closest(".term, .ref") ? NOTE.repeat(n.length) : n.data)).join(""));
 
 /** Part of a paragraph, from one place in its text to another. */
 export function stretch(el: HTMLElement, from: number, to: number): Range {
@@ -179,8 +179,9 @@ export function search(book: Book, saved: { highlights: Highlight[]; notes: Reco
     const label = c.label || c.title;
     if (saved.notes[c.id]) add(saved.notes[c.id]!, { section: `${c.id}.notes`, block: "", where: tr`${label}, your notes`, kind: "note" });
     for (const s of c.sections) for (const h of saved.highlights) {
-      if (h.section === s.id && h.note) add(h.note, { section: s.id, block: h.spans[0]!.b, where: tr`${label}, note on “${h.spans[0]!.q.slice(0, 40)}”`, kind: "note" });
+      if (h.section === s.id && h.was === undefined && h.note) add(h.note, { section: s.id, block: h.spans[0]!.b, where: tr`${label}, note on “${h.spans[0]!.q.slice(0, 40)}”`, kind: "note" });
     }
+    if (book.slides) for (const h of saved.highlights) if (h.was !== undefined && h.note) add(h.note, { section: `${c.id}.notes`, block: "", where: tr`${label}, note on “${h.spans[0]!.q.slice(0, 40)}”`, kind: "note" });
     for (const s of c.sections) for (const b of every(s.blocks)) {
       if (b.t === "box" && b.ex) for (const [k, v] of Object.entries(saved.answers)) {
         if (k.startsWith(`${b.ex}:`)) add(v, { section: s.id, block: b.id, where: tr`Your answer, ${b.title}`, kind: "answer" });

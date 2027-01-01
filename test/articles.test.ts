@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fetchPage } from "../server/articles";
 import { serve } from "../server/index";
 import { blank } from "../server/words";
-import { address, dated, domain, junk, paywalled, siteName } from "../web/src/lib/clip";
+import { address, dated, domain, fromPaste, junk, paywalled, siteName, together } from "../web/src/lib/clip";
 
 const home = mkdtempSync(join(tmpdir(), "superbooks-articles-"));
 const app = serve(0, home), base = `http://127.0.0.1:${app.server.port}/api`;
@@ -91,4 +91,14 @@ test("the site comes from the article's address, also through a library's", () =
   expect(siteName("https://www.proxy.com/a")).toBe("proxy.com");
   expect(domain("asteriskmag.com")).toBe("https://asteriskmag.com/");
   for (const no of ["How it ended.", "The end", "e.g. this", "3.5", ""]) expect(domain(no)).toBeNull();
+});
+
+test("a link to another site than the text is from is left for you to check", async () => {
+  for (const [a, b] of [["https://m.example.org/a", "https://www.example.org"], ["https://news.bbc.co.uk/x", "https://bbc.co.uk"], ["https://archive.ph/abc", "https://example.org"], ["https://www-example-org.ezp1.college.edu/a", "https://example.org"]] as const) expect(together(a, b)).toBe(true);
+  for (const [a, b] of [["https://example.org", "https://example.com"], ["https://one.co.uk", "https://two.co.uk"]] as const) expect(together(a, b)).toBe(false);
+  const text = `asteriskmag.com\n\nThe Year in Rivers\n\n${"The river rose again in the spring. ".repeat(20)}`;
+  const wrong = await fromPaste("", text, "https://example.com/other");
+  expect([wrong.url, wrong.site, wrong.doubt]).toEqual(["", "asteriskmag.com", "https://example.com/other"]);
+  const right = await fromPaste("", text, "https://asteriskmag.com/rivers");
+  expect([right.url, right.doubt]).toEqual(["https://asteriskmag.com/rivers", undefined]);
 });

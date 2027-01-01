@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { Deck, SlideCourse } from "../../../server/types";
+  import { match } from "./alike";
   import CoursePick, { key, meant, unpicked } from "./CoursePick.svelte";
   import { tr } from "./lang";
   import { app, go } from "./state.svelte";
@@ -94,27 +95,53 @@
   async function picture(file: File, id: string) {
     const row = rows.find((r) => (id ? r.deck.id === id : same(r.deck.name, file.name))) ?? (rows.length === 1 && !id ? rows[0] : undefined);
     if (!row) { problems.push(tr`No deck here is called “${stem(file.name)}”. Give the PDF its deck’s name, or add it from beside the deck.`); return; }
-    const { drawPages } = await import("./pdf"), all = row.deck.slides.map((s) => s.n), shown = row.deck.slides.filter((s) => !s.hidden).map((s) => s.n), drawn: number[] = [];
+    const { drawPages, pageWords } = await import("./pdf"), all = row.deck.slides, shown = all.filter((s) => !s.hidden), { signal } = sending!;
     working = tr`Reading ${file.name}`;
-    const { signal } = sending!;
     try {
-      const pages = await drawPages(file, signal, async (page, of, png) => {
-        const n = (of === all.length ? all : of === shown.length ? shown : null)?.[page - 1];
-        if (n === undefined) return false;
-        working = tr`Taking pictures from ${file.name}: ${page} of ${of}`;
-        const r = await fetch(`/api/slides/${row.deck.id}/page/${n}`, { method: "PUT", body: await png(), signal });
-        if (!r.ok) throw new TypeError();
-        drawn.push(n);
-        return true;
-      });
-      if (pages && !drawn.length) problems.push(tr`“${file.name}” has ${pages} pages, but the deck has ${all.length} slides, so they can’t be matched. Export the PDF from this version of the deck, one slide to a page.`);
+      const pages = await pageWords(file, signal), slides = pages.length === all.length ? all : pages.length === shown.length ? shown : null;
+      if (!slides) { problems.push(tr`“${file.name}” has ${pages.length} pages, but the deck has ${all.length} slides, so they can’t be matched. Export the PDF from this version of the deck, one slide to a page.`); return; }
+      const { is, doubts } = match(pages, slides), drawn = new Map<number, Blob>();
+      if (is === "no") { problems.push(tr`“${file.name}” says something else than “${row.deck.name}”, so its pictures weren’t taken. Export the PDF from this version of the deck.`); return; }
+      await drawPages(file, signal, (page, of, png) => { working = tr`Taking pictures from ${file.name}: ${page} of ${of}`; drawn.set(slides[page - 1]!.n, png); });
+      if (is === "yes") { await put(row, drawn, signal); return; }
+      unask(row.deck.id);
+      asking = [...asking, { deck: row.deck.id, file: file.name, drawn, pairs: doubts.map((i) => ({ slide: slides[i]!, page: i + 1, src: URL.createObjectURL(drawn.get(slides[i]!.n)!) })) }];
     } catch (e) {
       if ((e as Error).name === "AbortError" || e instanceof TypeError) throw e;
       problems.push(tr`“${file.name}” couldn’t be read, so nothing was added.`);
+    }
+  }
+  /** PDFs that may not be of their deck, until you've said. */
+  let asking = $state.raw<{ deck: string; file: string; drawn: Map<number, Blob>; pairs: { slide: Deck["slides"][number]; page: number; src: string }[] }[]>([]);
+  function unask(deck: string) {
+    for (const a of asking) if (deck === a.deck || !deck) for (const p of a.pairs) URL.revokeObjectURL(p.src);
+    asking = asking.filter((a) => deck && a.deck !== deck);
+  }
+  async function agree(row: Row) {
+    const a = asking.find((a) => a.deck === row.deck.id);
+    if (!a || working) return;
+    unask(a.deck);
+    problems = []; working = tr`Reading ${a.file}`; sending = new AbortController();
+    try { await put(row, a.drawn, sending.signal); }
+    catch (e) { if ((e as Error).name !== "AbortError") problems.push(tr`This couldn’t be added. Check that Superbooks is running, then try again.`); }
+    finally { working = ""; sending = undefined; }
+  }
+  /** Keeps the pictures with the deck. */
+  async function put({ deck: { id } }: Row, drawn: Map<number, Blob>, signal: AbortSignal) {
+    const has = new Set<number>();
+    try {
+      for (const [n, png] of drawn) {
+        const r = await fetch(`/api/slides/${id}/page/${n}`, { method: "PUT", body: png, signal });
+        if (!r.ok) throw new TypeError();
+        has.add(n);
+      }
     } finally {
-      const has = new Set(drawn), slides = row.deck.slides.map((s) => (has.has(s.n) ? { ...s, page: true as const } : s)), by = new Map(slides.map((s) => [s.n, s]));
-      row.deck = { ...row.deck, slides };
-      row.parts = row.parts.map((p) => ({ ...p, slides: p.slides.map((s) => by.get(s.n)!) }));
+      const row = rows.find((r) => r.deck.id === id);
+      if (row) {
+        const slides = row.deck.slides.map((s) => (has.has(s.n) ? { ...s, page: true as const } : s)), by = new Map(slides.map((s) => [s.n, s]));
+        row.deck = { ...row.deck, slides };
+        row.parts = row.parts.map((p) => ({ ...p, slides: p.slides.map((s) => by.get(s.n)!) }));
+      }
     }
   }
 
@@ -124,6 +151,7 @@
     row.keep = on ? [...new Set([...row.keep, ...these])] : row.keep.filter((n) => !these.has(n));
   };
   async function drop(gone: Row[]) {
+    for (const r of gone) unask(r.deck.id);
     rows = rows.filter((r) => !gone.includes(r));
     settle(false);
     await Promise.all(gone.map((r) => fetch(`/api/slides/${r.deck.id}`, { method: "DELETE" }).catch(() => { /* it goes in a week */ })));
@@ -133,7 +161,7 @@
     if (busy || working || !chosen.length || !into || chosen.some((r) => !r.name.trim())) return;
     busy = true; problems = [];
     try {
-      const r = await fetch("/api/slides/add", { method: "PUT", body: JSON.stringify({ ...into, decks: chosen.map((r) => ({ id: r.deck.id, name: r.name, replaces: r.replaces || null, keep: r.keep })) }) });
+      const r = await fetch("/api/slides/add", { method: "PUT", body: JSON.stringify({ ...into, decks: chosen.map((r) => ({ id: r.deck.id, name: r.name, replaces: r.replaces || null, was: course?.decks.find((c) => c.id === r.replaces)?.rev, keep: r.keep })) }) });
       if (r.status === 409) { await load(); problems = [tr`This course or these decks were changed in another tab. Look them over, then try again.`]; return; }
       if (!r.ok) throw new Error();
       const { ids } = await r.json() as { ids: string[] };
@@ -153,7 +181,7 @@
     if (rows.length) { guess(); settle(); }
     loaded = true;
   }
-  onMount(() => { void load().catch(() => { loaded = true; }); return () => sending?.abort(); });
+  onMount(() => { void load().catch(() => { loaded = true; }); return () => { sending?.abort(); unask(""); }; });
 
   const files = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
   function keys(e: KeyboardEvent) {
@@ -202,6 +230,13 @@
         {#if row.replaces}<p>{tr`Your notes and highlights stay with the slides that are still in it.`}</p>{/if}
         {#if row.deck.slides.length > 1 && again.size === row.deck.slides.length}<p>{tr`Every slide of this deck is in another one, or in the course already.`}</p>{/if}
         {#if lacking}<p>{lacking === 1 ? tr`1 slide has a drawing that can’t be read from the deck. To see it, export the deck as a PDF and add that too.` : tr`${lacking} slides have drawings that can’t be read from the deck. To see them, export the deck as a PDF and add that too.`} <button type="button" class="quiet" onclick={() => { wanting = row.deck.id; pdfs.click(); }}>{tr`Add its PDF`}</button></p>{/if}
+        {#each asking.filter((a) => a.deck === row.deck.id) as a (a.deck)}
+          <div class="sure" role="group" aria-label={a.file}>
+            <p>{tr`Is “${a.file}” this deck? Its words don’t settle it, so look at these.`}</p>
+            {#each a.pairs as p (p.page)}<div><img src={p.src} alt={tr`Page ${p.page}`} /><p><b>{tr`Slide ${p.slide.n}`}</b> {[p.slide.title, p.slide.text].filter(Boolean).join(". ") || tr`No words`}</p></div>{/each}
+            <button type="button" class="button second" disabled={!!working} onclick={() => agree(row)}>{tr`Yes, take its pictures`}</button> <button type="button" class="quiet" onclick={() => unask(a.deck)}>{tr`No`}</button>
+          </div>
+        {/each}
         <details open={rows.length === 1}>
           <summary>{tr`${row.keep.length} of ${row.deck.slides.length} slides`}</summary>
           {#each row.parts as part}

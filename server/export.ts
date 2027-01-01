@@ -12,7 +12,8 @@ const drawn = (g: Graph) => `Graph of ${g.y || "y"} against ${g.x || "x"}: ${g.i
 
 /** Notes, highlights and exercise answers as one Markdown file, in book order: the whole book's, or one chapter's. Links into the library get its full address. */
 export function exportMarkdown(book: Book, saved: Saved, only?: string, home = ""): string {
-  const out = [`# Notes on ${book.title}`, ""];
+  // Two courses can each have a "Week 1".
+  const out = [`# Notes on ${book.title}${book.slides && book.edition ? ` (${book.edition})` : ""}`, ""];
   for (const ch of book.chapters) {
     if (only && ch.id !== only) continue;
     const part: string[] = [];
@@ -25,7 +26,7 @@ export function exportMarkdown(book: Book, saved: Saved, only?: string, home = "
       visit(sec.blocks);
       const place = (id: string) => order.get(id) ?? order.get(id.split(".").slice(0, 3).join(".")) ?? 0;
 
-      const marks = saved.highlights.filter((h) => h.section === sec.id)
+      const marks = saved.highlights.filter((h) => h.section === sec.id && h.was === undefined)
         .sort((a, b) => place(a.spans[0]!.b) - place(b.spans[0]!.b) || a.spans[0]!.s - b.spans[0]!.s);
       const written: string[] = [];
       for (const b of every(sec.blocks)) {
@@ -49,6 +50,12 @@ export function exportMarkdown(book: Book, saved: Saved, only?: string, home = "
         if (h.note.trim()) part.push(h.note.trim(), "");
       }
       part.push(...written);
+    }
+    const gone = book.slides ? saved.highlights.filter((h) => h.was !== undefined || !ch.sections.some((s) => s.id === h.section)) : [];
+    if (gone.length) part.push("### From an earlier version of the deck", "");
+    for (const h of gone) {
+      part.push(quote(h.spans.map((s) => s.q).join("\n")), ...h.was ? [">", `> Under “${h.was}”`] : [], "");
+      if (h.note.trim()) part.push(h.note.trim(), "");
     }
     if (part.length) out.push(`## ${ch.label ? `${ch.label}: ` : ""}${ch.title}`, "", ...part);
   }

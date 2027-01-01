@@ -60,7 +60,7 @@ class App {
   stuck = $state(false);      // the server won't take something you wrote
   refused = $state(false);      // the server said no to a change, and would again
   /** Where another tab's version of a note went, when both had changed. */
-  kept = $state.raw<{ url: string; path: string } | null>(null);
+  kept = $state.raw<{ url: string; path: string; left?: boolean } | null>(null);
   /** Where what closed tabs left behind went, until it's been seen. */
   recovered = $state.raw<string[]>([]);
   /** Counts up when notes on the screen have to be replaced. */
@@ -583,12 +583,12 @@ function tell(now: typeof app.told) { clearTimeout(telling); app.told = now; }
 
 /** Which paper is meant. If it was deleted elsewhere and added again, the new one has the same address. A note has its own way of telling. */
 function whose(url: string): Record<string, string> {
-  const id = url.match(/^\/api\/papers\/([^/]+)(?!.*\/note$)/)?.[1], p = id && app.papers?.find((p) => p.id === id);
+  const id = url.match(/^\/api\/papers\/([^/]+)/)?.[1], p = id && app.papers?.find((p) => p.id === id);
   return p ? { "x-paper": String(p.added) } : {};
 }
 
 export const queue: Queue = new Queue({
-  by: BY, fetch: (url, init) => fetch(url, { ...init, headers: { ...init.headers as Record<string, string>, ...whose(url) } }),
+  by: BY, of: (url) => whose(url)["x-paper"], fetch: (url, init) => fetch(url, init),
   drafts: {
     get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v), remove: (k) => localStorage.removeItem(k),
     keys: () => Object.keys(localStorage),
@@ -607,7 +607,7 @@ export const queue: Queue = new Queue({
         telling = setTimeout(() => tell(null), 1500);
       }, Math.max(0, 600 - (Date.now() - began)));
     },
-    kept: (url, path) => { app.kept = { url, path }; },
+    kept: (url, path, left) => { app.kept = { url, path, left }; },
     recovered: (path) => { app.recovered = [...new Set([...app.recovered, path])]; },
     stale: () => { setTimeout(() => dispatchEvent(new Event("stale"))); },
   },
@@ -619,7 +619,7 @@ export const save = (url: string, body: unknown, wait?: number, then?: (answer: 
 export const waiting = queue.waiting;
 /** Highlights with what couldn't be saved yet over them. */
 export function laid(highlights: Highlight[], at: string): Highlight[] {
-  for (const [url, body] of queue.under(`${at}/`)) { const id = url.split("/").at(-1); highlights = [...highlights.filter((h) => h.id !== id), ...(body ? [body as Highlight] : [])]; }
+  for (const [url, body] of queue.under(`${at}/`, whose(at)["x-paper"])) { const id = url.split("/").at(-1); highlights = [...highlights.filter((h) => h.id !== id), ...(body ? [body as Highlight] : [])]; }
   return highlights.sort((a, b) => a.created - b.created);
 }
 /** What's saved in a book, with what couldn't be saved yet over it. */
@@ -631,7 +631,7 @@ function known(id: string, saved: Saved): Saved {
   return saved;
 }
 const knownPapers = (all: Paper[]) => all.map((p) => {
-  const url = `/api/papers/${p.id}/note`, mine = waiting(url);
+  const url = `/api/papers/${p.id}/note`, mine = waiting(url, String(p.added));
   if (mine) return { ...p, note: mine.body as string };
   queue.base(url, p.note);
   return p;

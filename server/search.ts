@@ -11,7 +11,10 @@ import { cellsOf, isRules } from "./table";
 import { alike, plain, texts } from "./texts";
 import type { Backlink, Book, Chapter, Found, Passage, Run, Section, Target } from "./types";
 
-const VERSION = 2;
+const VERSION = 3;
+/** So many passages are packed together: small enough to open for one, and a third of the room. */
+const PACK = 64;
+type Said = [section: string, block: string, where: string, text: string];
 const ROOM = 2 ** 24;      // a passage's number is its book's number times this, plus its place in the book
 
 /** The numbers of notes stand apart, so they aren't read as part of the word before them. */
@@ -94,10 +97,12 @@ export class Finder {
     private sheets: () => [id: string, file: string][] = () => []) {
     this.db = new Database(join(home, "search.db"), { create: true });
     const { user_version } = this.db.query("PRAGMA user_version").get() as { user_version: number };
-    if (user_version !== VERSION) this.db.exec("DROP TABLE IF EXISTS passages; DROP TABLE IF EXISTS books;");
+    if (user_version !== VERSION) this.db.exec("DROP TABLE IF EXISTS passages; DROP TABLE IF EXISTS said; DROP TABLE IF EXISTS books;");
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS books (n INTEGER PRIMARY KEY, id TEXT UNIQUE, at INTEGER);
       CREATE VIRTUAL TABLE IF NOT EXISTS passages USING fts5(text, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2');
+      -- The passages as they read, so that a few can be shown without opening their books.
+      CREATE TABLE IF NOT EXISTS said (r INTEGER PRIMARY KEY, pack BLOB);
       PRAGMA user_version = ${VERSION};
     `);
   }
@@ -108,6 +113,7 @@ export class Finder {
     const known = new Map((this.db.query("SELECT id, n, at FROM books").all() as { id: string; n: number; at: number }[]).map((b) => [b.id, b]));
     const drop = (n: number) => {
       this.db.query("DELETE FROM passages WHERE rowid >= ? AND rowid < ?").run(n * ROOM, (n + 1) * ROOM);
+      this.db.query("DELETE FROM said WHERE r >= ? AND r < ?").run(n * ROOM, (n + 1) * ROOM);
       this.db.query("DELETE FROM books WHERE n = ?").run(n);
     };
     for (const [id, file] of [...this.files(), ...this.sheets()]) {
@@ -121,8 +127,11 @@ export class Finder {
         if (was) drop(was.n);
         const n = Number(this.db.query("INSERT INTO books (id, at) VALUES (?, ?)").run(id, at).lastInsertRowid);
         const add = this.db.query("INSERT INTO passages (rowid, text) VALUES (?, ?)");
+        const keep = this.db.query("INSERT INTO said VALUES (?, ?)"), all: Said[] = [];
         let i = 0;
         for (const p of passages(book, spaced)) add.run(n * ROOM + i++, alike(p.text));
+        for (const { c, s, block, text } of passages(book)) all.push([s.id, block ?? "", within(c, s), text]);
+        for (let k = 0; k * PACK < all.length; k++) keep.run(n * ROOM + k, Bun.zstdCompressSync(JSON.stringify(all.slice(k * PACK, (k + 1) * PACK))));
       })();
       await Bun.sleep(1);
       if (this.closed) return;
@@ -131,15 +140,16 @@ export class Finder {
   }
 
   /** The passages with these numbers, in the order they're given. */
-  private pick(book: Book, places: number[], q: Query): (Passage & { whole: string })[] {
-    const want = new Set(places), got = new Map<number, Passage & { whole: string }>();
-    let i = 0;
-    for (const { c, s, block, text } of passages(book)) {
-      if (want.has(i)) got.set(i, { to: `#/${book.id}/${s.id}${block && `/${block}`}`, where: within(c, s), text: excerpt(text, q), whole: text });
-      if (got.size === want.size) break;
-      i++;
-    }
-    return places.flatMap((p) => got.get(p) ?? []);
+  private pick(id: string, n: number, places: number[], q: Query): (Passage & { whole: string })[] {
+    const get = this.db.query("SELECT pack FROM said WHERE r = ?"), open = new Map<number, Said[]>();
+    return places.flatMap((p) => {
+      const k = Math.floor(p / PACK);
+      if (!open.has(k)) { const x = get.get(n * ROOM + k) as { pack: Uint8Array } | null; open.set(k, x ? JSON.parse(Bun.zstdDecompressSync(x.pack as Uint8Array<ArrayBuffer>).toString()) : []); }
+      const x = open.get(k)![p % PACK];
+      if (!x) return [];
+      const [section, block, where, text] = x;
+      return [{ to: `#/${id}/${section}${block && `/${block}`}`, where, text: excerpt(text, q), whole: text }];
+    });
   }
 
   /** Where the words are in one book: first where they stand together, then in the book's order. */
@@ -167,10 +177,10 @@ export class Finder {
     await this.refresh();
     const counts = this.counts(q), out: Found = { names: [], notes: [], books: [], all: counts.length, total: counts.reduce((sum, b) => sum + b.count, 0) };
     for (const b of only ? counts.filter((b) => b.id === only) : counts.slice(0, most)) {
-      const book = await this.load(b.id);
+      const book = await this.about(b.id);
       if (!book) continue;
       out.books.push({ id: b.id, title: short(book), author: book.author, article: book.article && true, count: b.count,
-        passages: this.pick(book, this.places(b.n, q, only ? 500 : 3), q).map(({ whole, ...p }) => p) });
+        passages: this.pick(b.id, b.n, this.places(b.n, q, only ? 500 : 3), q).map(({ whole, ...p }) => p) });
     }
     if (only) return out;
 
@@ -187,7 +197,7 @@ export class Finder {
       const note = bare(p.note), text = [note, p.title, everyone(p.authors), p.within, p.abstract].filter(Boolean).join("\n"), low = fold(text);
       if (q.each.every((w) => low.search(w) >= 0)) out.notes.push({ to: `#/papers/${p.id}`, where: [p.doc ? "Document" : "Paper", credit(p)].filter(Boolean).join(": "), text: excerpt(text, q) });
     }
-    for (const r of this.store.remarks()) await add(r.book, r.section, r.note, `#/${r.book}/${r.section}/${r.block}`, "Note");
+    for (const r of this.store.remarks()) await add(r.book, r.section, r.note, r.gone ? `#/${r.book}` : `#/${r.book}/${r.section}/${r.block}`, "Note");
     // What's found by its name is said once.
     out.notes = out.notes.filter((n) => !out.names.some((x) => x.to === n.to));
     return out;
@@ -253,8 +263,8 @@ export class Finder {
     await this.refresh();
     add = kind("passage", 6);
     for (const { n, id } of this.counts(q).slice(0, 6)) {
-      const book = await this.load(id);
-      for (const p of book ? this.pick(book, this.places(n, q, 2), q) : []) {
+      const book = await this.about(id);
+      for (const p of book ? this.pick(id, n, this.places(n, q, 2), q) : []) {
         if (!add({ to: p.to, label: `“${opening(p.whole, q)}”, ${short(book!)}`, where: p.where })) return out;
       }
     }
@@ -289,6 +299,7 @@ export class Finder {
     const has = (text: string) => { const t = fold(text); return words.every((w) => t.includes(w)); };
     const some = (text: string) => { const w = text.split(/\s+/); return w.length > 16 ? `${w.slice(0, 16).join(" ")}…` : text; };
     const kept = this.store.saved(id).highlights.reverse().flatMap((h) => {
+      if (h.was !== undefined) return [];
       const c = book.chapters.find((c) => h.section.startsWith(`${c.id}.`)), s = c?.sections.find((s) => s.id === h.section);
       const quote = h.spans.map((s) => s.q.replace(/\s+/g, " ").trim()).filter(Boolean);
       return c && s && quote.length && has(`${quote.join(" ")} ${h.note}`) ? [{ kind: "highlight" as const, to: `#/${id}/${s.id}/${h.spans[0]!.b}`, label: some(quote.join(" ")), where: within(c, s), quote }] : [];
@@ -300,7 +311,7 @@ export class Finder {
     if (!q) return out;
     await this.refresh();
     const n = (this.db.query("SELECT n FROM books WHERE id = ?").get(id) as { n: number } | null)?.n;
-    if (n !== undefined) out.push(...this.pick(book, this.places(n, q, 12), q).map((p) => ({ kind: "passage" as const, to: p.to, label: `“${opening(p.whole, q)}”, ${short(book)}`, where: p.where })));
+    if (n !== undefined) out.push(...this.pick(id, n, this.places(n, q, 12), q).map((p) => ({ kind: "passage" as const, to: p.to, label: `“${opening(p.whole, q)}”, ${short(book)}`, where: p.where })));
     return out;
   }
 

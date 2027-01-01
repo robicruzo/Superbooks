@@ -94,7 +94,7 @@
         <div class="kept">
           <a href={h.to} onclick={() => (at.y = scrollY)}><mark class="hl {h.color}">{h.text}</mark></a>
           {#if h.note}<p class="written">{h.note}</p>{/if}
-          <p class="none">{[at.by === "newest" ? h.name : "", h.page ? tr`Page ${h.page}` : h.where, day(h)].filter(Boolean).join(", ")}</p>
+          <p class="none">{[at.by === "newest" ? h.name : "", h.page ? tr`Page ${h.page}` : h.where, h.gone && tr`From an earlier version of the deck`, day(h)].filter(Boolean).join(", ")}</p>
         </div>
       {/each}
     {/each}

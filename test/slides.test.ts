@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { Database } from "bun:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
@@ -49,7 +50,8 @@ const get = async (path: string) => (await fetch(base + path)).json() as any;
 const put = (path: string, body?: unknown) => fetch(base + path, { method: "PUT", body: JSON.stringify(body ?? {}) });
 const send = async (file: Blob, name = "Week 1.pptx") => (await fetch(`${base}/api/slides?name=${encodeURIComponent(name)}`, { method: "PUT", body: file })).json() as Promise<{ deck: Deck; problem?: string }>;
 const order = (deck: Deck, { replaces = null as string | null, keep = deck.slides.map((s) => s.n), name = "Week 1", code = "TEST 101", term = "Fall 2026" } = {}) => ({ code, term, decks: [{ id: deck.id, name, replaces, keep }] });
-const add = async (o: unknown) => { const r = await put("/api/slides/add", o); return { status: r.status, ...(await r.json() as { ids: string[] }) }; };
+const rev = async (id: string) => (await get("/api/slides")).courses.flatMap((c: any) => c.decks).find((d: any) => d.id === id)?.rev ?? "";
+const add = async (o: any) => { for (const d of o.decks ?? []) if (d.replaces && d.was === undefined) d.was = await rev(d.replaces); const r = await put("/api/slides/add", o); return { status: r.status, ...(await r.json() as { ids: string[] }) }; };
 /** Adds one deck, and says what it's called. */
 const enter = async (o: unknown) => (await add(o)).ids[0]!;
 const words = (b: any): string => (b.r ?? []).map(([t]: string[]) => t).join("");
@@ -198,7 +200,8 @@ test("says why a file can't be read, and keeps nothing of it", async () => {
 test("refuses an order that doesn't hold together", async () => {
   const { deck } = await send(await pptx(FULL));
   for (const bad of [order(deck, { term: "Winter 2026" }), order(deck, { code: " " }), order(deck, { keep: [] }), order(deck, { name: "" }), { ...order(deck), decks: [] }]) expect((await put("/api/slides/add", bad)).status).toBe(400);
-  expect((await put("/api/slides/add", order(deck, { replaces: "nowhere" }))).status).toBe(409);
+  expect((await add(order(deck, { replaces: "nowhere" }))).status).toBe(409);
+  expect((await put("/api/slides/add", order(deck, { replaces: "nowhere" }))).status).toBe(400);      // it doesn't say which version it saw
   expect((await put("/api/slides/add", order({ ...deck, id: "slides-gone" }))).status).toBe(409);
   expect((await fetch(`${base}/api/slides/${deck.id}/fig/..%2Fdeck.json`)).status).not.toBe(200);
   expect(readdirSync(join(home, "books"))).toEqual([]);
@@ -209,4 +212,86 @@ test("a deck that waits is still there after a restart", async () => {
   await app.stop(); start();
   expect((await get("/api/slides")).decks).toEqual([deck]);
   expect((await add(order(deck))).status).toBe(200);
+});
+
+const mark = (id: string, h: string, section: string, b: string, q: string, s = 0) => put(`/api/highlights/${id}/${h}`, { id: h, section, spans: [{ b, s, e: s + q.length, q }], color: "yellow", note: "mine", created: 1 });
+const marks = async (id: string) => new Map<string, any>((await get(`/api/saved/${id}`)).highlights.map((h: any) => [h.id, h]));
+const A = LONG.replace("Enough", "Apples"), B = LONG.replace("Enough", "Pears");
+
+test("two decks added at once get places of their own, and a deck that has changed isn't replaced", async () => {
+  const [a, b] = [(await send(await pptx([{ title: "One", body: para(A) }]))).deck, (await send(await pptx([{ title: "Two", body: para(B) }]))).deck];
+  const both = await Promise.all([add(order(a)), add(order(b))]), ids = both.map((r) => r.ids?.[0]!);
+  expect(both.map((r) => r.status)).toEqual([200, 200]);
+  expect(new Set(ids).size).toBe(2);
+  expect((await Promise.all(ids.map((id) => get(`/api/books/${id}`)))).map((x: Book) => !!find(x, "Apples"))).toEqual([true, false]);
+
+  const was = await rev(ids[0]!), c = (await send(await pptx([{ title: "Three", body: para(LONG) }]))).deck, d = (await send(await pptx([{ title: "Four", body: para(A + B) }]))).deck;
+  const o = (deck: Deck) => { const x = order(deck, { replaces: ids[0]! }) as any; x.decks[0].was = was; return x; };
+  const two = await Promise.all([add(o(c)), add(o(d))]);
+  expect(two.map((r) => r.status).sort()).toEqual([200, 409]);
+  // The one that wasn't taken still waits.
+  expect((await get("/api/slides")).decks).toHaveLength(1);
+});
+
+test("a highlight follows its words, and is set apart when they're gone", async () => {
+  const id = await enter(order((await send(await pptx([{ title: "Sorting", body: para(A) }, { title: "Searching", body: para(B) }]))).deck));
+  const old = await get(`/api/books/${id}`) as Book, [a, b] = [find(old, "Apples"), find(old, "Pears")];
+  await mark(id, "kept", a.section, a.id, "Apples"); await mark(id, "gone", b.section, b.id, "Pears");
+  const next = (await send(await pptx([{ title: "Sorting", body: para(A) }, { title: "Trees", body: para(LONG.replace("Enough", "Plums")) }]))).deck;
+  await enter(order(next, { replaces: id }));
+  const now = await marks(id);
+  expect([now.get("kept").was, now.get("gone").was]).toEqual([undefined, "Searching"]);
+  const listed = new Map<string, any>((await get("/api/highlights")).map((h: any) => [h.id, h]));
+  expect(listed.get("gone")).toMatchObject({ gone: true, to: `#/${id}`, where: "TEST 101, Searching" });
+  expect(listed.get("kept").gone).toBeUndefined();
+  const text = await (await fetch(`${base}/api/export/${id}`)).text();
+  expect(text).toStartWith("# Notes on Week 1 (TEST 101, Fall 2026)");
+  expect(text.indexOf("> Pears")).toBeGreaterThan(text.indexOf("### From an earlier version of the deck"));
+  expect(text).toContain("> Under “Searching”");
+
+  // A tab with the old version saves late, with the section as it was there. The words decide.
+  await mark(id, "late", "deck.nowhere", a.id, "Apples"); await mark(id, "gone", b.section, b.id, "Pears");
+  const then = await marks(id), deck = await get(`/api/books/${id}`) as Book;
+  expect(then.get("late")).toMatchObject({ section: find(deck, "Apples").section });
+  expect(then.get("late").was).toBeUndefined();
+  expect(then.get("gone").was).toBe("Searching");
+  expect((await put(`/api/last/${id}/deck.nowhere`, { block: "deck.p.999" })).status).toBe(200);
+  expect((await get(`/api/saved/${id}`)).last).not.toBe("deck.nowhere");
+});
+
+test("a deck that was being put in its place when it all stopped gets there", async () => {
+  const id = await enter(order((await send(await pptx([{ title: "Sorting", body: para(A) }, { title: "Searching", body: para(B) }]))).deck)), file = join(home, "books", id, "book.json");
+  const old = readFileSync(file, "utf8"), b = find(JSON.parse(old), "Pears"), topics = Object.fromEntries((JSON.parse(old) as Book).chapters[0]!.sections.map((s) => [s.id, s.title]));
+  await mark(id, "h", b.section, b.id, "Pears");
+  // What was under "Searching" is now under "Sorting".
+  const { deck } = await send(await pptx([{ title: "Sorting", body: para(A) + para(B) }]));
+  await enter(order(deck, { replaces: id }));
+  expect((await marks(id)).get("h").section).toBe("deck.sorting");
+  const now = readFileSync(file, "utf8"), to = find(JSON.parse(now), "Pears").section;
+  expect(to).not.toBe(b.section);
+  await app.stop();
+  // As it was between the two.
+  writeFileSync(file, old); writeFileSync(`${file}.new`, now);
+  const db = new Database(join(home, "superbooks.db")); db.query("UPDATE highlights SET section = ? WHERE id = 'h'").run(b.section); db.close();
+  const root = join(home, "imports"), from = deck.id;
+  const at = existsSync(join(root, "slides")) ? join(root, "slides") : root;
+  mkdirSync(join(at, from), { recursive: true }); writeFileSync(join(at, ".adding.json"), JSON.stringify([{ from, id, topics }]));
+  // And a new one that had only begun.
+  mkdirSync(join(home, "books", "slides-begun", "fig"), { recursive: true }); writeFileSync(join(home, "books", "slides-begun", "book.json.new"), "{");
+  start();
+  expect(readFileSync(file, "utf8")).toBe(now);
+  expect((await marks(id)).get("h").section).toBe(to);
+  expect([`${file}.new`, join(at, ".adding.json"), join(at, from), join(home, "books", "slides-begun")].map((f) => existsSync(f))).toEqual([false, false, false, false]);
+});
+
+test("x + y isn't x − y, and a cube root has its 3", async () => {
+  const M = `xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main"`, r = (t: string) => `<m:r><m:t>${t}</m:t></m:r>`;
+  const root = `<a:p><a14:m ${M}><m:oMath><m:rad><m:deg>${r("3")}</m:deg><m:e>${r("x")}</m:e></m:rad></m:oMath></a14:m></a:p>`;
+  const { deck } = await send(await pptx([{ title: "Sum", body: para("It always comes to x + y here") }, { title: "Sum", body: para("It always comes to x − y here") }, { title: "Sum", body: para("It always comes to x – y here.") }, { title: "Root", body: root + para(LONG) }]));
+  const [plus, minus, dash] = deck.slides;
+  expect(plus!.key).not.toBe(minus!.key);
+  expect(minus!.key).toBe(dash!.key);
+  const book = await get(`/api/books/${await enter(order(deck))}`) as Book;
+  const r3 = find(book, "√").r;
+  expect([r3[0], words({ r: r3 })]).toEqual([["3", "sup"], "3√x"]);
 });

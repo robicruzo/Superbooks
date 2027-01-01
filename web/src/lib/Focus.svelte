@@ -68,6 +68,14 @@
   const linesOf = (step: Step) => lines(step.els[0]!, step.slide?.part?.s ?? 0, Math.min(step.slide?.part?.e ?? Infinity, masked(step.els[0]!).length));
   const closes = (step: Step) => (row ? row[1] >= masked(step.els[0]!).length : !step.left);
 
+  /** A paragraph's sentences. They're kept, since finding them in a whole section is most of the work of a step. */
+  const splits = new Map<string, [number, number][]>();
+  function split(text: string): [number, number][] {
+    let all = splits.get(text);
+    if (!all) splits.set(text, (all = sentences(text)));
+    return all;
+  }
+
   /** Read from the page each time, since answers and proofs can open meanwhile. Code is "div.code", since words of code in a sentence are ".code" too. */
   function steps(): Step[] {
     const out: Step[] = [];
@@ -82,7 +90,7 @@
       const cap = el.matches("figure") && el.nextElementSibling?.matches(".cap") ? [el.nextElementSibling as HTMLElement] : [];
       cap.forEach((c) => seen.add(c));
       if (!el.matches(".text") || p.matches("h2, h3, .cap, .verse, .eq, .attrib")) { out.push({ kind: "whole", id, s: 0, e: text.length, els: [p, ...cap], left: 0, p }); continue; }
-      const all = sentences(text);
+      const all = split(text);
       all.forEach(([s, e], i) => out.push({ kind: "sentence", id, s, e, els: [el], left: all.length - i - 1, p }));
       if (app.stops && !voiced() && (all.length > 2 || all.length === 2 && text.length > 320)) out.push({ kind: "back", id, s: text.length, e: text.length, els: [p], left: 0, p });
     }
@@ -106,11 +114,13 @@
       else { u.before = held; held = []; kept.push(u); }
     });
     // What isn't read by itself goes with its neighbor: a box's title, an answer to write, a proof still covered.
-    const taken = new Set(kept.flatMap((u) => [...u.before, ...u.after, ...u.steps[0]!.els, u.p]));
-    const free = (el: Element | null): el is HTMLElement => !!el && !taken.has(el as HTMLElement) && !el.matches("header, .lead, .foot, .margin, .turn, .pop") && ![...taken].some((t) => el.contains(t));
+    const taken = new Set<Element>();      // with all that they're in
+    const take = (el: Element | null) => { for (; el && !taken.has(el); el = el.parentElement) taken.add(el); };
+    for (const u of kept) for (const el of [...u.before, ...u.after, ...u.steps[0]!.els, u.p]) take(el);
+    const free = (el: Element | null): el is HTMLElement => !!el && !taken.has(el) && !el.matches("header, .lead, .foot, .margin, .turn, .pop");
     for (const way of ["nextElementSibling", "previousElementSibling"] as const) for (const u of kept) {
       if (u.steps[0]!.kind === "end") continue;
-      for (let el = way === "nextElementSibling" ? end(u)[way] : (u.before[0] ?? u.p)[way]; free(el); el = el[way]) { taken.add(el); if (way === "nextElementSibling") u.after.push(el); else u.before.unshift(el); }
+      for (let el = way === "nextElementSibling" ? end(u)[way] : (u.before[0] ?? u.p)[way]; free(el); el = el[way]) { take(el); if (way === "nextElementSibling") u.after.push(el); else u.before.unshift(el); }
     }
     const titles = [...article.querySelectorAll<HTMLElement>(":scope > header, :scope > .lead")];
     const out: Step[] = titles.length ? [{ kind: "whole", id: "title", s: 0, e: 0, els: titles, left: 0, p: titles[0]!, slide: { els: titles, part: null, n: 1, of: 1 } }] : [];
@@ -158,7 +168,7 @@
     row = lined() && step.kind === "sentence" ? linesOf(step).findLast(([s], i) => !i || s <= at) ?? null : null;
     if (row) {
       at = Math.min(at, row[1] - 1);
-      for (const [s] of sentences(masked(step.els[0]!))) if (s >= row[0] && s < row[1] && timing?.p === step.p) timing.read.add(s);
+      for (const [s] of split(masked(step.els[0]!))) if (s >= row[0] && s < row[1] && timing?.p === step.p) timing.read.add(s);
     }
     const lit = row ? { ...step, s: row[0], e: row[1] } : step, r = range(lit);
     if (step.kind === "sentence" && CSS.highlights) {
@@ -227,7 +237,7 @@
     if (t?.p !== step.p) {
       if (t && t.of && t.read.size >= t.of && t.breaks === app.clock.breaks) app.clock.pace(t.words, time - t.from);
       const text = step.kind === "sentence" ? masked(step.els[0]!) : "";
-      timing = { p: step.p, from: time, breaks: app.clock.breaks, read: new Set(), of: text ? sentences(text).length : 0, words: step.p.closest(".foot") ? 0 : wordsIn(text) };
+      timing = { p: step.p, from: time, breaks: app.clock.breaks, read: new Set(), of: text ? split(text).length : 0, words: step.p.closest(".foot") ? 0 : wordsIn(text) };
     }
     if (step.kind === "sentence" && !lined()) timing!.read.add(step.s);
   }
@@ -369,7 +379,7 @@
       i = Math.max(0, all.findLastIndex((w) => w.s <= said), all.findIndex((w) => w.s >= line.s));
     }
     if (far) {
-      const firsts = sentences(text).map(([s, e]) => all.findIndex((w) => w.s >= s && w.s < e)).filter((n) => n >= 0), was = i - by;
+      const firsts = split(text).map(([s, e]) => all.findIndex((w) => w.s >= s && w.s < e)).filter((n) => n >= 0), was = i - by;
       i = (by > 0 ? firsts.find((n) => n > was) : firsts.findLast((n) => n < was)) ?? -1;
     }
     const to = all[i];

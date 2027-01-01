@@ -16,6 +16,8 @@ type Kind = "tags" | "paper_groups";
 const OF_BOOK = ["highlights", "notes", "answers", "marks", "graphs", "done", "last", "sittings", "bookmarks", "stars", "tags", "shelved"];
 export interface Written { rows: Record<string, Row[]>; words: Record<string, string> }
 
+const highlight = (r: Row): Highlight => ({ id: r.id, section: r.section, spans: JSON.parse(r.spans), color: r.color, note: r.note, created: r.created, ...(r.was === null ? {} : { was: r.was }) });
+
 /** Everything the reader writes, in one SQLite file. */
 export class Store {
   private db: Database;
@@ -26,7 +28,7 @@ export class Store {
     this.db.exec(`
       PRAGMA journal_mode = DELETE; -- one file, so copying it is a complete backup
       CREATE TABLE IF NOT EXISTS highlights (
-        book TEXT, id TEXT, section TEXT, spans TEXT, color TEXT, note TEXT, created INTEGER, PRIMARY KEY (book, id));
+        book TEXT, id TEXT, section TEXT, spans TEXT, color TEXT, note TEXT, created INTEGER, was TEXT, PRIMARY KEY (book, id)); -- "was": where it stood, when a newer version of a deck doesn't have it
       CREATE TABLE IF NOT EXISTS notes (book TEXT, chapter TEXT, body TEXT, updated INTEGER, PRIMARY KEY (book, chapter));
       CREATE TABLE IF NOT EXISTS answers (book TEXT, item TEXT, body TEXT, updated INTEGER, PRIMARY KEY (book, item));
       CREATE TABLE IF NOT EXISTS marks (book TEXT, item TEXT, mark TEXT, at INTEGER, PRIMARY KEY (book, item));
@@ -47,6 +49,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS dropped (key TEXT PRIMARY KEY, paper TEXT, body TEXT, at INTEGER); -- each time one was deleted, with everything written on it
       CREATE TABLE IF NOT EXISTS undoing (paper TEXT PRIMARY KEY, key TEXT); -- which of its deletions a paper is being brought back from
     `);
+    if (!(this.db.query("PRAGMA table_info(highlights)").all() as Row[]).some((c) => c.name === "was")) this.db.exec("ALTER TABLE highlights ADD COLUMN was TEXT");
     // Where in the section you were, and when. Before this was kept, the last thing written in a book tells when it was read.
     if (!(this.db.query("PRAGMA table_info(last)").all() as Row[]).some((c) => c.name === "at")) this.db.transaction(() => {
       this.db.exec(`
@@ -64,8 +67,7 @@ export class Store {
   saved(book: string): Saved {
     const all = (sql: string) => this.db.query(sql).all(book) as Row[];
     return {
-      highlights: all("SELECT * FROM highlights WHERE book = ? ORDER BY created").map(
-        (r) => ({ id: r.id, section: r.section, spans: JSON.parse(r.spans), color: r.color, note: r.note, created: r.created })),
+      highlights: all("SELECT * FROM highlights WHERE book = ? ORDER BY created").map(highlight),
       notes: Object.fromEntries(all("SELECT chapter, body FROM notes WHERE book = ?").map((r) => [r.chapter, r.body])),
       answers: Object.fromEntries(all("SELECT item, body FROM answers WHERE book = ?").map((r) => [r.item, r.body])),
       marks: Object.fromEntries(all("SELECT item, mark FROM marks WHERE book = ?").map((r) => [r.item, r.mark])),
@@ -81,15 +83,28 @@ export class Store {
     };
   }
 
-  putHighlight(book: string, h: Highlight) {
-    this.db.query("INSERT OR REPLACE INTO highlights VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .run(book, h.id, h.section, JSON.stringify(h.spans), h.color, h.note, h.created);
+  /** Every book's finished sections, and where you were in it. It's for lists, and read at once. */
+  progress(): { done: (book: string) => string[]; last: (book: string) => { section: string; block: string | null } | undefined } {
+    const done = new Map<string, string[]>(), last = new Map((this.db.query("SELECT book, section, block FROM last").all() as Row[]).map((r) => [r.book as string, { section: r.section as string, block: (r.block || null) as string | null }]));
+    for (const r of this.db.query("SELECT book, section FROM done").all() as Row[]) { const all = done.get(r.book); if (all) all.push(r.section); else done.set(r.book, [r.section]); }
+    return { done: (book) => done.get(book) ?? [], last: (book) => last.get(book) };
   }
-  /** After paragraphs came to stand in other sections, what was marked there and where you were follow them. */
-  resettle(book: string, sections: Set<string>, at: Map<string, string>) {
+
+  /** "gone": its words aren't in the book anymore, so it keeps what's known of where they were. */
+  putHighlight(book: string, h: Highlight, gone = false) {
+    const had = gone ? this.db.query("SELECT section, was FROM highlights WHERE book = ? AND id = ?").get(book, h.id) as Row | null : null;
+    this.db.query("INSERT OR REPLACE INTO highlights (book, id, section, spans, color, note, created, was) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(book, h.id, had?.section ?? h.section, JSON.stringify(h.spans), h.color, h.note, h.created, gone ? had?.was ?? "" : null);
+  }
+  /** After paragraphs came to stand in other sections, what was marked there and where you were follow them. What's gone keeps the name of the section it was in, out of "topics". */
+  resettle(book: string, sections: Set<string>, at: Map<string, string>, find: (spans: Highlight["spans"]) => string | null, topics: Record<string, string>) {
     const now = (block: string) => { for (let b = block; b; b = b.slice(0, Math.max(0, b.lastIndexOf(".")))) if (at.has(b)) return at.get(b)!; };
     this.db.transaction(() => {
-      for (const { id, section, spans } of this.saved(book).highlights) { const to = now(spans[0]!.b); if (to && to !== section) this.db.query("UPDATE highlights SET section = ? WHERE book = ? AND id = ?").run(to, book, id); }
+      for (const { id, section, spans, was } of this.saved(book).highlights) {
+        const to = find(spans);
+        if (to) this.db.query("UPDATE highlights SET section = ?, was = NULL WHERE book = ? AND id = ?").run(to, book, id);
+        else if (was === undefined) this.db.query("UPDATE highlights SET was = ? WHERE book = ? AND id = ?").run(topics[section] ?? "", book, id);
+      }
       const { last, at: block } = this.saved(book), to = block && now(block);
       if (last && to && to !== last) this.db.query("UPDATE last SET section = ? WHERE book = ?").run(to, book);
       else if (last && !sections.has(last)) this.db.query("DELETE FROM last WHERE book = ?").run(book);
@@ -113,12 +128,12 @@ export class Store {
   /** Every highlight there is. */
   highlights(): (Highlight & { book: string })[] {
     return (this.db.query("SELECT * FROM highlights ORDER BY created").all() as Row[])
-      .map((r) => ({ book: r.book, id: r.id, section: r.section, spans: JSON.parse(r.spans), color: r.color, note: r.note, created: r.created }));
+      .map((r) => ({ book: r.book, ...highlight(r) }));
   }
   /** Every note written on a highlight, the latest first. */
-  remarks(): { book: string; section: string; block: string; note: string }[] {
-    return (this.db.query("SELECT book, section, spans, note FROM highlights WHERE trim(note) <> '' ORDER BY created DESC").all() as Row[])
-      .map((r) => ({ book: r.book, section: r.section, block: JSON.parse(r.spans)[0].b, note: r.note }));
+  remarks(): { book: string; section: string; block: string; note: string; gone: boolean }[] {
+    return (this.db.query("SELECT book, section, spans, note, was FROM highlights WHERE trim(note) <> '' ORDER BY created DESC").all() as Row[])
+      .map((r) => ({ book: r.book, section: r.section, block: JSON.parse(r.spans)[0].b, note: r.note, gone: r.was !== null }));
   }
   putAnswer(book: string, item: string, body: string) {
     this.db.query("INSERT OR REPLACE INTO answers VALUES (?, ?, ?, ?)").run(book, item, body, Date.now());

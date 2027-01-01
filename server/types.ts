@@ -147,7 +147,7 @@ export interface Deck {
   slides: { n: number; title: string; text: string; part: string; hidden: boolean; /** Something was drawn on it that only a picture of the slide can show. */ lacks: boolean; key: string; same: string; page?: true; fig?: string }[];
 }
 /** A course, and the decks it has. */
-export interface SlideCourse { code: string; term: string; decks: { id: string; title: string; file: string; sha: string; keys: string[]; left: string[] }[] }
+export interface SlideCourse { code: string; term: string; decks: { id: string; /** Which version of it this is. */ rev: string; title: string; file: string; sha: string; keys: string[]; left: string[] }[] }
 /** What's in a course: its primer, and its decks. */
 export interface InCourse { id: string; title: string; slides?: true }
 
@@ -163,12 +163,16 @@ export interface Span {
 }
 export interface Highlight {
   id: string; section: string; spans: Span[]; color: string; note: string; created: number;
+  /** A newer version of the deck doesn't have these words. This is the section they were in, or "" if that isn't known. */
+  was?: string;
 }
 /** A highlight on the page that gathers them all, with where it's from. */
 export interface Marked {
   id: string; book: string; name: string; kind: "book" | "article" | "paper"; tags: string[];
   /** The section it's in, or for a paper the page. */
   where: string; page?: number;
+  /** A newer version of the deck doesn't have it anymore. */
+  gone?: true;
   to: string; text: string; note: string; color: string; created: number;
 }
 export type Mark = "right" | "missed";

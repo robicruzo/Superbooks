@@ -162,3 +162,8 @@ test("a book that changes is read again, and more books than stay open still ope
     expect((await get("books/b0")).chapters[0].sections[0].blocks[0].r[0][0]).toBe("now three words");
   } finally { await s.stop(); rmSync(own, { recursive: true }); }
 });
+
+test("another website can't show the app inside itself", async () => {
+  const r = await fetch(`${base}/`);
+  expect([r.headers.get("content-security-policy"), r.headers.get("x-frame-options")]).toEqual(["frame-ancestors 'self'", "SAMEORIGIN"]);
+});

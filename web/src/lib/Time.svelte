@@ -31,7 +31,7 @@
         <tbody>
           {#each books as b (b.id)}
             <tr>
-              <td><a href="#/{b.id}">{short(b)}</a>{#if !b.reference}<progress max="100" value={share(b)} aria-label={tr`${share(b)}% read`} title={tr`${share(b)}% read`}></progress>{/if}</td>
+              <td><a href="#/{b.id}">{short(b)}</a>{#if b.slides}<small>{b.edition}</small>{/if}{#if !b.reference}<progress max="100" value={share(b)} aria-label={tr`${share(b)}% read`} title={tr`${share(b)}% read`}></progress>{/if}</td>
               <td>{lasting(b.time.seconds / 60)}</td>
               <td class="daily">{lasting(b.time.seconds / 60 / b.time.days)}</td>
               <td>{b.paragraph ? brief(b.paragraph / pace(all, b.time) * 60) : ""}</td>

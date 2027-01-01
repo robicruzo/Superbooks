@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serve } from "../server/index";
 import { replace, settle } from "../server/voice";
-import { following, places, pronounced, rejoin, script, spoken } from "../server/listen";
+import { following, places, pronounced, rejoin, script, spoken, timed } from "../server/listen";
 import type { Book } from "../server/types";
 
 const p = (id: string, r: unknown[], more = {}) => ({ t: "p", id, page: 1, r, ...more });
@@ -236,14 +236,31 @@ test("Superbooks takes its voice along when it's stopped, even one that hangs", 
   writeFileSync(join(at, "voice", "ready.json"), "{}");
   writeFileSync(join(to, "python"), `#!${process.execPath}\nawait Bun.write(${JSON.stringify(join(at, "pid"))}, String(process.pid)); setInterval(() => {}, 1000);\n`);
   chmodSync(join(to, "python"), 0o755);
-  const p = Bun.spawn([process.execPath, join(import.meta.dir, "..", "bin", "superbooks.ts"), "--port", "47311", "--no-open"], { env: { ...process.env, SUPERBOOKS_HOME: at }, stdout: "pipe", stderr: "ignore" });
-  const port = new TextDecoder().decode((await p.stdout.getReader().read()).value).match(/localhost:(\d+)/)![1];
-  void fetch(`http://127.0.0.1:${port}/api/voice/try`, { method: "PUT", body: JSON.stringify({ text: "Hello" }) }).catch(() => { /* it's stopped */ });
-  await until(() => existsSync(join(at, "pid")) && !!readFileSync(join(at, "pid"), "utf8"));
-  const voice = Number(readFileSync(join(at, "pid"), "utf8")), runs = () => { try { process.kill(voice, 0); return true; } catch { return false; } };
-  expect(runs()).toBe(true);
-  p.kill("SIGTERM");
-  expect(await p.exited).toBe(0);
-  await until(() => !runs());
-  rmSync(at, { recursive: true });
+  const probe = Bun.serve({ port: 0, fetch: () => new Response() }), free = String(probe.port);
+  await probe.stop(true);
+  const p = Bun.spawn([process.execPath, join(import.meta.dir, "..", "bin", "superbooks.ts"), "--port", free, "--no-open"], { env: { ...process.env, SUPERBOOKS_HOME: at }, stdout: "pipe", stderr: "ignore" });
+  // Whatever happens here, neither of the two is left running.
+  let voice = 0;
+  const runs = () => { try { process.kill(voice, 0); return true; } catch { return false; } };
+  try {
+    const port = new TextDecoder().decode((await p.stdout.getReader().read()).value).match(/localhost:(\d+)/)![1];
+    void fetch(`http://127.0.0.1:${port}/api/voice/try`, { method: "PUT", body: JSON.stringify({ text: "Hello" }) }).catch(() => { /* it's stopped */ });
+    await until(() => existsSync(join(at, "pid")) && !!readFileSync(join(at, "pid"), "utf8"));
+    voice = Number(readFileSync(join(at, "pid"), "utf8"));
+    expect(runs()).toBe(true);
+    p.kill("SIGTERM");
+    expect(await p.exited).toBe(0);
+    await until(() => !runs());
+  } finally {
+    p.kill("SIGKILL");
+    await p.exited;
+    voice ||= Number(existsSync(join(at, "pid")) && readFileSync(join(at, "pid"), "utf8"));
+    if (voice && runs()) process.kill(voice, "SIGKILL");
+    rmSync(at, { recursive: true });
+  }
+});
+
+test("times that aren't times are left out", () => {
+  expect(timed([["Émile", 0.5], ["ran", 1]])).toEqual([["Émile", 0.5], ["ran", 1]]);
+  for (const no of [null, {}, "words", [["a"]], [["a", "1"]], [["a", null]], [["a", NaN]], [[1, 2]], [["a", 1], 5]]) expect(timed(no)).toEqual([]);
 });

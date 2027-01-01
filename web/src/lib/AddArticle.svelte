@@ -6,7 +6,7 @@
 
   let link = $state(""), url = $state("");      // what is in the box at the top, and the link kept with the article
   let busy = $state(false), pasting = $state(false), problem = $state("");
-  let body = $state("");
+  let body = $state(""), doubted = $state(false);      // the link may be to something else
   let clip = $state.raw<Clip | null>(null);
   let head = $state({ title: "", author: "", site: "", date: "" });
   let without = $state<number[]>([]);      // lines left out of the preview
@@ -27,13 +27,13 @@
     clip = c; without = [];
     head = { title: c.title, author: c.author, site: c.site, date: c.date };
   }
-  function start() { clip = null; problem = ""; body = ""; url = ""; pasting = false; }
+  function start() { clip = null; doubted = false; problem = ""; body = ""; url = ""; pasting = false; }
   function byHand() { start(); pasting = true; url = address(link) ?? ""; }
   /** Keeps the link with an article whose text is pasted. It says something about the site and date too. */
   function keep() {
     const to = address(link);
     if (!to) { problem = WHY.address; return; }
-    url = to; problem = "";
+    url = to; problem = ""; doubted = false;
     if (clip) { head.site ||= siteName(to); head.date ||= dated(to); }
   }
 
@@ -60,8 +60,9 @@
     url = address(link) ?? url;
     const c = await fromPaste(html, plain, url);
     if (!c.blocks.length) { problem = tr`There’s no text in what you pasted.`; return; }
-    problem = ""; url = c.url;
+    problem = ""; url = c.url; doubted = !!c.doubt;
     preview(c);
+    if (c.doubt) { link ||= c.doubt; problem = tr`This text is from ${c.site}, but the link is to ${siteName(c.doubt)}, so the link was left out. If it’s right, save it above.`; }
   }
   function paste(e: ClipboardEvent) {
     const html = e.clipboardData?.getData("text/html") ?? "", plain = e.clipboardData?.getData("text/plain") ?? "";
@@ -72,7 +73,7 @@
   }
 
   async function save() {
-    if (pasting && !url.trim() && address(link)) keep();
+    if (pasting && !doubted && !url.trim() && address(link)) keep();
     busy = true;
     try {
       const r = await fetch("/api/articles", { method: "PUT", body: JSON.stringify({ url: address(url) ?? "", ...head, blocks }) });

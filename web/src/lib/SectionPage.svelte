@@ -40,7 +40,7 @@
   const word = $derived(picked && picture(article, picked.spans));
   let spot = $state<{ x: number; y: number } | null>(null);
   let tops = $state<Record<string, number>>({});
-  const noted = $derived(app.saved.highlights.filter((h) => h.section === section.id && h.note.trim()));
+  const noted = $derived(app.saved.highlights.filter((h) => h.section === section.id && h.was === undefined && h.note.trim()));
   let about = $state<string>();      // the key term under the highlight being edited
   const editing = $derived(app.saved.highlights.find((h) => h.id === app.editing && h.section === section.id));
 

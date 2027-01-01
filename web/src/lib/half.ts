@@ -33,7 +33,7 @@ export interface Around {
   moved(side: Side, hash: string): void;
   activate(side: Side): void;
 }
-export interface Shared { split?: Around; left?: Page; right?: Page; clock?: Clock; voice?: { hush(): void } }
+export interface Shared { split?: Around; left?: Page; right?: Page; clock?: Clock; voice?: { hush(): void }; /** A paper that's being added by hand, as text. */ paper?: string }
 
 function side(): Side | "" {
   try {

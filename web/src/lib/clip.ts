@@ -14,6 +14,13 @@ function host(url: string): string {
 /** The address on a line of its own, as Reader View has above the title: "example.org". */
 export const domain = (s: string) => (/^(?:[a-z\d-]+\.)+[a-z]{2,}$/i.test(s.trim()) ? address(s) : null);
 const known = (url: string) => Object.keys(SITES).find((s) => host(url) === s || host(url).endsWith(`.${s}`));
+/** Where pages of other sites are kept. */
+const ARCHIVE = /(^|\.)(archive\.(today|ph|is|org|li|md|vn|fo)|ghostarchive\.org|perma\.cc|webcache\.googleusercontent\.com)$/;
+/** Whether two addresses can be of one site: "m.example.org" and "www.example.org". An archive can have a page of any. */
+export function together(a: string, b: string): boolean {
+  const whose = (url: string) => { const p = host(url).split("."); return p.slice(p.length > 2 && p.at(-1)!.length === 2 && p.at(-2)!.length <= 3 ? -3 : -2).join("."); };
+  return ARCHIVE.test(host(a)) || ARCHIVE.test(host(b)) || whose(a) === whose(b);
+}
 /** Sites whose articles need a sign-in, so the link alone won't do. */
 export const paywalled = (url: string) => !!known(url);
 
@@ -153,7 +160,7 @@ async function readable(doc: Document) {
   return got?.content ? { ...got, root: new DOMParser().parseFromString(got.content, "text/html").body } : null;
 }
 
-export interface Clip extends Draft { words: number; /** Only the start seems to be there. */ cut: boolean }
+export interface Clip extends Draft { words: number; /** Only the start seems to be there. */ cut: boolean; /** The link that was given or came along, when the text says it's from another site. It's left out. */ doubt?: string }
 
 /** From a page fetched without signing in. */
 export async function fromPage(html: string, url: string): Promise<Clip | null> {
@@ -181,12 +188,13 @@ export const siteName = (url: string, given = "") => SITES[known(url) ?? ""] ?? 
 
 /** From what was copied: the whole page, the article alone, or Firefox's Reader View. */
 export async function fromPaste(html: string, plain: string, url: string): Promise<Clip> {
-  let title = "", author = "", when = "", from = "", blocks: Line[] = [];
+  let title = "", author = "", when = "", from = "", doubt = "", blocks: Line[] = [];
   if (html.trim()) {
     // Reader View's first line names the site and links to the article.
     const line = new DOMParser().parseFromString(html, "text/html").querySelector(".reader-domain");
     from = domain(text(line)) ?? "";
     url ||= address(line?.getAttribute("href") ?? "") ?? "";
+    if (from && url && !together(from, url)) { doubt = url; url = ""; }
     const doc = open(html, url);
     title = text(doc.querySelector(".reader-title")) || text(doc.querySelector("h1"));
     author = byline(text(doc.querySelector(".reader-credits")));
@@ -207,11 +215,11 @@ export async function fromPaste(html: string, plain: string, url: string): Promi
     blocks = parts.map((p) => p.replace(/\s+/g, " ").trim()).filter((p) => p && !junk(p)).map((p) => ({ t: "p", r: [[p, ""]] }));
   }
   const first = blocks[0] && domain(lineText(blocks[0]));
-  if (first) { from ||= first; blocks = blocks.slice(1); }
+  if (first) { from ||= first; blocks = blocks.slice(1); if (url && !together(from, url)) { doubt = url; url = ""; } }
   if (!title && blocks[0] && lineText(blocks[0]).length < 160 && !/[.;,]$/.test(lineText(blocks[0]))) title = lineText(blocks[0]);
   const top = blocks.slice(0, 12).map(lineText).filter((s) => s.length < 200);
   author ||= byline(top.find((s) => /^by [A-Z]/i.test(s) && s.length < 120) ?? "");
   when ||= dated(url) || (top.map(dated).find(Boolean) ?? "");
   blocks = trimmed(blocks, title, author);
-  return { url, title, author, site: siteName(url || from), date: when, blocks, words: countWords(blocks), cut: false };
+  return { url, title, author, site: siteName(url || from), date: when, blocks, words: countWords(blocks), cut: false, ...(doubt ? { doubt } : {}) };
 }

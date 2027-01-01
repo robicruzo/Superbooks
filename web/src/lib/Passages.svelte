@@ -34,7 +34,7 @@
         answer = { query: q, names: now.names, first: (now.notes[0] ?? now.books[0]?.passages[0])?.to ?? "" };
         if (back) { const y = back; back = 0; requestAnimationFrame(() => scrollTo(0, y)); }
       } catch { if (!stop.signal.aborted) { found = null; failed = true; answer = { query: q, names: [], first: "" }; } }
-    }, untrack(() => found) ? 180 : 60);
+    }, 60);
     return () => { clearTimeout(wait); stop.abort(); };
   });
   async function open(id: string) {

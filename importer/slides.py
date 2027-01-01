@@ -308,8 +308,8 @@ class Deck:
                 if b and b[0]["t"] == "p" and not b[0].get("mk") and not b[0].get("label") and 2 < len(t := plain(b[0]["r"]).strip()) <= 70 and len(t.split()) <= 9 and t[-1] not in ".,;:?" and not (len(b) > 1 and b[1]["t"] != "fig" and (b[1].get("ln") or b[1]["t"] == "p" and len(plain(b[1]["r"])) < len(t) and not b[1].get("mk"))):
                     s["title"] = t; s["given"] = True; b.pop(0)
             s["title"] = re.sub(r"\s+", " ", s["title"]).strip()[:300]
-            text = " ".join([s["title"], *(Primer.words(b) for b in s["blocks"] if b["t"] != "fig")]); figs = [b["src"] for b in s["blocks"] if b["t"] == "fig"]
-            text = re.sub(r"\W+", " ", unicodedata.normalize("NFKC", text)).strip().lower()
+            text = " ".join([s["title"], *(Primer.words(raised(b)) for b in s["blocks"] if b["t"] != "fig")]); figs = [b["src"] for b in s["blocks"] if b["t"] == "fig"]
+            text = gist(text)
             s["key"] = hashlib.sha256(json.dumps([text, figs]).encode()).hexdigest()[:24] if len(text) >= 30 or figs else ""
             s["text"] = re.sub(r"\s+", " ", " ".join(Primer.words(b) for b in s["blocks"] if b["t"] != "fig")).strip()[:220]
         self.slides = [s for s in self.slides if s["title"] or s["blocks"] or s["notes"] or s["lacks"]]
@@ -403,6 +403,19 @@ def tint(r):
     return v if max(rgb) - min(rgb) > 60 else None
 
 
+def raised(b):
+    """A block with "^" and "_" before what's raised or lowered, so that x² isn't x₂."""
+    runs = lambda r: [[("_" if "sub" in m.split() else "^" if "sup" in m.split() else "") + t, m] for t, m in r]
+    return {**b, **({"r": runs(b["r"])} if "r" in b else {}), **({"rows": [[runs(c) for c in row] for row in b["rows"]]} if "rows" in b else {}), **({"blocks": [raised(x) for x in b["blocks"]]} if "blocks" in b else {})}
+
+
+def gist(text):
+    """What a slide says, to tell whether another says the same. Commas and quotation marks don't matter, but x + y isn't x - y."""
+    text = re.sub(r"[‐-―−]", "-", unicodedata.normalize("NFKC", text))
+    text = "".join(c if c.isalnum() or unicodedata.category(c) in ("Sm", "Mn", "Mc") or c in "-*/^_%!&" else " " for c in text)
+    return re.sub(r"\s+", " ", text).strip().lower()
+
+
 def math(e):
     """An equation on one line, as [text, marks]."""
     if not isinstance(e.tag, str): return []
@@ -412,7 +425,7 @@ def math(e):
     if tag == "t": return [[unicodedata.normalize("NFKC", e.text or ""), "i" if re.search(r"[^\W\d_]", e.text or "") else ""]]
     if tag == "f": return [*held(kids("num")), ["/", ""], *held(kids("den"))]
     if tag in ("sSup", "sSub", "sSubSup"): return [*kids("e"), *([t, "sub"] for t, _ in kids("sub")), *([t, "sup"] for t, _ in kids("sup"))]
-    if tag == "rad": return [["√", ""], *held(kids("e"))]
+    if tag == "rad": return [*([t, "sup"] for t, _ in kids("deg")), ["√", ""], *held(kids("e"))]
     if tag == "nary": return [[char("naryPr", "chr", "∫"), ""], *([t, "sub"] for t, _ in kids("sub")), *([t, "sup"] for t, _ in kids("sup")), [" ", ""], *kids("e")]
     if tag == "d": return [[char("dPr", "begChr", "("), ""], *kids("e"), [char("dPr", "endChr", ")"), ""]]
     if tag.endswith("Pr"): return []
@@ -516,7 +529,7 @@ slug = lambda s: re.sub(r"[^a-z0-9]+", "-", unicodedata.normalize("NFKD", s).low
 
 
 def add(order):
-    """order: {course: {code, term}, decks: [{id, home, dir, name, keep, sha, file, pages: {"3": "3.png"}}]}. Nothing is put in its place until every deck is made."""
+    """order: {course: {code, term}, decks: [{id, home, dir, name, keep, sha, file, pages: {"3": "3.png"}}]}. Each is left beside its place, as book.json.new, and Superbooks puts them there when every one is made."""
     code, term, made = order["course"]["code"], order["course"]["term"], []
     for d in order["decks"]:
         home, at, keep = Path(d["home"]), Path(d["dir"]), set(d["keep"])
@@ -547,11 +560,6 @@ def add(order):
             "chapters": [{"id": "deck", "label": "", "title": d["name"], "part": None, "epigraph": None, "deck": {"file": d["file"], "sha": d["sha"], "keys": [s["key"] for s in slides if s["key"]], "left": [s["key"] for s in every if s["key"] and s["n"] not in keep]}, "sections": drafts}],
             "answers": {}, "answersIntro": []}))
     for home, book in made: (home / "book.json.new").write_text(json.dumps(book, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    for home, book in made:
-        (home / "book.json.new").replace(home / "book.json")
-        used = {b["src"] for s in book["chapters"][0]["sections"] for b in s["blocks"] if b["t"] == "fig"}
-        for p in (home / "fig").iterdir():
-            if p.name not in used: p.unlink()
 
 
 def content(s, at, page, fig):

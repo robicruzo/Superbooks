@@ -10,8 +10,8 @@ import { Calibre } from "./calibre";
 import { isbnIn, lookUpBook } from "./isbn";
 import { sameBook } from "./same";
 import { Epubs, KINDS as BLOCKS } from "./epubs";
-import { problemOf } from "./python";
-import { places, Slides, validOrder, validPlace } from "./slides";
+import { Problem, problemOf } from "./python";
+import { finds, places, Slides, validOrder, validPlace, type Moved } from "./slides";
 import { equation } from "./math";
 import { Notes, relink, settle, type Settled } from "./notes";
 import { marked } from "./marks";
@@ -77,6 +77,10 @@ export function serve(port: number, home = defaultHome()) {
   const epubs = new Epubs(home, () => trash.names()), calibre = new Calibre(home), voice = new Voice(home), slides = new Slides(home);
   const open = new Map<string, { at: number; book: Book }>(), outlines = new Map<string, { at: number; book: Promise<Outline | null> }>();
   const bookFile = (id: string) => (/^[\w-]+$/.test(id) ? Bun.file(id.startsWith("article-") ? articles.file(id) : id.startsWith("import-") ? epubs.file(id) : join(shelf, id, "book.json")) : null);
+
+  /** What's written in a deck follows a newer version of it, before anyone can ask for it. */
+  const moved: Moved = (b, topics) => { store.resettle(b.id, new Set(b.chapters.flatMap((c) => c.sections.map((s) => s.id))), places(b), finds(b), topics); open.delete(b.id); outlines.delete(b.id); };
+  slides.recover(moved);
 
   let since = 0, later: Timer | undefined;
   /** Clears up after every few books read, and once more when no more are being read. */
@@ -184,18 +188,18 @@ export function serve(port: number, home = defaultHome()) {
   const named = (b: Outline, section: string | null) => (b.chapters.flatMap((c) => c.sections).find((s) => s.id === section) ?? b.chapters[0]?.sections[0])?.title;
 
   async function summaries(): Promise<BookSummary[]> {
-    const out: BookSummary[] = [], moved = store.shelved(), read = store.lastRead(), spent = store.spent(), stars = store.stars(), tagged = store.tagged();
+    const out: BookSummary[] = [], moved = store.shelved(), read = store.lastRead(), spent = store.spent(), stars = store.stars(), tagged = store.tagged(), been = store.progress();
     for (const id of existsSync(shelf) ? readdirSync(shelf).sort() : []) {
       const b = await about(id);
       if (!b) continue;
       const ids = new Set(b.chapters.flatMap((c) => c.sections.filter((s) => !s.extra).map((s) => s.id)));
-      const saved = store.saved(id);
+      const done = been.done(id), at = been.last(id), last = at?.section ?? null;
       out.push({ id, title: b.title, author: b.author, edition: b.edition, sections: ids.size,
-        done: saved.done.filter((s) => ids.has(s)).length, last: saved.last, reference: b.reference, folder: folderOf(b, moved), star: stars.has(id), tags: tagged.get(id) ?? [],
-        course: b.course && { ...b.course, next: named(b, saved.last) ?? "" }, slides: b.slides,
-        programming: b.programming && { ...b.programming, next: named(b, saved.last) ?? "" },
+        done: done.filter((s) => ids.has(s)).length, last, reference: b.reference, folder: folderOf(b, moved), star: stars.has(id), tags: tagged.get(id) ?? [],
+        course: b.course && { ...b.course, next: named(b, last) ?? "" }, slides: b.slides,
+        programming: b.programming && { ...b.programming, next: named(b, last) ?? "" },
         added: statSync(join(shelf, id)).birthtimeMs, read: read.get(id) ?? null,
-        words: b.size.words, left: left(b.size, new Set(saved.done), saved.last, saved.at), paragraph: b.size.paragraph, time: spent.get(id) ?? nothing() });
+        words: b.size.words, left: left(b.size, new Set(done), last, at?.block ?? null), paragraph: b.size.paragraph, time: spent.get(id) ?? nothing() });
     }
     return out;
   }
@@ -270,6 +274,12 @@ export function serve(port: number, home = defaultHome()) {
   const inSame = (a: Course, b: Course) => a.term === b.term && a.code.toLowerCase() === b.code.toLowerCase();
   /** A course as it's written where there is something in it already. */
   const theirs = (all: Outline[], { code, term }: Course): Course => all.find((b) => inSame(b.course!, { code: code.trim(), term }))?.course ?? { code: code.trim(), term };
+  /** Which version of a deck is in its course. */
+  const version = (id: string) => { try { return String(statSync(join(shelf, id, "book.json")).mtimeMs); } catch { return ""; } };
+  /** A book as it is now, and not as it was when it began to be read. */
+  async function current(id: string): Promise<Book | null> {
+    for (;;) { const b = await load(id); if (!b || open.get(id)?.at === bookFile(id)!.lastModified) return b; }
+  }
   /** Decks of slides from when they're chosen until they're in a course. */
   async function decks(req: Request, id: string, item: string, name: string, params: URLSearchParams): Promise<Response> {
     const missing = () => json({ error: "Not found" }, 404), { method } = req;
@@ -278,7 +288,7 @@ export function serve(port: number, home = defaultHome()) {
       for (const b of await inCourses()) {
         const { code, term } = b.course!, k = `${code} ${term}`.toLowerCase(), course = all.get(k) ?? { code, term, decks: [] };
         all.set(k, course);
-        if (b.slides) course.decks.push({ id: b.id, title: b.title, ...b.chapters[0]!.deck! });
+        if (b.slides) course.decks.push({ id: b.id, rev: version(b.id), title: b.title, ...b.chapters[0]!.deck! });
       }
       return json({ decks: slides.list(), courses: [...all.values()] });
     }
@@ -289,20 +299,20 @@ export function serve(port: number, home = defaultHome()) {
     if (id === "add" && method === "PUT") {
       const order = await req.json().catch(() => null);
       if (!validOrder(order)) return json({ error: "Bad request" }, 400);
-      const all = await inCourses(), course = theirs(all, order);
-      if (order.decks.some((d) => d.replaces && !all.some((b) => b.slides && b.id === d.replaces && inSame(b.course!, course)))) return json({ problem: "changed" }, 409);
-      const taken = trash.names(), to = order.decks.map((d) => {
-        const stem = `slides-${`${course.code} ${d.name}`.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 80).replace(/^-|-$/g, "")}`;
-        let id = d.replaces ?? stem;
-        if (!d.replaces) for (let n = 2; taken.has(id) || existsSync(join(shelf, id)); n++) id = `${stem}-${n}`;
-        taken.add(id);
-        return { id, home: join(shelf, id) };
-      });
       try {
-        await slides.add({ ...order, ...course }, to, (b) => store.resettle(b.id, new Set(b.chapters.flatMap((c) => c.sections.map((s) => s.id))), places(b)));
-        for (const { id } of to) { open.delete(id); outlines.delete(id); }
-        return json({ ids: to.map((t) => t.id) });
-      } catch (e) { const problem = problemOf(e); if (problem === "broken") console.error("Slides:", e); return json({ problem }, problem === "gone" ? 409 : 500); }
+        return json({ ids: await slides.add(order, async () => {
+          const all = await inCourses(), course = theirs(all, order), taken = trash.names();
+          if (order.decks.some((d) => d.replaces && !(version(d.replaces) === d.was && all.some((b) => b.slides && b.id === d.replaces && inSame(b.course!, course))))) throw new Problem("changed");
+          return { ...course, to: order.decks.map((d) => {
+            if (d.replaces) return d.replaces;
+            const stem = `slides-${`${course.code} ${d.name}`.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 80).replace(/^-|-$/g, "")}`;
+            let id = stem;
+            for (let n = 2; taken.has(id) || existsSync(join(shelf, id)); n++) id = `${stem}-${n}`;
+            taken.add(id);
+            return id;
+          }) };
+        }, moved) });
+      } catch (e) { const problem = problemOf(e); if (problem === "broken") console.error("Slides:", e); return json({ problem }, problem === "changed" ? 409 : 500); }
     }
     if (!slides.has(id)) return missing();
     if (method === "DELETE" && !item) { slides.drop(id); return json({ ok: true }); }
@@ -381,11 +391,11 @@ export function serve(port: number, home = defaultHome()) {
 
   /** What you're in the middle of, the latest first. */
   async function reading(most = 4): Promise<Reading[]> {
-    const out: Reading[] = [], documents = new Set(store.papers().filter((p) => p.doc).map((p) => `papers/${p.id}`));
+    const out: Reading[] = [], documents = new Set(store.papers().filter((p) => p.doc).map((p) => `papers/${p.id}`)), been = store.progress();
     for (const { book: id, section, block } of store.recent()) {
       const b = await about(id), c = b?.chapters.find((c) => c.sections.some((s) => s.id === section)), s = c?.sections.find((s) => s.id === section);
       if (!b || !c || !s) continue;
-      const done = new Set(store.saved(id).done);
+      const done = new Set(been.done(id));
       if (!b.reference && b.chapters.every((c) => c.sections.every((s) => s.extra || done.has(s.id)))) continue;
       const part = s.title === c.title ? "" : /^(\d+|[IVXLC]+)$/.test(s.title) ? `section ${s.title}` : s.title;
       out.push({ id, title: b.title, slides: b.slides, site: b.paper ? `${documents.has(id) ? "Document" : "Paper"}, ${s.title.toLowerCase()}` : b.article && (b.article.site || "Article"), course: b.course?.code ?? b.programming?.about, section, block: block ?? "", where: b.article ? "" : b.slides ? s.title : [c.label || c.title, part].filter(Boolean).join(", ") });
@@ -397,13 +407,13 @@ export function serve(port: number, home = defaultHome()) {
   /** Newest first. A query looks through the whole text. */
   async function kept(query: string): Promise<ArticleSummary[]> {
     const fold = (s: string) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"'), q = fold(query.trim());
-    const out: ArticleSummary[] = [];
+    const out: ArticleSummary[] = [], been = store.progress();
     for (const id of articles.ids()) {
       const b = await load(id, false);
       if (!b?.article) continue;
       const text = () => fold([b.title, b.author, b.article!.site, ...b.chapters[0]!.sections[0]!.blocks.map((x) => lineText(x as any))].join("\n"));
       if (q && !text().includes(q)) continue;
-      out.push({ id, title: b.title, author: b.author, ...b.article, done: store.saved(id).done.length > 0 });
+      out.push({ id, title: b.title, author: b.author, ...b.article, done: been.done(id).length > 0 });
     }
     return out.sort((a, b) => b.added - a.added);
   }
@@ -550,7 +560,8 @@ export function serve(port: number, home = defaultHome()) {
     if (kind === "books" && !item && req.method === "DELETE") {
       const folders = allFolders(await summaries());
       if (!/^[\w-]+$/.test(id) || !existsSync(join(shelf, id, "book.json"))) return json({ error: "No such book" }, 404);
-      const name = trash.drop(shelf, id);
+      const name = id.startsWith("slides-") ? await slides.alone(() => existsSync(join(shelf, id, "book.json")) && trash.drop(shelf, id)) : trash.drop(shelf, id);
+      if (!name) return json({ error: "No such book" }, 404);
       voice.clear(id);
       store.arrange([], folders);      // so a folder stays when its last book leaves
       open.delete(id); outlines.delete(id);
@@ -648,6 +659,8 @@ export function serve(port: number, home = defaultHome()) {
       if (item === "note" && isText(body?.body)) {
         const p = store.papers().find((p) => p.id === id);
         if (!p) return json({ error: "Not found" }, 404);
+        // It was written on one that was here before, which isn't this one.
+        if (!meant(req, id)) return json({ ok: true, left: true, kept: body.body.trim() ? notes.keep(p.title, body.body) : undefined });
         const said = guard(p.title, p.note, body);
         if (!said.left) store.notePaper(id, body.body);
         return json({ ok: true, ...said });
@@ -712,7 +725,11 @@ export function serve(port: number, home = defaultHome()) {
     }
     if (req.method !== "PUT" || !item) return json({ error: "Not found" }, 404);
     const body = await req.json().catch(() => null) as any;
-    if (kind === "highlights" && validHighlight(body) && body.id === item) store.putHighlight(id, body);
+    if (kind === "highlights" && validHighlight(body) && body.id === item) {
+      // A tab that still shows an older version of a deck doesn't know which section it's in by now.
+      const deck = book.slides && await current(id), to = deck && finds(deck)(body.spans);
+      store.putHighlight(id, to ? { ...body, section: to } : body, !!deck && !to);
+    }
     else if (kind === "notes" && isText(body?.body)) {
       const said = guard(book.chapters.find((c) => c.id === item)?.title ?? book.title, store.saved(id).notes[item] ?? "", body);
       if (!said.left) store.putNote(id, item, body.body);
@@ -724,7 +741,10 @@ export function serve(port: number, home = defaultHome()) {
     else if (kind === "done" && typeof body?.done === "boolean") store.setDone(id, item, body.done);
     else if (kind === "bookmarks" && typeof body?.on === "boolean" && book.chapters.some((c) => c.id === item)) store.setBookmark(id, item, body.on);
     else if (kind === "time" && item.length < 60 && Number.isInteger(body?.day) && ["seconds", "words", "paced"].every((k) => Number.isFinite(body[k]) && body[k] >= 0 && body[k] < 1e7)) store.putSitting(id, item, body);
-    else if (kind === "last" && (body?.block === undefined || (isText(body.block) && body.block.length < 200))) store.setLast(id, item, body?.block);
+    else if (kind === "last" && (body?.block === undefined || (isText(body.block) && body.block.length < 200))) {
+      const deck = book.slides && await current(id), to = deck && body?.block && places(deck).get(body.block) || item;
+      if (!deck || deck.chapters.some((c) => c.sections.some((s) => s.id === to))) store.setLast(id, to, body?.block);
+    }
     else return json({ error: "Bad request" }, 400);
     return json({ ok: true });
   }
@@ -808,7 +828,8 @@ export function serve(port: number, home = defaultHome()) {
 
       const wanted = normalize(join(DIST, ...parts));
       const file = Bun.file(wanted.startsWith(DIST + "/") ? wanted : join(DIST, "index.html"));
-      return new Response((await file.exists()) ? file : Bun.file(join(DIST, "index.html")));
+      // Another website can't show this inside itself. The two halves of a window are from here.
+      return new Response((await file.exists()) ? file : Bun.file(join(DIST, "index.html")), { headers: { "content-security-policy": "frame-ancestors 'self'", "x-frame-options": "SAMEORIGIN" } });
     },
   });
   return { server, stop: async () => { clearTimeout(warm); clearTimeout(later); epubs.stop(); slides.stop(); voice.stop(); await server.stop(true); await finder.close(); store.close(); } };

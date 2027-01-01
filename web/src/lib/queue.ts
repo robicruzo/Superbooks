@@ -19,9 +19,9 @@ const field = (url: string) => (url.startsWith("/api/vault/") ? "text" : "body")
 /** Where a draft goes when the server no longer knows what it was written on. */
 const LOST = "/api/vault/Recovered%20notes";
 
-/** "n" counts what this tab writes, so that the server can tell an older one that comes late. */
-interface Write { n: number; body: any }
-interface Draft { text: string; was: string[]; n: number }
+/** "n" counts what this tab writes, so that the server can tell an older one that comes late. "of" is the paper it was written for, since another can come to have its address. */
+interface Write { n: number; body: any; of?: string }
+interface Draft { text: string; was: string[]; n: number; of?: string }
 export interface Drafts { get(key: string): string | null; set(key: string, value: string): void; remove(key: string): void; keys(): string[] }
 export interface Hooks {
   /** What's waiting has changed. "unsaved": it will be tried again. "stuck": the server won't take it. */
@@ -30,12 +30,16 @@ export interface Hooks {
   refused(): void;
   step(url: string, step: "typing" | "saving" | "saved"): void;
   /** Two versions of a note had both changed, and one is now at this path. */
-  kept(url: string, path: string): void;
+  kept(url: string, path: string, left: boolean): void;
   /** What a closed tab left behind is now at this path, since it couldn't go where it was written. */
   recovered(path: string): void;
   /** The server may have something newer than what's on the screen. */
   stale(): void;
 }
+
+/** Whether something was written for this one, as far as that's known. */
+const mine = (w: Write, of?: string) => !of || !w.of || w.of === of;
+const meant = (of?: string): Record<string, string> => (of ? { "x-paper": of } : {});
 
 export class Queue {
   private pending = new Map<string, Write>();      // the newest per address, until the server confirms it
@@ -53,12 +57,12 @@ export class Queue {
   /** Counts what's written and what's confirmed. What was read from the server while it changed may be old. */
   edits = 0;
 
-  constructor(private o: { by: string; fetch: (url: string, init: RequestInit) => Promise<Response>; drafts: Drafts; on: Hooks; retry?: number }) {}
+  constructor(private o: { by: string; fetch: (url: string, init: RequestInit) => Promise<Response>; drafts: Drafts; on: Hooks; retry?: number; of?: (url: string) => string | undefined }) {}
 
   /** What's still to be saved at an address. Null: that it's deleted. */
-  waiting = (url: string): any => this.pending.get(url)?.body;
+  waiting = (url: string, of?: string): any => { const w = this.pending.get(url); return w && mine(w, of) ? w.body : undefined; };
   /** All of it, under an address that begins like this. */
-  under = (start: string): [string, any][] => [...this.pending].filter(([u]) => u.startsWith(start)).map(([u, w]) => [u, w.body]);
+  under = (start: string, of?: string): [string, any][] => [...this.pending].filter(([u, w]) => u.startsWith(start) && mine(w, of)).map(([u, w]) => [u, w.body]);
   /** Whether anything you wrote isn't confirmed yet. */
   get writing() { return [...this.pending.keys(), ...this.busy.keys()].some((u) => TEXT.test(u)); }
 
@@ -90,7 +94,7 @@ export class Queue {
 
   save(url: string, body: unknown, wait = 500, then?: (answer: any) => void) {
     if (then) this.landed.set(url, then);
-    this.pending.set(url, { n: ++this.n, body });
+    this.pending.set(url, { n: ++this.n, body, of: this.o.of?.(url) });
     this.stuck.delete(url);
     if (TEXT.test(url)) this.edits++;
     this.draft(url);
@@ -121,7 +125,7 @@ export class Queue {
     if (!NOTE.test(url)) return;
     const w = this.pending.get(url);
     try {
-      if (w) this.o.drafts.set(this.key(url), JSON.stringify({ text: w.body[field(url)], was: this.marks(url), n: w.n } satisfies Draft)); else this.o.drafts.remove(this.key(url));
+      if (w) this.o.drafts.set(this.key(url), JSON.stringify({ text: w.body[field(url)], was: this.marks(url), n: w.n, of: w.of } satisfies Draft)); else this.o.drafts.remove(this.key(url));
       this.undrafted.delete(url);
     } catch { this.undrafted.add(url); }      // there's no room for it
   }
@@ -140,7 +144,7 @@ export class Queue {
         if (!url || there.has(by!) || kept === null) continue;
         let d: Draft;
         try { d = JSON.parse(kept); } catch { this.o.drafts.remove(key); continue; }
-        const put = (to: string, was: string[]) => this.o.fetch(to, { method: "PUT", body: JSON.stringify({ [field(to)]: d.text, was, recovered: true, by, n: d.n }) });
+        const put = (to: string, was: string[]) => this.o.fetch(to, { method: "PUT", headers: meant(d.of), body: JSON.stringify({ [field(to)]: d.text, was, recovered: true, by, n: d.n }) });
         let r = await put(url, d.was), lost = false;
         // What it was written on is gone. The text isn't.
         if (r.status >= 400 && r.status < 500 && d.text.trim()) { lost = true; r = await put(LOST, []); }
@@ -180,7 +184,7 @@ export class Queue {
     this.o.on.step(url, "saving");
     let status = 0;
     try {
-      const r = await this.o.fetch(url, { method: body === undefined ? "DELETE" : "PUT", body, keepalive, headers: { "x-tab": this.o.by, "x-turn": String(w.n) } });
+      const r = await this.o.fetch(url, { method: body === undefined ? "DELETE" : "PUT", body, keepalive, headers: { "x-tab": this.o.by, "x-turn": String(w.n), ...meant(w.of) } });
       status = r.status;
       if (!r.ok) throw new Error(String(status));
       this.took(url, w, await r.json());
@@ -198,7 +202,8 @@ export class Queue {
       this.draft(url);
       this.o.on.step(url, "saved");
     }
-    if (answer?.kept) this.o.on.kept(url, answer.kept);
+    if (answer?.kept) this.o.on.kept(url, answer.kept, !!answer.left);
+    if (answer?.left) { this.sent.delete(url); this.o.on.stale(); }      // something else is there
     if (!answer?.late) this.landed.get(url)?.(answer);
   }
   private lost(url: string, w: Write, no: boolean, keepalive: boolean) {

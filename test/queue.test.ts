@@ -28,11 +28,11 @@ const until = async (ok: () => unknown) => { for (let i = 0; i < 400; i++) { if 
 type Way = "" | "held" | "unanswered" | "lost" | "refused";
 let tabs = 0;
 /** A tab. "way" says what becomes of its next requests, and "let" lets go of the first that's held. */
-function tab(room = Infinity) {
+function tab(room = Infinity, of?: (url: string) => string | undefined) {
   const said = { refused: 0, stale: 0, unsaved: false, stuck: false, kept: [] as string[], recovered: [] as string[] }, sizes: number[] = [], held: (() => void)[] = [];
   const t = { way: "" as Way, said, sizes, held, by: `t${++tabs}`, q: null as unknown as Queue };
   t.q = new Queue({
-    by: t.by, retry: 20,
+    by: t.by, retry: 20, of,
     async fetch(to, init) {
       const { way } = t;
       sizes.push(String(init.body ?? "").length);
@@ -187,6 +187,31 @@ test("a draft on a paper that's gone becomes a note", async () => {
   const b = tab();
   await b.q.recover(alive());
   expect([readFileSync(join(dir, "Recovered notes.md"), "utf8"), drafts.size, b.said.recovered]).toEqual(["on the paper", 0, ["Recovered notes"]]);
+});
+
+test("a note on a paper doesn't go to another that has its address now", async () => {
+  const add = async () => (await (await fetch(`${base}/api/papers`, { method: "PUT", body: JSON.stringify({ ...blankPaper(), title: "Same", year: "2001" }) })).json() as any).paper;
+  const old = await add(), at = `/api/papers/${old.id}`, note = async () => ((await (await fetch(`${base}/api/papers`)).json()) as any[]).find((p) => p.id === old.id).note;
+  let list = old;
+  const a = tab(Infinity, () => String(list.added)), b = tab(Infinity, () => String(list.added));
+  for (const t of [a, b]) t.q.base(`${at}/note`, "");
+  a.q.save(`${at}/note`, { body: "typed before" }, 1e6); b.q.save(`${at}/note`, { body: "left behind" }, 1e6);
+  await fetch(base + at, { method: "DELETE" });
+  await Bun.sleep(5);
+  const now = await add();
+  expect(now.id).toBe(old.id);
+  list = now;      // the page has read the list again
+  expect([a.q.waiting(`${at}/note`, String(now.added)), a.q.waiting(`${at}/note`)?.body]).toEqual([undefined, "typed before"]);
+  expect(await a.q.flush()).toBe(true);
+  expect([await note(), a.said.kept.length, a.said.stale]).toEqual(["", 1, 1]);
+  expect(readFileSync(join(dir, `${a.said.kept[0]}.md`), "utf8")).toBe("typed before");
+  const c = tab();
+  await c.q.recover(alive(a));
+  expect([await note(), c.said.recovered.map((p) => readFileSync(join(dir, `${p}.md`), "utf8")), drafts.size]).toEqual(["", ["left behind"], 0]);
+  // What's written from now on is for the one that's there.
+  a.q.base(`${at}/note`, ""); a.q.save(`${at}/note`, { body: "for this one" });
+  await a.q.flush();
+  expect(await note()).toBe("for this one");
 });
 
 test("a refused setting is dropped, and refused writing stays", async () => {

@@ -1,7 +1,11 @@
 <script module lang="ts">
   import type { Found as Details } from "../../../server/papers";
-  /** A paper that's being added by hand, kept if its page is left before it's saved. */
-  export const draft: { of: { p: Details; people: string; isbn: string } | null } = { of: null };
+  import { shared } from "./half";
+  /** A paper that's being added by hand, kept if its page is left before it's saved, or the window is divided. */
+  export const draft = {
+    get of(): { p: Details; people: string; isbn: string } | null { return shared.paper ? JSON.parse(shared.paper) : null; },
+    set of(d) { shared.paper = d ? JSON.stringify(d) : undefined; },
+  };
 </script>
 
 <script lang="ts">

@@ -1,5 +1,5 @@
 /** Reading aloud: a sentence after another, each a sound of its own, on to the next section. It goes on while you're on other pages. */
-import { following, places, rejoin, script, type Line, type Said, type Timed, type VoiceName, type VoiceState } from "../../../server/listen";
+import { following, places, rejoin, script, timed, type Line, type Said, type Timed, type VoiceName, type VoiceState } from "../../../server/listen";
 import type { Book } from "../../../server/types";
 import { shared } from "./half";
 import { tr } from "./lang";
@@ -11,6 +11,7 @@ const READY = 3;
 /** Safari only lets a page play sounds on an element that began to play at a click. This one is played then, and can't be heard. */
 const HUSH = "data:audio/wav;base64,UklGRiwAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQgAAAAAAAAAAAAAAA==";
 class Skip extends Error {}
+const heard = (said: string | null): unknown => { try { return JSON.parse(decodeURIComponent(said ?? "")); } catch { return []; } };
 
 /** A pause after which you may have lost the thread. */
 const LONG = 30_000;
@@ -154,7 +155,7 @@ class Listener {
     const now = fetch(`/api/listen/${key}`).then(async (r) => {
       if (r.status === 422) throw new Skip();
       if (!r.ok) throw new Error(String(r.status));
-      return { words: JSON.parse(decodeURIComponent(r.headers.get("x-words") ?? "[]")), url: URL.createObjectURL(await r.blob()) };
+      return { words: timed(heard(r.headers.get("x-words"))), url: URL.createObjectURL(await r.blob()) };
     });
     now.catch(() => { if (this.sounds.get(key) === now) this.sounds.delete(key); });      // so it's asked for again
     this.sounds.set(key, now);

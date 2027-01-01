@@ -4,11 +4,14 @@
  *                      deck.json    what's on each slide, and fig/ with the pictures there
  *                      pages/       a picture of each slide, out of a PDF of the deck
  *
+ *              .adding.json     the decks that are ready and are being put in their places, so that a restart can go on with it
+ *
  *  The work is done by importer/slides.py. */
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Problem, Pythons, run } from "./python";
-import type { Block, Book, Deck } from "./types";
+import { every, texts } from "./texts";
+import type { Block, Book, Deck, Span } from "./types";
 
 const IMPORTER = join(import.meta.dir, "..", "importer", "slides.py");
 const LARGEST = 500 * 2 ** 20, PICTURE = 20 * 2 ** 20, LIMIT = 4 * 60_000, KEPT = 7 * 24 * 3600_000;
@@ -19,13 +22,16 @@ interface Read { slides: (Deck["slides"][number] & { blocks: Block[] })[] }
 export interface Place { title: string; code: string; term: string }
 const validCourse = (o: any) => typeof o?.code === "string" && !!o.code.trim() && o.code.length <= 40 && typeof o.term === "string" && TERM.test(o.term), validName = (n: unknown) => typeof n === "string" && !!n.trim() && n.length <= 200;
 export const validPlace = (o: any): o is Place => validCourse(o) && validName(o.title);
-/** The decks that go into a course, each as a new one or in place of one that's there. */
-export interface Order { code: string; term: string; decks: { id: string; name: string; replaces: string | null; keep: number[] }[] }
+/** The decks that go into a course, each as a new one or in place of one that's there. "was" is which version of that one you were looking at. */
+export interface Order { code: string; term: string; decks: { id: string; name: string; replaces: string | null; was?: string; keep: number[] }[] }
 export const validOrder = (o: any): o is Order => validCourse(o) && Array.isArray(o.decks) && o.decks.length > 0 && o.decks.length <= 100
-  && o.decks.every((d: any) => typeof d?.id === "string" && validName(d.name) && (d.replaces === null || typeof d.replaces === "string") && Array.isArray(d.keep) && d.keep.length > 0 && d.keep.every(Number.isInteger))
+  && o.decks.every((d: any) => typeof d?.id === "string" && validName(d.name) && (d.replaces === null || typeof d.replaces === "string" && typeof d.was === "string") && Array.isArray(d.keep) && d.keep.length > 0 && d.keep.every(Number.isInteger))
   && new Set(o.decks.map((d: any) => d.id)).size === o.decks.length && new Set(o.decks.map((d: any) => d.replaces).filter(Boolean)).size === o.decks.filter((d: any) => d.replaces).length;
 
 const read = <T>(file: string): T => JSON.parse(readFileSync(file, "utf8")) as T;
+
+/** What a deck's sections are called, if it's there. */
+const topics = (file: string): Record<string, string> => (existsSync(file) ? Object.fromEntries(read<Book>(file).chapters.flatMap((c) => c.sections.map((s) => [s.id, s.title]))) : {});
 
 /** The section each paragraph is in, with the ones inside boxes. */
 export function places(book: Book): Map<string, string> {
@@ -34,6 +40,14 @@ export function places(book: Book): Map<string, string> {
   for (const c of book.chapters) for (const s of c.sections) put(s.id, s.blocks);
   return at;
 }
+
+/** Finds the section a highlight is in by its words, wherever they are by now. Null if they aren't in the deck anymore. */
+export function finds(book: Book): (spans: Span[]) => string | null {
+  const at = new Map(book.chapters.flatMap((c) => c.sections.flatMap((s) => texts(s).map(([b, text]) => [b, { section: s.id, text }] as const))));
+  return (spans) => spans.map((s) => at.get(s.b)).find((x, i) => x?.text.includes(spans[i]!.q))?.section ?? null;
+}
+/** Told of a deck that has just come to its place, with what its sections were called before. */
+export type Moved = (book: Book, topics: Record<string, string>) => void;
 
 export class Slides {
   private line: Promise<unknown> = Promise.resolve();      // one at a time
@@ -112,27 +126,61 @@ export class Slides {
     return true;
   }
 
-  /** Puts each deck in its own folder. "moved" is told of every new book before anything else is asked of it. */
-  add(order: Order, to: { id: string; home: string }[], moved: (book: Book) => void): Promise<void> {
+  private get shelf() { return join(this.home, "books"); }
+  private get record() { return join(this.root, ".adding.json"); }
+  /** Puts each deck in its own folder, and says what those are called. "plan" chooses them when nothing else is being added, so that no two decks get the same one. */
+  add(order: Order, plan: () => Promise<{ code: string; term: string; to: string[] }>, moved: Moved): Promise<string[]> {
     return this.next(async () => {
-      const said = join(this.root, `.order-${crypto.randomUUID().slice(0, 8)}.json`), fresh = to.filter(({ home }) => !existsSync(join(home, "book.json")));
-      if (order.decks.some((d) => !this.has(d.id)) || fresh.some(({ id }) => order.decks.some((d) => d.replaces === id))) throw new Problem("gone");
+      this.finish(moved);
+      const { code, term, to } = await plan(), homes = to.map((id) => join(this.shelf, id)), fresh = homes.filter((h) => !existsSync(join(h, "book.json")));
+      if (order.decks.some((d) => !this.has(d.id))) throw new Problem("changed");
+      const said = join(this.root, `.order-${crypto.randomUUID().slice(0, 8)}.json`);
       try {
         writeFileSync(said, JSON.stringify({
-          course: { code: order.code, term: order.term },
+          course: { code, term },
           decks: order.decks.map((d, i) => {
             const { name, sha, slides } = this.deck(d.id);
-            return { ...to[i], dir: this.dir(d.id), name: d.name.trim(), keep: d.keep, sha, file: name, pages: Object.fromEntries(slides.filter((s) => s.page).map((s) => [s.n, `${s.n}.png`])) };
+            return { id: to[i], home: homes[i], dir: this.dir(d.id), name: d.name.trim(), keep: d.keep, sha, file: name, pages: Object.fromEntries(slides.filter((s) => s.page).map((s) => [s.n, `${s.n}.png`])) };
           }),
         }));
-        for (const { home } of to) mkdirSync(home, { recursive: true });
+        for (const h of homes) mkdirSync(h, { recursive: true });
         await this.python(this.stopped.signal, this.root, "add", said);
-        for (const { home } of to) moved(read<Book>(join(home, "book.json")));
-        for (const d of order.decks) this.drop(d.id);
-      } catch (e) { for (const { home } of fresh) if (!existsSync(join(home, "book.json"))) rmSync(home, { recursive: true, force: true }); throw e; }
+        // From here on they're all added, even if Superbooks stops in between.
+        writeFileSync(`${this.record}.new`, JSON.stringify(order.decks.map((d, i) => ({ from: d.id, id: to[i], topics: topics(join(homes[i]!, "book.json")) }))));
+        renameSync(`${this.record}.new`, this.record);
+      } catch (e) { for (const h of homes) if (fresh.includes(h)) rmSync(h, { recursive: true, force: true }); else rmSync(join(h, "book.json.new"), { force: true }); throw e; }
       finally { rmSync(said, { force: true }); }
+      this.finish(moved);
+      return to;
     });
   }
+  /** Puts the decks that are ready in their places. It can be done again from the start if it's cut off. */
+  private finish(moved: Moved) {
+    if (!existsSync(this.record)) return;
+    for (const { from, id, topics } of read<{ from: string; id: string; topics: Record<string, string> }[]>(this.record)) {
+      const home = join(this.shelf, id), file = join(home, "book.json"), fig = join(home, "fig");
+      if (existsSync(`${file}.new`)) renameSync(`${file}.new`, file);
+      if (existsSync(file)) {
+        const book = read<Book>(file), used = new Set(book.chapters.flatMap((c) => c.sections.flatMap((s) => every(s.blocks).flatMap((b) => (b.t === "fig" ? [b.src] : [])))));
+        moved(book, topics);
+        for (const f of existsSync(fig) ? readdirSync(fig) : []) if (!used.has(f)) rmSync(join(fig, f));
+      }
+      this.drop(from);
+    }
+    rmSync(this.record);
+  }
+  /** Finishes or clears up what was going on when Superbooks last stopped. This has to come before a deck is read. */
+  recover(moved: Moved) {
+    try { this.finish(moved); } catch (e) { console.error("Slides:", e); return; }
+    for (const f of existsSync(this.root) ? readdirSync(this.root) : []) if (/^\.order-|^\.adding\.json\.new$/.test(f)) rmSync(join(this.root, f), { force: true });
+    for (const id of existsSync(this.shelf) ? readdirSync(this.shelf) : []) {
+      if (!id.startsWith("slides-")) continue;
+      const home = join(this.shelf, id), inside = readdirSync(home);
+      if (!inside.includes("book.json") && inside.every((f) => f === "fig" || f === "book.json.new")) rmSync(home, { recursive: true }); else rmSync(join(home, "book.json.new"), { force: true });
+    }
+  }
+  /** Does something to a deck while none is being added or moved. */
+  alone<T>(what: () => T): Promise<T> { return this.next(async () => what()); }
   /** Gives a deck that's in a course another name, or another course. */
   place(home: string, { title, code, term }: Place): Promise<void> {
     return this.next(async () => {
