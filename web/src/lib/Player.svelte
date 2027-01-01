@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import { tr } from "./lang";
+  import { lasting, tr } from "./lang";
   import { listener, SPEEDS } from "./listen.svelte";
   import { app, short } from "./state.svelte";
   import { stretch } from "./text";
@@ -58,10 +58,9 @@
 
   let now = $state(Date.now());
   $effect(() => { const t = setInterval(() => (now = Date.now()), 5000); return () => clearInterval(t); });
-  let asked = $state("");      // what was picked, for the time that's left to stand beside
   const left = $derived(typeof listener.sleep === "number" ? Math.max(1, Math.ceil((listener.sleep - now) / 60_000)) : 0);
   function rest(to: string) {
-    asked = to; now = Date.now();
+    listener.asked = to; now = Date.now();
     listener.sleep = to === "section" ? "section" : to ? now + Number(to) * 60_000 : null;
   }
 </script>
@@ -73,23 +72,26 @@
     <button class="go" aria-label={listener.playing ? tr`Pause` : tr`Play`} title="{listener.playing ? tr`Pause` : tr`Play`} (L)" onclick={() => listener.toggle()}>
       <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">{#if listener.playing}<path d="M4 3h3v10H4zM9 3h3v10H9z" fill="currentColor" />{:else}<path d="M4.5 2.5v11l9-5.5z" fill="currentColor" />{/if}</svg>
     </button>
-    <button aria-label={tr`Back one sentence`} title={tr`Back one sentence`} onclick={() => listener.back()}>
+    <button aria-label={tr`Say the sentence again, or go back one`} title="{tr`Say the sentence again, or go back one`} (,)" onclick={() => listener.back()}>
       <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M3.5 3v10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /><path d="M13 3v10L5.5 8z" fill="currentColor" /></svg>
     </button>
-    <p role="status">
-      {#if listener.problem}{listener.problem}
+    <button aria-label={tr`Forward one sentence`} title="{tr`Forward one sentence`} (.)" onclick={() => listener.forward()}>
+      <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M12.5 3v10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /><path d="M3 3v10l7.5-5z" fill="currentColor" /></svg>
+    </button>
+    <p>
+      <span role="status">{#if listener.problem}{listener.problem}
       {:else if listener.waiting}{tr`Getting the voice ready…`}
       {:else if !here || listener.away}<a href={place} onclick={back}>{here ? tr`Go to the sentence being read` : listener.title}</a>
-      {:else}{listener.title}{/if}
-      {#if !here && !listener.problem && !listener.book!.article}<small>{short(listener.book!)}</small>{/if}
+      {:else}{listener.title}{/if}</span>
+      {#if !listener.problem}<small>{!here && !listener.book!.article ? `${short(listener.book!)}. ` : ""}{tr`About ${lasting(Math.max(1, listener.left), true)} left`}</small>{/if}
     </p>
-    <label>{tr`Speed`}
+    <label title="{tr`Speed`} (&lt; &gt;)">{tr`Speed`}
       <select value={listener.speed} onchange={(e) => listener.setSpeed(Number(e.currentTarget.value))}>{#each SPEEDS as s (s)}<option value={s}>{s}×</option>{/each}</select>
     </label>
     <label>{tr`Stop`}
-      <select value={listener.sleep === null ? "" : asked} onchange={(e) => rest(e.currentTarget.value)}>
+      <select value={listener.sleep === null ? "" : listener.asked} onchange={(e) => rest(e.currentTarget.value)}>
         <option value="">{tr`Never`}</option>
-        {#each [15, 30, 45, 60] as m (m)}<option value={String(m)}>{asked === String(m) && left ? left === 1 ? tr`In a minute` : tr`In ${left} minutes` : tr`In ${m} minutes`}</option>{/each}
+        {#each [15, 30, 45, 60] as m (m)}<option value={String(m)}>{listener.asked === String(m) && left ? left === 1 ? tr`In a minute` : tr`In ${left} minutes` : tr`In ${m} minutes`}</option>{/each}
         <option value="section">{listener.book!.article ? tr`After this article` : tr`After this section`}</option>
       </select>
     </label>

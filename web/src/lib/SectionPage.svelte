@@ -13,6 +13,7 @@
   import { askable, draftKey, heading, withAnswer } from "./recall";
   import { apart, app, COLORS, go } from "./state.svelte";
   import { tabs } from "./tabs.svelte";
+  import { script } from "../../../server/listen";
   import { listener } from "./listen.svelte";
   import { caret, credits, nodes, picture, selectedSpans } from "./text";
 
@@ -35,7 +36,7 @@
 
   let article = $state<HTMLElement>(undefined!);
   let picked = $state<{ spans: Span[]; x: number; y: number } | null>(null);
-  let saying = $state<{ form: string; x: number; y: number } | null>(null);
+  let saying = $state<{ form: string; line: string; x: number; y: number } | null>(null);
   let adding = $state<{ form: string; sentence: string; at: string; x: number; y: number } | null>(null);
   const word = $derived(picked && picture(article, picked.spans));
   let spot = $state<{ x: number; y: number } | null>(null);
@@ -126,7 +127,8 @@
   }
 
   function sayWord() {
-    saying = { form: word!.form, x: picked!.x, y: picked!.y };
+    const { b, s } = picked!.spans[0]!;
+    saying = { form: word!.form, line: script(app.book!, section.id).find((l) => l.b === b && l.s <= s && s < l.e)?.say ?? "", x: picked!.x, y: picked!.y };
     getSelection()?.removeAllRanges();
     picked = null;
   }

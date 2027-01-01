@@ -23,7 +23,7 @@ import { Finder } from "./search";
 import { librarySize } from "./size";
 import { sameTag, Store } from "./store";
 import { Trash } from "./trash";
-import { Silent, validSaying, validVoice, Voice } from "./voice";
+import { Dropped, Silent, validSaying, validVoice, Voice } from "./voice";
 import { zip } from "./zip";
 import type { ArticleSummary, Book, BookSummary, CalibreBook, Graph, Highlight, Imported, InCourse, Reading, SlideCourse } from "./types";
 import type { Word } from "./words";
@@ -763,6 +763,7 @@ export function serve(port: number, home = defaultHome()) {
       if (req.method === "DELETE") voice.clear();
       return req.method === "GET" || req.method === "DELETE" ? json({ bytes: await voice.size() }) : json({ error: "Not found" }, 404);
     }
+    if (kind === "listen" && !id && req.method === "DELETE") { voice.rest(); return json({ ok: true }); }
     if (!voice.on) return json({ error: "The voice isn’t set up" }, 404);
     if (kind === "voice" && id === "sample" && req.method === "GET") {
       const f = Bun.file(voice.sample(item));
@@ -774,11 +775,12 @@ export function serve(port: number, home = defaultHome()) {
         return typeof b?.text === "string" && b.text.length <= 300 ? sound(await voice.try(b.text)) : json({ error: "Bad request" }, 400);
       }
       if (kind === "listen" && req.method === "GET" && /^[\w-]+$/.test(id) && !epubs.has(id) && /^\d{1,6}$/.test(n)) {
-        const book = await load(id), read = book && await voice.read(book, item, Number(n));
+        const book = await load(id), read = book && await voice.read(book, item, Number(n), req.signal);
         if (read) return sound(read.sound, { "x-words": encodeURIComponent(JSON.stringify(read.words)) });
       }
     } catch (e) {
       if (e instanceof Silent) return json({ problem: "silent" }, 422);
+      if (e instanceof Dropped) return json({ problem: "dropped" }, 409);
       console.error("Voice:", e);
       return json({ problem: "stopped" }, 503);
     }

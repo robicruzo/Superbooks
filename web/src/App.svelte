@@ -80,7 +80,7 @@
     if (half === "left") parent.document.title = document.title;
   });
 
-  void listener.look();
+  void listener.look().then(() => { if (half !== "right") void listener.again(); });
   const hears = $derived(!!section && listener.can(section.id));
   /** Reads aloud from the paragraph you're on, or goes on or pauses if it's this section that's being read. */
   function listen() {
@@ -98,6 +98,10 @@
     tabs.key(e);
     if (e.defaultPrevented) return;
     const typing = (e.target as HTMLElement).closest("textarea, input, dialog, [contenteditable=true]");
+    if (listener.book && !typing && !listener.held && !app.recalling && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const act = { ",": () => listener.back(), ".": () => listener.forward(), "<": () => listener.faster(-1), ">": () => listener.faster(1) }[e.key];
+      if (act) { e.preventDefault(); act(); return; }
+    }
     if (ready && (e.key === "k" && (e.metaKey || e.ctrlKey) || (e.key === "/" && !typing))) { e.preventDefault(); searching = true; return; }
     if (typing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !section) return;
     if (app.preview && !e.key.startsWith("Arrow")) return;

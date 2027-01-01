@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serve } from "../server/index";
 import { replace, settle } from "../server/voice";
-import { following, places, pronounced, rejoin, script, spoken, timed } from "../server/listen";
+import { following, places, preceding, pronounced, rejoin, script, spoken, timed } from "../server/listen";
 import type { Book } from "../server/types";
 
 const p = (id: string, r: unknown[], more = {}) => ({ t: "p", id, page: 1, r, ...more });
@@ -45,6 +45,7 @@ test("the next section is one with something to read, and not an index", () => {
   expect(following(book, "c1.1")?.id).toBe("c1.3");
   expect(following(book, "c1.3")?.id).toBe("in.1");
   expect(following(book, "in.1")).toBeUndefined();
+  expect([preceding(book, "in.1")?.id, preceding(book, "c1.3")?.id, preceding(book, "c1.1")?.id]).toEqual(["c1.3", "c1.1", undefined]);
   const after = (title: string, chapter = title) => following({ ...book, chapters: [book.chapters[1]!, { ...book.chapters[2]!, title: chapter, sections: [{ ...book.chapters[2]!.sections[0]!, title }] }] }, "in.1")?.title;
   expect(["Translator’s Note", "Introduction: Notes from Underground", "Afterword"].map((t) => after(t))).toEqual(["Translator’s Note", "Introduction: Notes from Underground", "Afterword"]);
   expect(["Translator’s Notes", "Notes to the Introduction", "Preface Bibliography"].map((t) => after(t))).toEqual([undefined, undefined, undefined]);
@@ -52,24 +53,40 @@ test("the next section is one with something to read, and not an index", () => {
 });
 
 test("words are made fit to be said", () => {
-  expect(spoken("See pp. 12–14 and § 3, at https://example.com/a?b now")).toBe("See pages 12–14 and section 3, at now");
+  expect(spoken("See pp. 12–14 and § 3, at https://example.com/a?b now")).toBe("See pages 12 to 14 and section 3, at now");
   expect(spoken("Şihāb al-Dīn’s ʿulamāʾ")).toBe("Sihab al-Din’s ulama");
   expect(spoken("NATO")).toBe("NATO");
   expect(spoken("an old .22 rifle")).toBe("an old .22 rifle");
   expect(spoken("■ … —")).toBe("");
 });
 
+test("what's written short is said in full", () => {
+  for (const [is, said] of [
+    ["World War II and World War I", "World War 2 and World War 1"], ["Henry VIII’s debts", "Henry the Eighth’s debts"], ["Haile Selassie I ruled (r. 1930–74)", "Haile Selassie the First ruled (reigned 1930 to 74)"],
+    ["CHAPTER IV", "Chapter 4"], ["In the reign of Charles I.", "In the reign of Charles the First."], ["THE REIGN OF LOUIS XIV", "The Reign Of Louis The Fourteenth"], ["II. The War", "2. The War"], ["Vols. II–III, ch. iv", "Volumes 2 to 3, chapter 4"], ["the XIX century", "the Nineteenth century"],
+    ["c. 1850, cf. Smith", "about 1850, compare Smith"], ["1914–18, 1904–05, 1939-1945", "1914 to 18, 1904 to 1905, 1939 to 1945"], ["5 km, 1 kg, 40 km/h", "5 kilometres, 1 kilogram, 40 kilometres an hour"], ["p < 0.05", "p less than 0.05"], ["47mm guns, Mark IV, 75n.7", "47 millimetre guns, Mark 4, 75n.7"],
+  ]) expect(spoken(is!)).toBe(said!);
+  for (const same of ["When I saw them", "William I love very much", "The sociologist William I.", "Clines, Francis X.", "For my part I think so", "Malcolm X and John V. Lindsay", "I. A. Richards", "Vitamin C", "Size XL", "555-1234", "I said no.", "A mix of civil law"]) expect(spoken(same)).toBe(same);
+});
+
 test("names are said as they're written in the list", () => {
   const said: [string, string][] = [["Argobba", "Argo bah"], ["Argobba Gate", "the gate"], ["Dīn", "deen"], ["A+", "$& plus"]];
-  expect(pronounced("ARGOBBA, Argobbas and the Argobba gate. Din dined. A+", said)).toBe("Argo bah, Argobbas and the the gate. deen dined. $& plus");
+  expect(pronounced("ARGOBBA, Argobbas and the Argobba gate. Din dined. A+", said)).toBe("Argo bah, Argo bahs and the the gate. deen dined. $& plus");
   expect(pronounced("As it was", [])).toBe("As it was");
+  expect(pronounced("The US told us. As is, NGOs", [["US", "you ess"], ["A", "ay"], ["NGO", "en gee oh"]])).toBe("The you ess told us. As is, en gee ohs");
 });
 
 test("the words that are heard are found on the page", () => {
   const at = (text: string, words: string[]) => places(text, words.map((w, i) => [w, i])).map(([s, i]) => [text.slice(s).match(/^[^\s,.]+/)![0], i]);
   expect(at("As the ʿulamāʾ of Dīn, don’t ask a tale.", ["As", "the", "ulama", "of", "deen", ",", "do", "n’t", "ask", "a", "tale", "."]))
-    .toEqual([["As", 0], ["the", 1], ["ʿulamāʾ".slice(1), 2], ["of", 3], ["don’t", 6], ["n’t", 7], ["ask", 8], ["a", 9], ["tale", 10]]);
-  expect(at("Argobba bahar sea", ["Argo", "bah", "bahar", "sea"])).toEqual([["Argobba", 0], ["bahar", 1], ["sea", 3]]);
+    .toEqual([["As", 0], ["the", 1], ["ʿulamāʾ".slice(1), 2], ["of", 3], ["Dīn", 4], ["don’t", 6], ["n’t", 7], ["ask", 8], ["a", 9], ["tale", 10]]);
+  expect(at("Argobba bahar sea", ["Argo", "bah", "bahar", "sea"])).toEqual([["Argobba", 0], ["bahar", 2], ["sea", 3]]);
+  // Said in another way than they're written, and words that come more than once.
+  expect(at("Mekonnen met Henry VIII at the gate, the old gate.", ["meh", "koh", "nen", "met", "Henry", "the", "8th", "at", "the", "gate", ",", "the", "old", "gate", "."]))
+    .toEqual([["Mekonnen", 0], ["met", 3], ["Henry", 4], ["VIII", 5], ["at", 7], ["the", 8], ["gate", 9], ["the", 11], ["old", 12], ["gate", 13]]);
+  expect(at("About 45% of them", ["About", "45", "percent", "of", "them"]).map(([w]) => w)).toEqual(["About", "45%", "of", "them"]);
+  expect(places("", [["a", 0]])).toEqual([]);
+  expect(places("a", [])).toEqual([]);
   expect(places("ሰላም", [["peace", 0]])).toEqual([]);
 });
 
@@ -215,6 +232,27 @@ test("audio that's cleared while it's made is heard, but doesn't come back", asy
   expect(audio()).toBe(0);
 });
 
+test("a sentence that's been jumped away from isn't made, and nothing is once nobody listens", async () => {
+  const far = structuredClone(book), dir = join(home, "books", "far"), said = () => asked().map((q) => q.text).filter((t: string) => t.startsWith("SLOW number"));
+  far.id = "far";
+  far.chapters = [{ ...far.chapters[0]!, epigraph: null, sections: [{ id: "c1.1", title: "Far", page: 1, blocks: [p("a", [[Array.from({ length: 20 }, (_, i) => `SLOW number ${i}.`).join(" "), ""]])] as any }] }];
+  mkdirSync(dir); writeFileSync(join(dir, "book.json"), JSON.stringify(far));
+  const ask = new AbortController(), first = get("/api/listen/far/c1.1/1");
+  await Bun.sleep(40);
+  const left = [5, 8, 11].map((n) => get(`/api/listen/far/c1.1/${n}`, { signal: ask.signal }).catch(() => null));
+  await Bun.sleep(30);
+  ask.abort();
+  expect(await (await get("/api/listen/far/c1.1/15")).text()).toContain("SLOW number 14.");
+  await Promise.all([first, ...left]);
+  expect(said().slice(0, 2)).toEqual(["SLOW number 0.", "SLOW number 14."]);
+  expect(await (await get("/api/listen", { method: "DELETE" })).json()).toEqual({ ok: true });
+  await Bun.sleep(200);
+  const then = said().length;
+  await Bun.sleep(350);
+  expect(said().length).toBe(then);
+  expect(then).toBeLessThan(6);
+});
+
 test("a voice that's set up anew takes the place of the old one, or the old one stays", () => {
   const at = mkdtempSync(join(tmpdir(), "superbooks-")), next = join(at, "voice.part"), is = () => readFileSync(join(at, "voice", "ready.json"), "utf8");
   const make = (dir: string, what: string) => { mkdirSync(dir); writeFileSync(join(dir, "ready.json"), what); };
@@ -262,5 +300,6 @@ test("Superbooks takes its voice along when it's stopped, even one that hangs", 
 
 test("times that aren't times are left out", () => {
   expect(timed([["Émile", 0.5], ["ran", 1]])).toEqual([["Émile", 0.5], ["ran", 1]]);
+  expect(timed([["a", -1], ["b", 1], ["c", 90], ["d", 2], ["e", 1.5], ["f", 3]]).map(([w]) => w).join("")).toBe("bef");
   for (const no of [null, {}, "words", [["a"]], [["a", "1"]], [["a", null]], [["a", NaN]], [[1, 2]], [["a", 1], 5]]) expect(timed(no)).toEqual([]);
 });

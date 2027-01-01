@@ -18,11 +18,13 @@ const WORKER = join(import.meta.dir, "..", "importer", "voice.py");
 const IDLE = 5 * 60_000;
 /** One sentence may take this long, the first with the voice still to be loaded. */
 const LIMIT = 50_000;
-/** Sentences made ahead of the one that's playing: some eight minutes, into the next section too. */
-const AHEAD = 60;
+/** Sentences made ahead of the one that's playing: some two minutes, into the next section too. It makes them seven times as fast as they're heard. */
+const AHEAD = 24;
 
 export const SAMPLE = "The sentence being read is marked on the page, and you can click another to go on from there.";
 export class Silent extends Error {}
+/** Nobody waits for it any more. */
+export class Dropped extends Error {}
 
 export const canSpeak = () => process.platform === "darwin" && process.arch === "arm64";
 export const validVoice = (v: unknown): v is VoiceName => VOICES.some(([is]) => is === v);
@@ -109,7 +111,7 @@ export class Voice {
   readonly dir: string;
   private audio: string;
   private speaker: Speaker;
-  private making = new Map<string, Promise<Sound>>();
+  private making = new Map<string, { sound: Promise<Sound>; waits: number }>();
   private line: Promise<unknown> = Promise.resolve();
   private wanted = 0;      // sentences somebody is waiting for
   private ahead: Job[] = [];
@@ -160,15 +162,15 @@ export class Voice {
   }
 
   /** One sentence of a section, made now if it hasn't been. The ones after it follow. */
-  async read(book: Book, section: string, n: number): Promise<Sound | null> {
+  async read(book: Book, section: string, n: number, signal?: AbortSignal): Promise<Sound | null> {
     const lines = this.lines(book, section), line = lines[n];
     if (!line) return null;
     const { voice, said } = this.choice, since = this.since(book.id), job = (line: Line): Job => ({ book: book.id, line, voice, said, since });
     this.wanted++;
-    try { return await this.make(job(line)); }
+    try { return await this.make(job(line), signal); }
     finally {
       this.wanted--;
-      if (since === this.since(book.id)) {
+      if (since === this.since(book.id) && !signal?.aborted) {
         const next = lines.slice(n + 1, n + 1 + AHEAD), more = next.length < AHEAD ? following(book, section) : undefined;
         if (more) next.push(...this.lines(book, more.id).slice(0, AHEAD - next.length));
         this.ahead = next.map(job);
@@ -190,14 +192,18 @@ export class Voice {
     this.line = now.catch(() => { /* whoever asked is told */ });
     return now;
   }
-  private make(job: Job): Promise<Sound> {
+  private make(job: Job, signal?: AbortSignal): Promise<Sound> {
     const { text, file } = this.file(job);
     const times = file.replace(/mp3$/, "json");
     // One kept from before its words were timed is made again.
     if (existsSync(file) && existsSync(times)) return Bun.file(times).json().catch(() => []).then((words) => ({ sound: Bun.file(file), words: timed(words) }));
+    const waits = (m: { waits: number }) => { if (signal?.aborted) return; m.waits++; signal?.addEventListener("abort", () => m.waits--, { once: true }); };
     const going = this.making.get(file);
-    if (going) return going;
-    const now = this.next(async () => {
+    if (going) { waits(going); return going.sound; }
+    const it = { waits: 0 } as { sound: Promise<Sound>; waits: number };
+    waits(it);
+    it.sound = this.next(async () => {
+      if (!it.waits) { this.making.delete(file); throw new Dropped(); }
       if (this.closed) throw new Error("Superbooks is stopping");
       const part = join(this.dir, "making.mp3");
       const words = await this.speaker.say(text, job.voice, job.line.rest, part);
@@ -207,9 +213,9 @@ export class Voice {
       writeFileSync(times, JSON.stringify(words));
       renameSync(part, file);
       return { sound: Bun.file(file), words };
-    }).finally(() => this.making.delete(file));
-    this.making.set(file, now);
-    return now;
+    }).finally(() => { if (this.making.get(file) === it) this.making.delete(file); });
+    this.making.set(file, it);
+    return it.sound;
   }
   /** Makes what's coming, whenever nobody is waiting for a sentence. */
   private async go() {
@@ -219,6 +225,8 @@ export class Voice {
     finally { this.running = false; }
   }
 
+  /** Nobody listens any more. */
+  rest() { this.ahead = []; }
   /** How many bytes of audio are kept. */
   size(): Promise<number> { return weigh(this.audio); }
   /** Throws away the audio of one book, or all of it. It can be made again. */

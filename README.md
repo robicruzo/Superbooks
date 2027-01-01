@@ -286,16 +286,17 @@ superbooks voice on
 It downloads about 1 GB. After that everything runs on your Mac, offline, and nothing you read is sent anywhere. `superbooks voice off` removes the voice and all the audio.
 
 - Click a sentence to go on from there. If you scroll away the page stays put, and the player has a link back.
-- The player at the bottom has pause, back one sentence, speed and a time to stop. `L` pauses and goes on too, and so do your keyboard's media keys. After a pause of half a minute or more, the voice goes a few words back, so that you can pick up the thread.
+- The player at the bottom has pause, back and forward a sentence, speed and a time to stop, and says about how long is left of the section. `,` says the sentence again from its beginning; pressed right away again, it goes to the one before, even in the section before. `.` goes to the next one, and `<` and `>` change the speed. `L` pauses and goes on too, and so do your keyboard's media keys. After a pause of half a minute or more, the voice goes a few words back, so that you can pick up the thread.
 - It works by sentence, on slides and full screen too. `L` starts at the lit sentence, and the light moves with the voice. Step or click, and the voice goes there. It doesn't stop after paragraphs, but it does when you meet a goal. The voice passes over pictures and tables; step onto one and it waits until you press `L`. If you show a line at a time, the whole sentence shows while it's read.
 - `H` puts a color on the line being read, by sentence, on slides and full screen. It moves down with the voice, and the rest of the sentence stays lit. It's also in **Settings**, under **Listening**.
 - `W` picks the word you've just heard, and the voice waits. Without the voice, it's the first word of the paragraph you're on. `←` and `→` go to another word, `↑` and `↓` to another sentence. `V` adds the word to your vocab, `S` fixes how it sounds, and `Tab` goes to the highlight colors. When you're done, or press `Esc`, the voice goes on from the very point where it stopped. A new sound counts from the next sentence.
 - At the end of a section it goes on to the next, introductions too, but not into notes, bibliographies or an index. Those have the button as well, if you want them. You can open other pages, or another book, while it reads.
-- Your place is kept as you listen, for reading as well.
+- Your place is kept as you listen, for reading as well. If you reload the page, divide the window or come back another day, the player waits at the very point where the voice stopped. Close the player to be done with it. A time to stop is kept too, until it has passed.
+- What's written short is said in full: `Henry VIII`, `World War II`, `c. 1850`, `cf.`, `1914–18`, `5 km`.
 - Headings and text are read. Note numbers are skipped, and so are footnotes, pictures and their captions, tables, code, equations, exercises, proofs and solutions. Words in scripts other than Latin and Greek are left out.
 - Listening doesn't mark a section complete.
 
-If a word sounds wrong, select it and choose **Fix how it sounds**. Write it the way it sounds, like `denyed` for `denied`, choose **Hear it** to try, then save. If it was being read, that sentence is read again with the new sound. It counts in every book.
+If a word sounds wrong, select it and choose **Fix how it sounds**. Write it the way it sounds, like `denyed` for `denied`, choose **Hear it** or **In its sentence** to try, then save. If it was being read, that sentence is read again with the new sound. It counts in every book, and for the word with an *s* too. A name in capitals, like `US`, counts only in capitals.
 
 **Settings**, under **Listening**, has five voices, and the list of the words you've fixed, where you can add names too: write `Argobba`, then the way it sounds. Audio is kept once it's made, about 30 MB for an hour, so it plays at once the next time. Settings shows how much there is and can clear it.
 
@@ -658,6 +659,8 @@ The handbook and *Working with Concepts* have no exercises and don't track what 
 | `/` or `⌘K` | Search the book, your notes and your answers. In the library, find books by title or author, and passages in all of them |
 | `←` `→` | Previous or next section |
 | `L` | Listen, pause, go on |
+| `,` `.` | While listening: the sentence again or the one before, and the next one |
+| `<` `>` | While listening: slower, faster |
 | `⌥1` to `⌥9` | Go to a tab |
 | `⌥`-click a link | Open it beside what you're reading |
 | `Esc` | Close a note or search |

@@ -74,7 +74,7 @@ class Split implements Around {
     try {
       const saved = await Promise.all([stay?.settle(), from?.settle()]);
       if (saved.includes(false)) return false;
-      const hears = stay?.heard() || from?.heard() || "";
+      const all = [stay?.heard(), from?.heard()].filter((h) => !!h), hears = all.find((h) => JSON.parse(h!).on) ?? all[0] ?? "";
       shared.voice?.hush();
       from?.leave(); stay?.leave();      // the last word is that of the one that stays
       const path = stay?.path() ?? this.at[other(gone)].slice(2);

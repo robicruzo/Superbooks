@@ -585,7 +585,7 @@
 
 {#snippet help()}<button onclick={turnKeys}><kbd>?</kbd> {shown || !screen ? tr`hide the keys` : tr`keep the keys here`}</button>{/snippet}
 
-{#snippet ear()}{#if hears}<button onclick={aloud}><kbd>L</kbd> {listener.playing && listener.at(section.id) ? tr`pause the voice` : tr`listen`}</button> <button onclick={turnTint}><kbd>H</kbd> {app.tint ? tr`no color on what’s read` : tr`color what’s read`}</button>{/if} <button onclick={() => word(0)}><kbd>W</kbd> {tr`pick a word`}</button>{/snippet}
+{#snippet ear()}{#if hears}<button onclick={aloud}><kbd>L</kbd> {listener.playing && listener.at(section.id) ? tr`pause the voice` : tr`listen`}</button> <button onclick={turnTint}><kbd>H</kbd> {app.tint ? tr`no color on what’s read` : tr`color what’s read`}</button>{/if}{#if listener.playing && listener.at(section.id)} <button onclick={() => listener.back()}><kbd>,</kbd> {tr`say it again`}</button> <span><kbd>&lt;</kbd><kbd>&gt;</kbd> {tr`speed`}</span>{/if} <button onclick={() => word(0)}><kbd>W</kbd> {tr`pick a word`}</button>{/snippet}
 
 {#snippet aim()}<button onclick={() => (choosing = true)}><kbd>G</kbd> {app.goal ? tr`change the goal` : tr`set a goal`}</button>{/snippet}
 

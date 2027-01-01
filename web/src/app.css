@@ -1014,7 +1014,8 @@ textarea::placeholder { color: var(--soft); }
 .pop.word-pop { width: 380px; padding: 12px; }
 article .word-pop p { margin: 0 0 8px; }
 .word-pop input { display: block; width: 100%; margin-bottom: 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); color: var(--ink); font: 16px/1.4 var(--serif); }
-.pop.word-pop .bar .hear { margin: 0 auto 0 0; }
+.pop.word-pop .bar .hear { margin: 0; }
+.pop.word-pop .bar .hear:not(:has(+ .hear)) { margin-right: auto; }
 .word-pop .head strong { font: 600 20px/1.3 var(--serif); }
 .word-pop .head span { color: var(--soft); }
 .word-pop textarea { display: block; width: 100%; margin-top: 8px; }
@@ -1233,6 +1234,7 @@ body:has(.player) { padding-bottom: 64px; }
 .player button + button { margin-left: -8px; }
 .player p { flex: 1; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .player p:has(small) { line-height: 1.3; }
+.player p span { display: block; overflow: hidden; text-overflow: ellipsis; }
 .player small { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--soft); font-size: 13px; }
 .player label { flex: none; color: var(--soft); font-size: 14px; }
 .player select { margin-left: 4px; max-width: 150px; }
