@@ -358,6 +358,8 @@ The star on a cover, or beside a book's title when it's open, makes it a favorit
 
 Point at a chapter in the sidebar and click its ribbon to bookmark it. Your bookmarks are listed above the contents; click **Bookmarks** to fold the list away. They're kept in `superbooks.db`.
 
+The button with three lines, at the top left of a book, hides the sidebar with its table of contents and brings it back. So does `M`. It stays that way in every book until you change it. In a narrow window the contents open over the page.
+
 The arrows at the top of the sidebar go back to the page you were on before in this book, at the place where you left it, and forward again. Point at one to see where it leads. Each book has its own, for as long as its tab is open in this window.
 
 ## Reading time
@@ -671,6 +673,7 @@ The handbook and *Working with Concepts* have no exercises and don't track what 
 | --- | --- |
 | `/` or `⌘K` | Search the book, your notes and your answers. In the library, find books by title or author, and passages in all of them |
 | `←` `→` | Previous or next section |
+| `M` | Hide the table of contents, or show it again |
 | `L` | Listen, pause, go on |
 | `,` `.` | While listening: the sentence again or the one before, and the next one |
 | `<` `>` | While listening: slower, faster |

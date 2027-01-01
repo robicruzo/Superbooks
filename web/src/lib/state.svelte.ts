@@ -80,6 +80,7 @@ class App {
   endMark = $state(pref("endMark"));
   countRests = $state(pref("countRests"));      // the 1/2 shows only while the mouse moves
   trail = $state(pref("trail"));      // hiding only the sentences still to come
+  contents = $state(pref("contents"));      // beside the page, in a wide window
   tint = $state(pref("tint"));      // a color behind the sentence that's read aloud
   slide = $state.raw<{ id: string; s: number; e: number } | null>(null);      // the part of a long paragraph that's on the screen
   goal = $state<Goal | null>(goal());

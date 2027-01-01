@@ -250,6 +250,19 @@ button.star[aria-pressed="true"] path { fill: currentColor; }
 .shell { display: grid; grid-template-columns: 290px minmax(0, 1fr); }
 .shell > main { padding: 64px 48px 96px; }
 .contents, .scrim { display: none; }
+/* The button that hides the contents keeps its place when they're gone */
+.toc { grid-area: 1 / 1; place-self: start; position: sticky; top: calc(var(--strip) + 16px); z-index: 5; display: grid; place-items: center; width: 32px; height: 32px; margin: 16px 0 0 12px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--soft); }
+.toc:hover { color: var(--ink); background: light-dark(#0000000a, #ffffff0d); }
+.toc ~ aside { grid-area: 1 / 1; }
+.toc ~ aside .topline { padding-left: 30px; }
+.unshelved .toc ~ aside > header { padding-top: 52px; }
+.toc ~ main { grid-area: 1 / 2; }
+@media (min-width: 901px) {
+  .shell.folded { grid-template-columns: minmax(0, 1fr); }
+  .folded > aside { display: none; }
+  .folded > main { grid-area: 1 / 1; }
+  .folded:not(.focusing) > main { padding-inline: 72px; }
+}
 
 aside { position: sticky; top: var(--strip); height: calc(100vh - var(--strip)); display: flex; flex-direction: column; background: var(--side); font: 14.5px/1.4 var(--sans); }
 aside a { text-decoration: none; }
@@ -828,7 +841,7 @@ textarea::placeholder { color: var(--soft); }
 /* The whole column grows, so lines break where they always do. What opens over it keeps its size and place. */
 .focusing.big article { zoom: calc(1.15 * var(--size, 1)); }
 .focusing.big article .pop { zoom: calc(1 / 1.15 / var(--size, 1)); }
-.focusing aside, .focusing .contents, .focusing .margin { display: none; }
+.focusing aside, .focusing .toc, .focusing .margin { display: none; }
 .focusing > main { padding: 45vh 24px 60vh; }
 .dim article :not(.now, .now *, .pic, textarea, .pop, .pop *) { color: var(--faint) !important; border-color: color-mix(in srgb, currentColor 40%, transparent) !important; }
 .dim article :is(.hl, .char, .act, .green):not(.now *) { background: color-mix(in srgb, var(--hl, var(--faint)) 45%, transparent); }
@@ -1247,6 +1260,7 @@ nav.listing button[aria-current] { color: var(--plum); }
 ::highlight(voice) { background-color: color-mix(in srgb, var(--plum) 34%, transparent); }
 .player { position: fixed; inset: auto 0 0; z-index: 12; display: flex; align-items: center; gap: 4px 16px; min-height: 64px; padding: 8px 24px; border-top: 1px solid var(--line); background: var(--raised); font: 15px/1.4 var(--sans); }
 body:has(.shell:not(.focusing)) .player { left: 290px; }
+body:has(.shell.folded) .player { left: 0; }
 body:has(.player) { padding-bottom: 64px; }
 .player button { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--soft); cursor: pointer; }
 .player button:hover { color: var(--ink); }
@@ -1280,6 +1294,7 @@ body:has(.player) { padding-bottom: 64px; }
 /* Room for margin notes */
 @media (min-width: 1240px) {
   .shell:not(.focusing) > main { padding-right: 300px; }
+  .folded:not(.focusing) > main { padding-inline: 290px; }
   .margin { display: block; position: absolute; top: 0; left: calc(100% + 32px); width: 228px; }
   .margin button { position: absolute; left: 0; width: 100%; padding: 2px 0 2px 12px; border: 0; border-left: 2px solid var(--edge); background: none; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; font: 14.5px/1.45 var(--sans); color: var(--soft); }
   .margin button:hover, .margin .active { color: var(--ink); }
@@ -1290,6 +1305,9 @@ body:has(.player) { padding-bottom: 64px; }
   .shell:not(.focusing) p:has(math) { overflow-x: auto; overflow-y: hidden; padding-bottom: 3px; }
   .contents { display: inline-block; margin-bottom: 24px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 6px; background: none; font: 15px var(--sans); }
   aside { position: fixed; z-index: 20; width: min(310px, 86vw); visibility: hidden; transform: translateX(-100%); transition: transform .2s, visibility .2s; }
+  .toc { position: relative; top: 0; margin: 16px 0 0 12px; }
+  .menu .toc { position: sticky; top: calc(var(--strip) + 16px); z-index: 21; }
+  .toc ~ main { padding-top: 12px !important; }
   .menu aside { visibility: visible; transform: none; }
   .menu .scrim { display: block; position: fixed; inset: 0; z-index: 15; border: 0; background: #0006; }
   .opening h1 { font-size: 38px; }

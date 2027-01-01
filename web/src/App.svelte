@@ -30,7 +30,10 @@
   import Strip from "./lib/Strip.svelte";
   import { tabs } from "./lib/tabs.svelte";
 
-  let menu = $state(false);
+  let menu = $state(false);      // the contents, over the page in a narrow window
+  let narrow = $state(false);
+  const listed = $derived(narrow ? menu : app.contents);
+  const turnContents = () => { if (narrow) menu = !menu; else app.set("contents", !app.contents); };
   let searching = $state(false);
   let over = $state(0);      // how tall what's over a preview is
   const stripped = !half;      // the halves of a window have one between them
@@ -80,6 +83,13 @@
     if (half === "left") parent.document.title = document.title;
   });
 
+  $effect(() => {
+    const fits = matchMedia("(max-width: 900px)"), look = () => { narrow = fits.matches; menu = false; };
+    look();
+    fits.addEventListener("change", look);
+    return () => fits.removeEventListener("change", look);
+  });
+
   void listener.look().then(() => { if (half !== "right") void listener.again(); });
   const hears = $derived(!!section && listener.can(section.id));
   /** Reads aloud from the paragraph you're on, or goes on or pauses if it's this section that's being read. */
@@ -103,7 +113,9 @@
       if (act) { e.preventDefault(); act(); return; }
     }
     if (ready && (e.key === "k" && (e.metaKey || e.ctrlKey) || (e.key === "/" && !typing))) { e.preventDefault(); searching = true; return; }
-    if (typing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !section) return;
+    if (typing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    if (e.key === "m" && ready && !app.focusing) { e.preventDefault(); turnContents(); return; }
+    if (!section) return;
     if (app.preview && !e.key.startsWith("Arrow")) return;
     if (app.focusing) return;      // the arrows move by sentence there
     if (e.key === "f") { e.preventDefault(); app.focusing = true; return; }
@@ -152,11 +164,11 @@
   {#key folder}<Library {folder} />{/key}
 {:else if ready}
   {#if app.preview}{#key bookId}<Guard bar bind:height={over}><Preview bind:height={over} /></Guard>{/key}{/if}
-  <div style:--strip={app.preview ? `${(stripped ? 41 : 0) + over}px` : undefined} class={["shell", { menu, unshelved: app.preview, focusing: app.focusing && section, dim: app.focusing && section && !app.clear, big: app.big, slides: app.slides && section, whole: app.full && section, redacted: (app.slides || app.full) && app.redacted, bare: app.cover !== "bars", ends: app.endMark === "last" || app.endMark === "always", ahead: app.endMark === "always", counted: app.endMark === "count", framed: app.framed, recalling: app.recalling, trail: app.trail, wording: listener.held }]}>
+  <div style:--strip={app.preview ? `${(stripped ? 41 : 0) + over}px` : undefined} class={["shell", { menu, folded: !app.contents, unshelved: app.preview, focusing: app.focusing && section, dim: app.focusing && section && !app.clear, big: app.big, slides: app.slides && section, whole: app.full && section, redacted: (app.slides || app.full) && app.redacted, bare: app.cover !== "bars", ends: app.endMark === "last" || app.endMark === "always", ahead: app.endMark === "always", counted: app.endMark === "count", framed: app.framed, recalling: app.recalling, trail: app.trail, wording: listener.held }]}>
+    <button class="toc" aria-label={listed ? tr`Hide contents` : tr`Show contents`} title={`${listed ? tr`Hide contents` : tr`Show contents`} (M)`} onclick={turnContents}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 3.5h12M2 8h12M2 12.5h12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg></button>
     <Sidebar current={page ?? ""} onsearch={() => (searching = true)} onfocus={section && !app.preview ? () => { menu = false; app.focusing = true; } : undefined} onpresent={section && !app.preview ? (full) => { menu = false; app.present(true, full); } : undefined} onlisten={hears ? listen : undefined} />
     <button class="scrim" aria-label={tr`Close contents`} onclick={() => (menu = false)}></button>
     <main>
-      <button class="contents" onclick={() => (menu = true)}>{tr`Contents`}</button>
       <Guard onfail={() => app.present(false)}>
       {#if section}
         {#key section.id}<SectionPage {section} {block} />{/key}

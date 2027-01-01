@@ -9,12 +9,12 @@ function browser(start: Record<string, string> = {}) {
   return { all, getItem: (k: string) => all.get(k) ?? null, setItem: (k: string, v: string) => void all.set(k, v), removeItem: (k: string) => void all.delete(k) };
 }
 const read = (from: ReturnType<typeof browser>) => Object.fromEntries(names.map((n) => [n, pref(n, from)]));
-const USUAL = { theme: "auto", paper: "plain", accent: "plum", font: "", size: 1, big: true, stops: true, redacted: false, trail: false, tint: false, framed: false, cover: "bars", reveal: "sentence", endMark: "off", countRests: false, speed: 1 };
-const OTHER: Prefs = { theme: "dark", paper: "cream", accent: "teal", font: "georgia", size: 1.15, big: false, stops: false, redacted: true, trail: true, tint: true, framed: true, cover: "nothing", reveal: "line", endMark: "count", countRests: true, speed: 1.25 };
+const USUAL = { theme: "auto", paper: "plain", accent: "plum", font: "", size: 1, big: true, stops: true, redacted: false, trail: false, tint: false, framed: false, contents: true, cover: "bars", reveal: "sentence", endMark: "off", countRests: false, speed: 1 };
+const OTHER: Prefs = { theme: "dark", paper: "cream", accent: "teal", font: "georgia", size: 1.15, big: false, stops: false, redacted: true, trail: true, tint: true, framed: true, contents: false, cover: "nothing", reveal: "line", endMark: "count", countRests: true, speed: 1.25 };
 
 test("what was chosen before is still read", () => {
   expect(read(browser()) as unknown).toEqual(USUAL);
-  expect(read(browser({ theme: "dark", paper: "cream", accent: "teal", font: "georgia", size: "1.15", big: "off", stops: "off", redacted: "on", trail: "on", tint: "on", framed: "on", cover: "nothing", reveal: "line", endmark: "count", count: "moving", speed: "1.25" })) as unknown).toEqual(OTHER);
+  expect(read(browser({ theme: "dark", paper: "cream", accent: "teal", font: "georgia", size: "1.15", big: "off", stops: "off", redacted: "on", trail: "on", tint: "on", framed: "on", contents: "off", cover: "nothing", reveal: "line", endmark: "count", count: "moving", speed: "1.25" })) as unknown).toEqual(OTHER);
   // The ways some were written for what they are anyway, and what can't be.
   expect(read(browser({ framed: "off", count: "always", cover: "bars", reveal: "sentence", endmark: "off" })) as unknown).toEqual(USUAL);
   expect(read(browser({ size: "huge", speed: "9", cover: "box", reveal: "word", endmark: "maybe", big: "" })) as unknown).toEqual(USUAL);

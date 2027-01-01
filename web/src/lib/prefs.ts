@@ -22,6 +22,7 @@ export interface Prefs {
   endMark: EndMark;
   countRests: boolean;      // the 1/2 shows only while the mouse moves
   trail: boolean;      // hiding only the sentences still to come
+  contents: boolean;      // beside the page, in a wide window
   tint: boolean;      // a color behind the sentence that's read aloud
   speed: number;      // of the voice
 }
@@ -37,6 +38,7 @@ const either = (key: string, usual: boolean, on = "on", off = "off"): Pref<boole
 export const PREFS: { [K in keyof Prefs]: Pref<Prefs[K]> } = {
   theme: text("theme", "auto"), paper: text("paper", "plain"), accent: text("accent", "plum"), font: text("font", ""), size: number("size", (n) => n || 1),
   big: either("big", true), stops: either("stops", true), redacted: either("redacted", false), trail: either("trail", false), tint: either("tint", false), framed: either("framed", false),
+  contents: either("contents", true),
   cover: one("cover", "bars", "nothing"), reveal: one("reveal", "sentence", "line"), endMark: one("endmark", "off", "always", "last", "count"),
   countRests: either("count", false, "moving", "always"), speed: number("speed", (n) => SPEEDS.find((s) => s === n) ?? 1),
 };

@@ -21,7 +21,7 @@
   const decks = $derived(book.course && !book.slides ? app.course.filter((b) => b.slides).sort((a, b) => a.title.localeCompare(b.title, "en", { numeric: true })) : []);
 
   $effect(() => {
-    void current;
+    void [current, app.contents];      // it was out of sight while the contents were hidden
     nav.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
   });
   /** The number beside a chapter's title. A label such as "Prologue" is too wide for that column. */
