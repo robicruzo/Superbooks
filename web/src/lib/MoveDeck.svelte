@@ -38,6 +38,6 @@
       <button class="quiet" disabled={busy || !to || !name.trim()}>{tr`Save`}</button>
       <button type="button" class="quiet" disabled={busy} onclick={() => (asking = false)}>{tr`Cancel`}</button>
     </form>
-  {:else}<button class="quiet" onclick={ask}>{tr`Rename or move`}</button>{/if}
+  {:else}<button class="quiet rid" onclick={ask}>{tr`Rename or move`}</button>{/if}
   {#if problem}<p role="alert">{problem}</p>{/if}
 </div>

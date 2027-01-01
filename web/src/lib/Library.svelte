@@ -141,7 +141,6 @@
   <header>
     <h1>{#if folder}{trail.at(-1)}{:else}<Logo />{/if}</h1>
     {#if app.shelf?.length && exists && doing !== "choose"}<div class="seek"><input type="search" placeholder={tr`Search titles and text`} aria-label={tr`Search your library by title or author, and the text of every book`} bind:value={query} bind:this={field} oninput={() => { eager = ""; if (!query.trim()) answer = null; if (isVine(query)) growing = true; }} onkeydown={seek} /></div>{/if}
-    <div class="places"><a href="#/time">{tr`Reading time`}</a><a href="#/courses">{tr`Courses`}</a><a href="#/programming">{tr`Programming`}</a><a href="#/notes">{tr`Notes`}</a><a href="#/highlights">{tr`Highlights`}</a><a href="#/articles">{tr`Articles`}</a><a href="#/papers">{tr`Papers`}</a><a href="#/vocab">{tr`Vocab`}</a><a href="#/settings">{tr`Settings`}</a></div>
   </header>
   <Undo />
   {#if !folder && !found && picks.length && doing !== "tags"}
@@ -155,7 +154,7 @@
       <h2 id="resume">{tr`Pick up where you left off`}</h2>
       <div>
         {#each app.reading as r (r.id)}
-          <a href="#/{r.id}/{r.section}{r.block && `/${r.block}`}" onclick={() => resume(r)}>
+          <a href="#/{r.id}/{r.section}{r.block && `/${r.block}`}" title={r.site ? r.title : short(r)} onclick={() => resume(r)}>
             {#if r.site || r.course}<span class="page" aria-hidden="true"></span>{:else}<img src="/api/fig/{r.id}/cover.png" alt="" />{/if}
             <span><strong>{r.site ? r.title : short(r)}</strong><small>{r.site ?? [r.course, r.where].filter(Boolean).join(", ")}</small></span>
           </a>
@@ -165,12 +164,6 @@
   {/if}
   {#if found}
     <p class="tally" role="status">{books.length || folders.length ? [folders.length && (folders.length === 1 ? tr`1 folder` : tr`${folders.length} folders`), books.length && many(books.length)].filter(Boolean).join(", ") : ""}</p>
-    {#if answer?.names.length}
-      <div class="passages named"><section>
-        <h3>{tr`Papers and notes`}</h3>
-        {#each answer.names as n (n.to)}<a class="passage" href={n.to}><small>{[KIND[n.kind], n.where].filter(Boolean).join(": ")}</small><span>{n.label}</span></a>{/each}
-      </section></div>
-    {/if}
   {:else if app.shelf?.length && exists}
     {#if doing === "make" || doing === "rename"}
       <form class="arrange" onsubmit={(e) => { e.preventDefault(); void change(); }}>
@@ -193,16 +186,14 @@
       </div>
     {:else if doing !== "choose" && doing !== "tags"}
       <div class="arrange">
-        <button class="quiet" title="{tr`Add book`} (A)" onclick={() => adder?.choose()}>{tr`Add book`}</button>
+        <button class="button" title="{tr`Add book`} (A)" onclick={() => adder?.choose()}>{tr`Add book`}</button>
         <a class="quiet" href="#/calibre" onclick={() => (app.into = folder ?? "")}>{tr`From Calibre`}</a>
         {#if folder}<button class="quiet" onclick={() => start("choose")}>{tr`Add or remove books`}</button>{/if}
         {#if !filtering}<button class="quiet" onclick={() => start("make")}>{tr`New folder`}</button>{/if}
         {#if !folder}<button class="quiet" onclick={() => start("tags")}>{tr`Tags`}</button>{/if}
-        {#if folder}
-          <button class="quiet" onclick={() => start("rename")}>{tr`Rename`}</button>
-          <button class="quiet" onclick={() => start("delete")}>{tr`Delete folder`}</button>
-        {/if}
+        {#if folder}<button class="quiet" onclick={() => start("rename")}>{tr`Rename`}</button>{/if}
         {#if !filtering && (!folder || inside(folder).length)}<button class="quiet" onclick={() => start("export")}>{tr`Export`}</button>{/if}
+        {#if folder}<button class="quiet rid" onclick={() => start("delete")}>{tr`Delete folder`}</button>{/if}
         {#if count}<span class="sort">
           <span class="count" role="status">{many(count)}</span>
           {#if books.length + folders.length > 1}<label>{tr`Sort by`} <select value={sort} onchange={(e) => order(e.currentTarget.value as Sort, false)}>{#each Object.entries(SORTS) as [key, s]}<option value={key}>{s.name}</option>{/each}</select></label>
@@ -214,7 +205,7 @@
   {/if}
   {#if app.shelf && exists}<ImportBook bind:this={adder} {folder} />{/if}
   {#if app.shelf?.length === 0}
-    <p>{tr`No books yet. Drop an EPUB here, or choose one:`} <button class="quiet" onclick={() => adder?.choose()}>{tr`Add book`}</button> <a href="#/calibre">{tr`From Calibre`}</a></p>
+    <p>{tr`No books yet. Drop an EPUB here, or choose one:`} <button class="button" onclick={() => adder?.choose()}>{tr`Add book`}</button> <a href="#/calibre">{tr`From Calibre`}</a></p>
     <p>{tr`Some books come from a PDF. Import those from your terminal:`}</p>
     <pre>superbooks import path/to/book.pdf</pre>
   {:else if app.shelf && !exists}
@@ -230,7 +221,7 @@
   {/if}
   {#if doing !== "choose" && (doing !== "tags" || found) && (folders.length || books.length)}
   <Pages pages={shelf.pages} page={shelf.page} onturn={(to) => (at.page = to)}>
-  <ul>
+  <ul class={{ brief: found }}>
     {#each shelf.folders as { name, path, held } (path)}
       <li>
         <a href={folderPath(path)}>
@@ -254,6 +245,12 @@
     {/each}
   </ul>
   </Pages>
+  {/if}
+  {#if found && answer?.names.length}
+    <div class="passages named"><section>
+      <h3>{tr`Papers and notes`}</h3>
+      {#each answer.names as n (n.to)}<a class="passage" href={n.to}><small>{[KIND[n.kind], n.where].filter(Boolean).join(": ")}</small><span>{n.label}</span></a>{/each}
+    </section></div>
   {/if}
   {#if found}<Passages {query} others={!!(books.length || folders.length)} bind:answer />{/if}
 </main>

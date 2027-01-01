@@ -186,7 +186,6 @@
       <PaperForm paper={blankPaper()} adding onsave={byHand} oncancel={() => { draft.of = null; go("papers"); }} />
       {@render trouble()}
     {:else}
-      <a class="up" href="#/">{tr`Library`}</a>
       <h1>{docs ? tr`Documents` : tr`Papers`}</h1>
       {#if app.papers}
         <nav class="tabs" aria-label={tr`Lists`}>
@@ -200,7 +199,7 @@
           <input type="search" aria-label={docs ? tr`Search your documents` : tr`Search your papers, or paste a DOI or ISBN to add one`} placeholder={docs ? tr`Search your documents` : tr`Search, or paste a DOI or ISBN`} bind:value={query} bind:this={field} autocomplete="off" spellcheck="false"
             oninput={() => { grouping = false; said = ""; had = offer = null; }} onkeydown={(e) => { if (e.key === "Escape") { e.preventDefault(); query = said = ""; had = offer = null; } }} />
           {#if adding || busy}<button class="button" disabled={busy}>{busy ? tr`Fetching…` : book ? tr`Find book` : tr`Add paper`}</button>{/if}
-          <label class="button second pdf">{tr`Add PDFs`}<input type="file" accept="application/pdf,.pdf" multiple onchange={(e) => { const all = [...e.currentTarget.files ?? []]; e.currentTarget.value = ""; void take(all); }} /></label>
+          <label class={["button pdf", { second: adding || busy }]}>{tr`Add PDFs`}<input type="file" accept="application/pdf,.pdf" multiple onchange={(e) => { const all = [...e.currentTarget.files ?? []]; e.currentTarget.value = ""; void take(all); }} /></label>
         </form>
         {@render news()}
         {@render trouble()}
@@ -241,7 +240,7 @@
             <li>
               <a class="what" href="#/papers/{p.id}">{p.title}</a>
               <span class="none">{#if docs}{[byline(p.authors), p.year].filter(Boolean).join(", ")}{:else}{#if p.pdf}<span class="has">PDF</span>{/if}{#if p.authors.length}{byline(p.authors)}{p.within || p.publisher || p.year ? ", " : ""}{/if}{#if p.within}<i>{p.within}</i>{:else}{p.publisher}{/if}{(p.within || p.publisher) && p.year ? ", " : ""}{p.year}{/if}</span>
-              <button class="quiet" aria-label={tr`Delete ${p.title}`} onclick={() => drop(p)}>{tr`Delete`}</button>
+              <button class="quiet rid" aria-label={tr`Delete ${p.title}`} onclick={() => drop(p)}>{tr`Delete`}</button>
             </li>
           {/each}
         </ul>

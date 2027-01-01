@@ -55,7 +55,7 @@
       {#if !paper.doc && (paper.doi || paper.url)}<a class="button second" href={paper.doi ? doiLink(paper.doi) : paper.url} target="_blank" rel="noreferrer">{tr`Open the paper’s page`}</a>{/if}
       <button class="quiet" onclick={() => (editing = true)}>{tr`Edit details`}</button>
       {#if paper.pdf || paper.doc}<button class="quiet" onclick={() => app.putPaper({ ...paper, doc: !paper.doc })}>{paper.doc ? tr`Move to Papers` : tr`Move to Documents`}</button>{/if}
-      <button class="quiet" onclick={ondrop}>{tr`Delete`}</button>
+      <button class="quiet rid" onclick={ondrop}>{tr`Delete`}</button>
     </div>
     {@render note()}
     {#if !paper.doc}

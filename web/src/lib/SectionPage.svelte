@@ -262,9 +262,9 @@
         <button class="button" onclick={finish}>{app.book!.article ? tr`Done, move to archive` : whole ? tr`Finish book` : next && !closing ? tr`Complete and continue` : tr`Complete`}</button>
       {/if}
     </div>{/if}
-    <div class="ways">
+    <div class={["ways", { lead: !app.preview && (isDone || app.book!.reference || section.extra) }]}>
       {#if prev}<a href="#/{app.book!.id}/{prev.id}"><small>{tr`Previous`}</small>{prev.title}</a>{:else}<span></span>{/if}
-      {#if next}<a href="#/{app.book!.id}/{next.id}"><small>{tr`Next`}</small>{next.title}{#if length}<small>{length}</small>{/if}</a>{/if}
+      {#if next}<a class="next" href="#/{app.book!.id}/{next.id}"><small>{tr`Next`}</small>{next.title}{#if length}<small>{length}</small>{/if}</a>{/if}
     </div>
   </footer>
 

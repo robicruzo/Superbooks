@@ -42,6 +42,9 @@
   const usual = $derived(size(book).paragraph);
   const total = $derived(app.sections.filter((s) => !s.extra).length);
   const done = $derived(app.sections.filter((s) => app.done.has(s.id)).length);
+  /** How far you are, in one line, and what the link to your reading time says. */
+  const spent = $derived(`${tr`${lasting(app.saved.time.seconds / 60)} spent`}${usual ? tr`, about ${brief(usual / pace(app.saved.all, app.saved.time) * 60)} a paragraph` : ""}`);
+  const stats = $derived([!book.reference && !book.article ? tr`${done} of ${total} sections` : "", !book.reference && app.minutesLeft ? tr`${lasting(app.minutesLeft, true)} left` : app.saved.time.seconds >= 60 ? tr`${lasting(app.saved.time.seconds / 60)} spent` : ""].filter(Boolean).join(", "));
   /** Takes sections out of a preview, and goes on to the next one that could go. */
   async function remove(e: MouseEvent, sections: string[]) {
     const all = () => [...nav.querySelectorAll<HTMLElement>(".takeout")], at = all().indexOf(e.currentTarget as HTMLElement);
@@ -87,16 +90,16 @@
     {:else}<div class="named"><p class="book">{short(book)}</p><Star id={book.id} title={short(book)} on={app.saved.star} /></div>
     {#key book.id}<BookTags />{/key}{/if}
     {#if !book.reference && !book.article && !app.preview}<progress max={total} value={done} aria-label={tr`Sections complete`}></progress>
-    <p class="count">{tr`${done} of ${total} sections complete`}</p>{/if}
-    {#if !app.preview && (!book.reference || app.saved.time.seconds >= 60)}<p class="count left">
-      {#if !book.reference && app.minutesLeft}<span>{tr`About ${lasting(app.minutesLeft, true)} left`}</span>{/if}
-      {#if app.saved.time.seconds >= 60}<a href="#/time" title={tr`Your reading time`}>{tr`${lasting(app.saved.time.seconds / 60)} spent`}{usual ? tr`, about ${brief(usual / pace(app.saved.all, app.saved.time) * 60)} a paragraph` : ""}</a>{/if}
-    </p>{/if}
+    {/if}
+    {#if stats && !app.preview}<p class="count">{#if app.saved.time.seconds >= 60}<a href="#/time" title={spent}>{stats}</a>{:else}{stats}{/if}</p>
+    {:else if app.preview && !book.reference}<p class="count">{tr`${done} of ${total} sections complete`}</p>{/if}
     <button class="find" onclick={onsearch}><span>{book.article ? tr`Search article and notes` : app.preview ? tr`Search this book` : book.slides ? tr`Search deck and notes` : tr`Search book and notes`}</span><kbd>/</kbd></button>
-    {#if onfocus}<button class="find" onclick={onfocus}><span>{tr`Read one sentence at a time`}</span><kbd>F</kbd></button>{/if}
-    {#if onpresent}<button class="find" onclick={() => onpresent(true)}><span>{tr`Read the page full screen`}</span><kbd>D</kbd></button>
-    <button class="find" onclick={() => onpresent(false)}><span>{tr`Read as slides`}</span><kbd>S</kbd></button>{/if}
-    {#if onlisten}<button class="find" onclick={onlisten}><span>{tr`Listen`}</span><kbd>L</kbd></button>{/if}
+    {#if onfocus || onpresent || onlisten}<div class="modes">
+      {#if onfocus}<button title={tr`Read one sentence at a time`} onclick={onfocus}>{tr`Focus`}<kbd>F</kbd></button>{/if}
+      {#if onpresent}<button title={tr`Read the page full screen`} onclick={() => onpresent(true)}>{tr`Full screen`}<kbd>D</kbd></button>
+      <button title={tr`Read as slides`} onclick={() => onpresent(false)}>{tr`Slides`}<kbd>S</kbd></button>{/if}
+      {#if onlisten}<button onclick={onlisten}>{tr`Listen`}<kbd>L</kbd></button>{/if}
+    </div>{/if}
     {#if app.preview && ids.length > 1}
       {#if picking}<div class="gathered"><p role="status">{!chosen.length ? tr`Tick the sections to join. Shift-click ticks all in between.` : together ? chosen.length === 1 ? tr`1 section selected` : tr`${chosen.length} sections selected` : tr`To be joined, sections have to follow each other.`}</p>
         <button class="button" disabled={chosen.length < 2 || !together} onclick={() => use("join")}>{tr`Join`}</button>
@@ -143,16 +146,11 @@
     {/each}
     {#if decks.length}<p class="part" id="decks">{tr`Slides`}</p>
       <ul class="alone" aria-labelledby="decks">{#each decks as d (d.id)}<li><a href="#/{d.id}">{d.title}</a></li>{/each}</ul>{/if}
+    {#if !app.preview && !book.article}<div class="last">{#key book.id}{#if book.slides}<MoveDeck />{/if}<DeleteBook />{/key}</div>{/if}
   </nav>
 
-  <footer>
+  {#if !app.preview || app.missed.length}<footer>
     {#if !app.preview}<a href="#/{book.id}/notes" aria-current={current === "notes" ? "page" : undefined}>{tr`All notes`}</a>{/if}
     {#if app.missed.length}<a href="#/{book.id}/missed" aria-current={current === "missed" ? "page" : undefined}>{book.graphs ? tr`Come back to` : tr`Missed items`} ({app.missed.length})</a>{/if}
-    <label>{tr`Theme`}
-      <select value={app.theme} onchange={(e) => app.set("theme", e.currentTarget.value)}>
-        <option value="auto">{tr`Match Mac`}</option><option value="light">{tr`Light`}</option><option value="dark">{tr`Dark`}</option>
-      </select>
-    </label>
-    {#if !app.preview && !book.article}{#key book.id}{#if book.slides}<MoveDeck />{/if}<DeleteBook />{/key}{/if}
-  </footer>
+  </footer>{/if}
 </aside>

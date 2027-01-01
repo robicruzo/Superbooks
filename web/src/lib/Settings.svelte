@@ -56,7 +56,6 @@
 </script>
 
 <main class="vocab settings">
-  <a class="up" href="#/">{tr`Library`}</a>
   <h1>{tr`Settings`}</h1>
   <nav class="parts" aria-label={tr`Settings`}>
     {#each parts as [is, name] (is)}

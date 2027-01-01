@@ -33,7 +33,7 @@
   let menu = $state(false);
   let searching = $state(false);
   let over = $state(0);      // how tall what's over a preview is
-  const stripped = $derived(!half && tabs.list.length > 0);      // the halves of a window have one between them
+  const stripped = !half;      // the halves of a window have one between them
   const folder = $derived(app.route[0] === "folder" ? app.route.slice(1).join("/") : undefined);
   const vocab = $derived(app.route[0] === "vocab");
   const time = $derived(app.route[0] === "time");

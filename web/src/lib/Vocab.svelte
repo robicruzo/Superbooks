@@ -58,7 +58,7 @@
       <button type="button" class="quiet" onclick={() => (edited = null)}>{tr`Cancel`}</button>
       {#if !isNew}
         <button type="button" class="quiet far" onclick={() => { edited!.known = !edited!.known; save(); }}>{edited!.known ? tr`Study it again` : tr`Already know it`}</button>
-        <button type="button" class="quiet" onclick={() => drop(words.find((w) => w.id === edited!.id)!)}>{tr`Delete`}</button>
+        <button type="button" class="quiet rid" onclick={() => drop(words.find((w) => w.id === edited!.id)!)}>{tr`Delete`}</button>
       {/if}
     </div>
   </form>
@@ -73,7 +73,6 @@
     <a class="up" href="#/vocab">{tr`Vocab`}</a>
     {#if app.words}<Practice quiz={page === "quiz"} />{/if}
   {:else}
-    <a class="up" href="#/">{tr`Library`}</a>
     <h1>{tr`Vocab`}</h1>
     {#if app.words}
       {#if words.length}
@@ -93,7 +92,7 @@
             {#if bare || only === "bare"}<option value="bare">{tr`No meaning yet (${bare})`}</option>{/if}
           </select>
         {/if}
-        <button class="quiet" onclick={() => { edited = blank("", day); }}>{tr`Add a word`}</button>
+        <button class="button" onclick={() => { edited = blank("", day); }}>{tr`Add a word`}</button>
         <a class="quiet" href="#/vocab/import">{tr`Import`}</a>
       </div>
       {#if gone}<p class="none" role="status">{tr`Deleted “${gone.word}”.`} <button class="quiet" onclick={() => { app.putWord(gone!); gone = null; }}>{tr`Undo`}</button></p>{/if}

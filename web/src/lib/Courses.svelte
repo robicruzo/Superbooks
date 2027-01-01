@@ -27,7 +27,7 @@
 
 <main class="vocab courses">
   {#if adding}<a class="up" href="#/courses">{tr`Courses`}</a><h1>{tr`Add slides`}</h1>
-  {:else}<a class="up" href="#/">{tr`Library`}</a><h1>{tr`Courses`}</h1><Undo />{/if}
+  {:else}<h1>{tr`Courses`}</h1><Undo />{/if}
   <Slides {adding} />
   {#if !adding}{#each terms as { term, courses } (term)}
     <h2>{term}</h2>

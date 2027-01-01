@@ -38,7 +38,6 @@
     {#if app.articles}<AddArticle />{/if}
   {:else}
     <a class="button top" href="#/articles/add">{tr`Add article`}</a>
-    <a class="up" href="#/">{tr`Library`}</a>
     <h1>{tr`Articles`}</h1>
     {#if app.articles}
       <nav class="tabs" aria-label={tr`Lists`}>
@@ -58,7 +57,7 @@
             {:else}
               <span class="none">{credits(a)}</span>
               <button class="quiet" onclick={() => app.archive(a.id, !a.done)}>{a.done ? tr`Move back` : tr`Archive`}</button>
-              <button class="quiet" onclick={() => (asking = a.id)}>{tr`Delete`}</button>
+              <button class="quiet rid" onclick={() => (asking = a.id)}>{tr`Delete`}</button>
             {/if}
           </li>
         {/each}

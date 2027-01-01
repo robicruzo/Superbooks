@@ -65,7 +65,6 @@
 <svelte:window onkeydown={keys} />
 
 <main class="vocab collected">
-  <a class="up" href="#/">{tr`Library`}</a>
   <h1>{tr`Highlights`}</h1>
   {#if problem}<p role="alert">{problem}</p>
   {:else if all && !all.length}<p class="none">{tr`Nothing highlighted yet. Select some text while you read, and it’s gathered here.`}</p>

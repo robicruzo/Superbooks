@@ -195,7 +195,6 @@
 <div class={["shell vault", { menu }]}>
   <aside>
     <header>
-      <a class="back" href="#/">{tr`Library`}</a>
       <p class="book">{tr`Notes`}</p>
       <input class="find" type="search" placeholder={tr`Search your notes`} aria-label={tr`Search your notes`} bind:value={query} />
       <p class="new"><button class="quiet" onclick={() => make("note", folderOf(path))}>{tr`New note`}</button><button class="quiet" onclick={() => make("folder", "")}>{tr`New folder`}</button></p>

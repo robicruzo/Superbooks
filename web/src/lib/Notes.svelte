@@ -46,7 +46,7 @@
     <div class="top">
       <h1>{chapter ? tr`My notes` : tr`All notes`}</h1>
       {#if chapter}<Status url="/api/notes/{book.id}/{chapter.id}" />{/if}
-      <a class="button" href={file} download onclick={download}>{tr`Export as Markdown`}</a>
+      <a class="quiet" href={file} download onclick={download}>{tr`Export as Markdown`}</a>
     </div>
   </header>
 

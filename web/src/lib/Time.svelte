@@ -17,7 +17,6 @@
 </script>
 
 <main class="vocab time">
-  <a class="up" href="#/">{tr`Library`}</a>
   <h1>{tr`Reading time`}</h1>
   {#if app.shelf}
     <div class="figures">

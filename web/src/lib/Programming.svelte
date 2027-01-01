@@ -7,7 +7,6 @@
 </script>
 
 <main class="vocab courses">
-  <a class="up" href="#/">{tr`Library`}</a>
   <h1>{tr`Programming`}</h1>
   {#if books.length}<Shelf {books} />
   {:else if app.shelf}<p class="none">{tr`No tutorials yet. Import one from the terminal:`}</p><pre>superbooks import path/to/tutorial</pre>{/if}

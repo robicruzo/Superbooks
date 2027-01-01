@@ -209,12 +209,12 @@
 {/snippet}
 
 {#if !adding}
-  <p class="bring"><button class="quiet" title="A" onclick={() => input.click()}>{tr`Add slides`}</button>
+  <p class="bring"><button class="button" title="A" onclick={() => input.click()}>{tr`Add slides`}</button>
     {#if rows.length && !working}<span>{tr`Not added yet:`} <a href="#/courses/add">{rows.length === 1 ? stem(rows[0]!.deck.name) : tr`${rows.length} decks`}</a> <button class="quiet" onclick={() => drop(rows)}>{tr`Discard`}</button></span>{/if}</p>
   {@render told()}
 {:else if !rows.length}
   {@render told()}
-  {#if loaded && !working}<p class="none">{tr`Drop PowerPoint decks here, or choose them:`} <button class="quiet" onclick={() => input.click()}>{tr`Add slides`}</button></p>{/if}
+  {#if loaded && !working}<p class="none">{tr`Drop PowerPoint decks here, or choose them:`} <button class="button" onclick={() => input.click()}>{tr`Add slides`}</button></p>{/if}
 {:else}
   <form class="decks" onsubmit={(e) => { e.preventDefault(); void add(); }}>
     <CoursePick {courses} bind:picked onchange={() => settle()} />

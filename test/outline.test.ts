@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { EditorState } from "@codemirror/state";
-import { headings, writing } from "../web/src/lib/markdown";
+import { dress, headings, writing } from "../web/src/lib/markdown";
 import { nest, readingLine } from "../web/src/lib/outline";
 
 const read = (doc: string) => headings(EditorState.create({ doc, extensions: [writing()] }))!;
@@ -28,4 +28,13 @@ test("the last headings can be reached, and a note that fits is at its first", (
   expect(readingLine(100, 900, 5100, 5000)).toBe(900);
   expect(readingLine(100, 900, 0, 300)).toBe(100);
   expect(readingLine(100, 900, 0, 0)).toBe(100);
+});
+
+test("a note is dressed whatever is in it, in a quote or out of one", () => {
+  for (const some of ["| A | B |\n| --- | --- |\n| 1 | 2 |", "```js\n1\n```", "$$\nx^2\n$$"]) for (const text of [some, some.replace(/^/gm, "> "), some.replace(/^/gm, "> > ")]) {
+    const state = EditorState.create({ doc: `# One\n\n${text}\n\n## Two\n\n**bold**`, extensions: [writing()] }), is: string[] = [];
+    headings(state);
+    dress({ state, hasFocus: false, visibleRanges: [{ from: 0, to: state.doc.length }] }).between(0, state.doc.length, (_f, _t, d) => { is.push(d.spec.class ?? ""); });
+    expect(is).toContain("md-h md-h1"); expect(is).toContain("md-h md-h2"); expect(is).toContain("md-strong");
+  }
 });

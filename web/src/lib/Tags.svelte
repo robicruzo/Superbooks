@@ -61,7 +61,7 @@
             {:else}
               <button class="quiet" aria-label="{say.edit}: {t}" onclick={() => (choosing = t)}>{say.edit}</button>
               <button class="quiet" aria-label={tr`Rename ${t}`} onclick={() => start("rename", t)}>{tr`Rename`}</button>
-              <button class="quiet" aria-label={tr`Delete ${t}`} onclick={() => start("delete", t)}>{tr`Delete`}</button>
+              <button class="quiet rid" aria-label={tr`Delete ${t}`} onclick={() => start("delete", t)}>{tr`Delete`}</button>
             {/if}
           </li>
         {/each}

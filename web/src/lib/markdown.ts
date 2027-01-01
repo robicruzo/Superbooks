@@ -53,7 +53,7 @@ const SAFE = /^(https?:|mailto:|#\/)/i;
 const follow = (href: string) => { if (href.startsWith("#/")) location.hash = href; else window.open(href, "_blank", "noopener"); };
 const webAddress = (text: string) => (/^www\./i.test(text) ? `https://${text}` : text);
 
-function dress(view: EditorView): DecorationSet {
+export function dress(view: Pick<EditorView, "state" | "hasFocus" | "visibleRanges">): DecorationSet {
   const { state } = view, { doc } = state, out: Range<Decoration>[] = [];
   const live = view.hasFocus && !state.readOnly;
   const touched = (from: number, to: number) => live && state.selection.ranges.some((r) => r.from <= to && r.to >= from);
@@ -67,8 +67,9 @@ function dress(view: EditorView): DecorationSet {
   const unquote = (node: SyntaxNode, but = -1) => {
     let deep = 0;
     for (let p = node.parent; p; p = p.parent) if (p.name === "Blockquote") deep++;
+    if (!deep) return;
     const marks = new RegExp(`^(?:\\s*>){1,${deep}} ?`);
-    if (deep) lines(node.from, node.to, (at, end) => { if (at > node.from && at !== but && !touched(at, end)) cut(at, at + (marks.exec(doc.sliceString(at, end))?.[0].length ?? 0)); });
+    lines(node.from, node.to, (at, end) => { if (at > node.from && at !== but && !touched(at, end)) cut(at, at + (marks.exec(doc.sliceString(at, end))?.[0].length ?? 0)); });
   };
   const depth = new Map<number, number>(), marked = new Set<number>();      // by the start of a line
 

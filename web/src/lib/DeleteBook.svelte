@@ -21,5 +21,5 @@
     <button class="quiet" disabled={busy} onclick={drop}>{tr`Delete`}</button>
     <button class="quiet" disabled={busy} onclick={() => { asking = false; problem = ""; }} {@attach focus}>{tr`Keep`}</button>
     {#if problem}<p role="alert">{problem}</p>{/if}
-  {:else}<button class="quiet" onclick={() => (asking = true)}>{app.book!.slides ? tr`Delete deck` : tr`Delete book`}</button>{/if}
+  {:else}<button class="quiet rid" onclick={() => (asking = true)}>{app.book!.slides ? tr`Delete deck` : tr`Delete book`}</button>{/if}
 </div>
