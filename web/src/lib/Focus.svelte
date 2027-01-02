@@ -157,7 +157,30 @@
     for (const el of article.querySelectorAll(".said")) el.classList.remove("said", "ended", "closing", "split");
     for (const el of article.querySelectorAll(".past")) el.classList.remove("past");
   }
+  /** The numbers of the notes in what's lit, if it has any. */
+  let noted = $state(0);
+  function numbers(step = now): HTMLElement[] {
+    if (!step || app.clear && !voiced() || full && step === now && away()) return [];
+    const r = range(row && step === now ? { ...step, s: row[0], e: row[1] } : step);
+    return step.els.flatMap((el) => [...el.querySelectorAll<HTMLElement>(".sup .term[data-term]")]).filter((el) => r.intersectsNode(el) && el.getClientRects().length);
+  }
+  /** ";" opens them. The voice may have gone on by the time you press it, so for a moment the sentence before counts too. */
+  let passed: { step: Step; until: number } | undefined;
+  function dot(e: KeyboardEvent) {
+    if (e.key !== ";" || e.repeat || e.metaKey || e.ctrlKey || e.altKey || app.footnote || app.recalling || choosing || listener.held || (e.target as HTMLElement).closest("textarea, input, select, dialog")) return;
+    const here = numbers(), all = here.length || !voiced() || !passed || performance.now() > passed.until ? here : numbers(passed.step);
+    if (!all.length) return;
+    e.preventDefault(); e.stopImmediatePropagation();      // or it would be closed again
+    app.openNotes(all);
+    if (voiced()) listener.hold();
+  }
+
   function light(step: Step) {
+    const r = lit(step);
+    noted = now === step ? numbers().length : 0;
+    return r;
+  }
+  function lit(step: Step) {
     dark();
     if (app.clear) { row = null; return range(step); }
     // On the whole page, what's been read is every paragraph before this one too.
@@ -171,11 +194,11 @@
       at = Math.min(at, row[1] - 1);
       for (const [s] of split(masked(step.els[0]!))) if (s >= row[0] && s < row[1] && timing?.p === step.p) timing.read.add(s);
     }
-    const lit = row ? { ...step, s: row[0], e: row[1] } : step, r = range(lit);
+    const on = row ? { ...step, s: row[0], e: row[1] } : step, r = range(on);
     if (step.kind === "sentence" && CSS.highlights) {
       // With the space on either side, so that a bar next to it doesn't touch the words.
       CSS.highlights.set("now", new Highlight(screen && !row ? range({ ...step, s: Math.max(0, step.s - 1), e: Math.min(masked(step.els[0]!).length, step.e + 1) }) : r));
-      const before = screen && lit.s > 0 ? range({ ...step, s: 0, e: lit.s }) : undefined;
+      const before = screen && on.s > 0 ? range({ ...step, s: 0, e: on.s }) : undefined;
       if (before) CSS.highlights.set("read", new Highlight(before));
       for (const pic of step.els[0]!.querySelectorAll(screen ? ".pic, .sup" : ".pic")) if (r.intersectsNode(pic)) pic.classList.add("now"); else if (before?.intersectsNode(pic)) pic.classList.add("read");
     } else for (const el of step.els) el.classList.add("now");
@@ -309,6 +332,7 @@
     if (app.clear) { now = to; return; }      // you've scrolled away; the way back is to here
     if (lineOf(now) === listener.n || same(to, now) || met(to)) return;
     spoken++;
+    passed = { step: now, until: performance.now() + 2000 };
     show(to);
   }
   /** After a step of your own. At a picture the voice waits, so that you can look at it. */
@@ -585,13 +609,15 @@
   const attend = (el: HTMLElement) => el.focus({ preventScroll: true });
 </script>
 
-<svelte:window onkeydown={keys} onkeyup={lift} onblur={() => { if (peek) cover(); }} onpointerdowncapture={() => (held = listener.held)} onclick={click} onresize={fit} onmousemove={stir} onscroll={scrolled} onwheel={() => (byHand = true)} ontouchmove={() => (byHand = true)} />
+<svelte:window onkeydowncapture={dot} onkeydown={keys} onkeyup={lift} onblur={() => { if (peek) cover(); }} onpointerdowncapture={() => (held = listener.held)} onclick={click} onresize={fit} onmousemove={stir} onscroll={scrolled} onwheel={() => (byHand = true)} ontouchmove={() => (byHand = true)} />
 
 {#snippet choice()}<button onclick={turnStops}><kbd>P</kbd> {app.stops ? tr`don’t stop after paragraphs` : tr`stop after paragraphs`}</button>{/snippet}
 
 {#snippet help()}<button onclick={turnKeys}><kbd>?</kbd> {shown || !screen ? tr`hide the keys` : tr`keep the keys here`}</button>{/snippet}
 
 {#snippet ear()}{#if hears}<button onclick={aloud}><kbd>L</kbd> {listener.playing && listener.at(section.id) ? tr`pause the voice` : tr`listen`}</button> <button onclick={turnTint}><kbd>H</kbd> {app.tint ? tr`no color on what’s read` : tr`color what’s read`}</button>{/if}{#if listener.playing && listener.at(section.id)} <button onclick={() => listener.back()}><kbd>,</kbd> {tr`say it again`}</button> <span><kbd>&lt;</kbd><kbd>&gt;</kbd> {tr`speed`}</span>{/if} <button onclick={() => word(0)}><kbd>W</kbd> {tr`pick a word`}</button>{/snippet}
+
+{#snippet read()}{#if noted}<span><kbd>;</kbd> {noted > 1 ? tr`read the notes` : tr`read the note`}</span>{/if}{/snippet}
 
 {#snippet aim()}<button onclick={() => (choosing = true)}><kbd>G</kbd> {app.goal ? tr`change the goal` : tr`set a goal`}</button>{/snippet}
 
@@ -605,7 +631,9 @@
 
 <div class={["pace", { still: screen && quiet }]}>
   {#if listener.at(section.id) && (listener.problem || listener.waiting)}<p role="status"><strong>{listener.problem || tr`Getting the voice ready…`}</strong></p>{/if}
-  {#if listener.held}
+  {#if app.footnote}
+    <p class="keys-list"><kbd>;</kbd> {listener.held && listener.going ? tr`go on listening` : tr`back to the text`}</p>
+  {:else if listener.held}
     {#if picking}<p class="keys-list"><kbd>←</kbd><kbd>→</kbd> {tr`another word`} <kbd>↑</kbd><kbd>↓</kbd> {tr`another sentence`} <kbd>Esc</kbd> {listener.going ? tr`go on listening` : tr`back to the text`}</p>{/if}
   {:else if app.recalling}
     <form onsubmit={(e) => { e.preventDefault(); answer(); }}>
@@ -629,13 +657,13 @@
     <p class="keys-list"><kbd>Space</kbd> {app.reveal === "line" ? tr`light a line` : tr`light a sentence`} <button onclick={redact}><kbd>R</kbd> {app.reveal === "line" ? tr`hide the other lines` : tr`hide the other sentences`}</button> {@render ear()} {@render aim()} <kbd>+</kbd><kbd>-</kbd> {tr`size`} {@render help()} <kbd>Esc</kbd> {tr`leave`}</p>
   {:else if now?.kind === "back"}
     <p><strong>{tr`What was the point?`}</strong></p>
-    <p class="keys-list"><kbd>Space</kbd> {tr`go on`} <kbd>↑</kbd> {tr`read it again`} <kbd>N</kbd> {tr`write it down`} {@render ear()} {@render choice()}</p>
+    <p class="keys-list"><kbd>Space</kbd> {tr`go on`} <kbd>↑</kbd> {tr`read it again`} <kbd>N</kbd> {tr`write it down`} {@render read()} {@render ear()} {@render choice()}</p>
   {:else if now?.kind === "end"}
     <p><strong>{app.book!.article ? tr`That’s the end of this article.` : closing ? done ? whole ? tr`You finished this book.` : tr`You completed this section.` : tr`That’s the end of this book.` : tr`That’s the end of this section.`}</strong></p>
     <p class="keys-list"><kbd>Space</kbd> {app.book!.article ? tr`move it to the archive` : closing && !done ? whole ? tr`finish the book` : tr`finish` : closing ? last ? tr`leave` : tr`go on to “${after}”` : last ? tr`finish` : length ? tr`go on to the next one, ${length}` : tr`go on to the next one`} <kbd>Esc</kbd> {tr`stop here`}{#if asks} <button onclick={turnRecall}><kbd>A</kbd> {app.recall ? app.book!.article ? tr`stop asking about articles` : tr`stop asking about sections` : app.book!.article ? tr`ask me what each article was about` : tr`ask me what each section was about`}</button>{/if}</p>
   {:else if now}
     {#if !screen}<p>{now.kind === "whole" ? "\u00a0" : now.left ? now.left === 1 ? tr`1 more sentence in this paragraph` : tr`${now.left} more sentences in this paragraph` : tr`Last sentence of this paragraph`}</p>{/if}
-    {#if screen || shown || early}<p class="keys-list"><kbd>Space</kbd> {tr`next`} <kbd>←</kbd> {tr`back`} <kbd>↑</kbd> {tr`start of the paragraph`} {@render ear()} {@render choice()} {@render aim()} {#if screen}<button onclick={redact}><kbd>R</kbd> {app.reveal === "line" ? app.redacted ? tr`show the other lines, or hold to peek` : tr`hide the other lines` : app.redacted ? tr`show the other sentences, or hold to peek` : tr`hide the other sentences`}</button>{#if app.redacted} <button onclick={turnTrail}><kbd>T</kbd> {app.trail ? tr`hide what you’ve read too` : tr`show what you’ve read`}</button>{/if} <kbd>+</kbd><kbd>-</kbd> {tr`size`}{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? tr`smaller text` : tr`bigger text`}</button>{/if} {@render help()} <kbd>Esc</kbd> {tr`leave`}</p>{/if}
+    {#if screen || shown || early}<p class="keys-list"><kbd>Space</kbd> {tr`next`} <kbd>←</kbd> {tr`back`} <kbd>↑</kbd> {tr`start of the paragraph`} {@render read()} {@render ear()} {@render choice()} {@render aim()} {#if screen}<button onclick={redact}><kbd>R</kbd> {app.reveal === "line" ? app.redacted ? tr`show the other lines, or hold to peek` : tr`hide the other lines` : app.redacted ? tr`show the other sentences, or hold to peek` : tr`hide the other sentences`}</button>{#if app.redacted} <button onclick={turnTrail}><kbd>T</kbd> {app.trail ? tr`hide what you’ve read too` : tr`show what you’ve read`}</button>{/if} <kbd>+</kbd><kbd>-</kbd> {tr`size`}{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? tr`smaller text` : tr`bigger text`}</button>{/if} {@render help()} <kbd>Esc</kbd> {tr`leave`}</p>{/if}
   {/if}
 </div>
 {#if now?.slide && now.slide.of > 1 && app.endMark !== "count"}<p class={["part-of", { away: app.countRests && !stirred }]} aria-label={tr`Part ${now.slide.n} of ${now.slide.of} of this paragraph`}>{now.slide.n}/{now.slide.of}</p>{/if}

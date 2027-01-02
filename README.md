@@ -254,9 +254,12 @@ Press `F` in any section, or choose **Read one sentence at a time** in the sideb
 | `P` | Turn the stop after each paragraph off or on |
 | `B` | Bigger or normal text |
 | `G` | Set a goal: 5 or 10 paragraphs, or 5 or 15 minutes |
+| `;` | Read the note the sentence refers to, and close it again |
 | `Esc` | Leave |
 
-After a paragraph of some length, all of it lights up, so you can check that you got its point. If you'd rather go straight on, press `P`; `N` then works on a paragraph's last sentence. Click any sentence to go to it. Figures, tables, formulas and verse each count as one step. Footnotes are skipped; click a note's number to read it.
+After a paragraph of some length, all of it lights up, so you can check that you got its point. If you'd rather go straight on, press `P`; `N` then works on a paragraph's last sentence. Click any sentence to go to it. Figures, tables, formulas and verse each count as one step. Footnotes are skipped; press `;` or click a note's number to read it.
+
+If a sentence has several notes, `;` opens them together. `Space`, `←` and `→` close them too. Choose the size of the window and of its text in **Settings**, under **Text of your books**. `↑` and `↓` move through a note that's too long for its window. A voice that's reading waits, and goes on from the same word when you close the note.
 
 With a goal, the top corner shows how far you are while you move the mouse, and reading stops at the end of a paragraph once you meet it. `Space` then reads as much again and `Esc` stops. The clock runs only while you're reading this way. The goal starts afresh each time you open the app, until you choose **no goal**.
 

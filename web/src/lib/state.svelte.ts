@@ -81,11 +81,19 @@ class App {
   countRests = $state(pref("countRests"));      // the 1/2 shows only while the mouse moves
   trail = $state(pref("trail"));      // hiding only the sentences still to come
   contents = $state(PREFS.contents.read(sessionStorage.getItem("contents") ?? localStorage.getItem("contents")));      // beside the page, in a wide window. Each window has its own; a new one starts with the last choice made
+  noteWindow = $state(pref("noteWindow"));      // for a note opened by its number
+  noteSize = $state(pref("noteSize"));      // of the text in it
   tint = $state(pref("tint"));      // a color behind the sentence that's read aloud
   slide = $state.raw<{ id: string; s: number; e: number } | null>(null);      // the part of a long paragraph that's on the screen
   goal = $state<Goal | null>(goal());
   recall = $state(false);      // asks what each section of this book was about
   recalling = $state(false);      // and is asking now, with the text out of sight
+  footnote = $state.raw<{ slugs: string[]; x: number; top: number; bottom: number } | null>(null);      // the notes or the term that's open, and where its number is on the page
+  /** Opens what's under a number or a term, or under all of a sentence's. */
+  openNotes(els: HTMLElement[]) {
+    const end = (el: HTMLElement) => [...el.getClientRects()].at(-1)!, r = end(els.at(-1)!);      // clear of the last number, so that the sentence can be seen
+    this.footnote = { slugs: [...new Set(els.map((el) => el.dataset.term!))], x: r.left + r.width / 2 + scrollX, top: end(els[0]!).top + scrollY, bottom: r.bottom + scrollY };
+  }
   passed = new Set<string>();      // paragraphs counted towards it
   from: string | null = null;      // the paragraph at the top of the page when the full screen began or ended
 

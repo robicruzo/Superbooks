@@ -1,7 +1,7 @@
 <script lang="ts">
   import { lang, tr, type Lang } from "./lang";
   import { listener } from "./listen.svelte";
-  import type { Cover, EndMark, Reveal } from "./prefs";
+  import { NOTE_SIZES, type Cover, type EndMark, type Reveal } from "./prefs";
   import { app } from "./state.svelte";
   import { half } from "./half";
   import LibrarySize from "./LibrarySize.svelte";
@@ -11,6 +11,7 @@
   const PAPERS = [["plain", tr`Plain`], ["cream", tr`Cream`], ["slate", tr`Slate`], ["stark", tr`Black and white`]] as const;
   const ACCENTS = [["plum", tr`Plum`], ["brick", tr`Brick`], ["ochre", tr`Ochre`], ["green", tr`Green`], ["teal", tr`Teal`], ["violet", tr`Violet`]] as const;
   const SIZES = [[0.9, tr`Smaller`], [1, tr`Regular`], [1.15, tr`Large`], [1.3, tr`Larger`], [1.5, tr`Largest`]] as const;
+  const WINDOWS = [["small", tr`Small`], ["medium", tr`Medium`], ["large", tr`Large`]] as const;
   void listener.look();      // it may have been set up since this page was opened
   /** The page's words are read once, so it loads again. What's still being saved goes first. */
   async function speak(to: Lang) {
@@ -106,6 +107,18 @@
       <h3>{tr`How a page will look`}</h3>
       <p>Every book, article and primer is set this way. A sentence can hold <em>a title in italics</em>, <strong>a word in bold</strong> or a year such as 1936, and it should still read easily after an hour. Pick the font and size that you stop noticing.</p>
     </div></div>
+    <fieldset class="choice">
+      <legend>{tr`Window for a book’s notes`}</legend>
+      {#each WINDOWS as [is, name] (is)}<label><input type="radio" name="note-window" value={is} checked={app.noteWindow === is} onchange={() => app.set("noteWindow", is)} />{name}</label>{/each}
+      <button class="quiet" aria-label={tr`Default window`} disabled={app.noteWindow === "small"} onclick={() => app.set("noteWindow", "small")}>{tr`Default`}</button>
+    </fieldset>
+    <fieldset class="choice sizes">
+      <legend>{tr`Size of the text in it`}</legend>
+      {#each NOTE_SIZES as is, i (is)}<label><input type="radio" name="note-size" value={is} checked={app.noteSize === is} onchange={() => app.set("noteSize", is)} />{SIZES[i + 1]![1]}</label>{/each}
+      <button class="quiet" aria-label={tr`Default size of the text in notes`} disabled={app.noteSize === 1} onclick={() => app.set("noteSize", 1)}>{tr`Default`}</button>
+      <p>{tr`It opens when you click a note’s number, or press ; while reading by sentence, on slides or full screen.`}</p>
+    </fieldset>
+    <div class="pop term-pop sample-note note-{app.noteWindow}" style:--note={app.noteSize}><b>12</b> The harbormaster’s own account runs to eleven pages and repeats itself, but its order is worth keeping. See the town’s inventory of 1784, where the clock is first described.</div>
   </section>
   {:else if part === "listening"}
   <section>

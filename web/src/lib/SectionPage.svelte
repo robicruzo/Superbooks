@@ -109,7 +109,7 @@
     pick();
     if (picked) listener.hold();
   }
-  $effect(() => { if (listener.held && !picked && !adding && !saying && !app.editing) untrack(() => { getSelection()?.removeAllRanges(); listener.release(); }); });
+  $effect(() => { if (listener.held && !picked && !adding && !saying && !app.editing && !app.footnote) untrack(() => { getSelection()?.removeAllRanges(); listener.release(); }); });
 
   function highlight(color: string, withNote = false) {
     if (!picked) return;
