@@ -39,3 +39,8 @@ test("the page draws itself by the same keys", () => {
   const script = readFileSync(join(import.meta.dir, "../web/index.html"), "utf8").match(/<script>(.*?)<\/script>/s)![1]!;
   for (const n of ["theme", "font", "size", "paper", "accent"] as const) expect(script).toContain(`"${PREFS[n].key}"`);
 });
+
+test("Dark Reader is told to leave the page's colors alone", async () => {
+  const head = (await Bun.file(new URL("../web/index.html", import.meta.url)).text()).split("</head>")[0]!;
+  expect(head).toContain('<meta name="darkreader-lock" />');
+});
