@@ -21,10 +21,19 @@
     const el = document.activeElement as HTMLElement | null;
     if ((e.key === "Enter" || e.key === " ") && el?.dataset.term) { e.preventDefault(); open(el); }
   }
+  /** A sentence or a slide at a time, the keys that move put an open note away first, and the next press moves. Otherwise Space would open it again. */
+  function away(e: KeyboardEvent) {
+    if (!entry || !app.focusing || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest("textarea, input, select")) return;
+    const moves = /^( |Escape|Arrow\w+)$/.test(e.key);
+    if (!moves && e.key.length > 1) return;
+    at = null;
+    (document.activeElement as HTMLElement | null)?.blur();
+    if (moves) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }
   $effect(() => { void app.route; at = null; });
 </script>
 
-<svelte:window onclick={click} onkeydown={keys} />
+<svelte:window onclick={click} onkeydowncapture={away} onkeydown={keys} />
 
 {#if at && entry}
   <div class="pop term-pop" role="status" style:left="{at.x}px" style:top="{at.y}px"><Definition slug={at.slug} /></div>

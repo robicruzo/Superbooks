@@ -363,7 +363,7 @@
     lead();
     if (by > 0 && to?.kind === "end" && asks && app.recall && !asked) app.recalling = true;
   }
-  /** A word at a time through the paragraph you're on, from its first or the one you've just heard, while the voice waits. "far" goes by sentence. */
+  /** A word at a time through the paragraph you're on, from the first that's lit or the one you've just heard, while the voice waits. "far" goes by sentence. */
   let on: { el: HTMLElement; s: number } | undefined;
   function word(by: -1 | 0 | 1, far = false) {
     const step = full && (app.clear || away()) ? inView(steps()) : now;
@@ -372,7 +372,8 @@
     const text = masked(el), slide = app.slide, part = slide && slide.id === el.dataset.b ? slide : { s: 0, e: Infinity };
     const all = [...text.matchAll(/(?=[\p{M}\p{N}]*\p{L})[\p{L}\p{M}\p{N}]+(?:[’'‐-][\p{L}\p{M}\p{N}]+)*/gu)].map((m) => ({ s: m.index, r: stretch(el, m.index, m.index + m[0].length) }))
       .filter(({ s, r }) => s >= part.s && s < part.e && !r.startContainer.parentElement!.closest("math, .pic"));
-    let i = by ? all.findIndex((w) => w.s === on!.s) + by : 0;
+    const from = step === now && row ? row[0] : step?.kind === "sentence" ? step.s : 0;
+    let i = by ? all.findIndex((w) => w.s === on!.s) + by : Math.max(0, all.findIndex((w) => w.s >= from));
     // While it's read aloud, from the word you've just heard.
     const line = listener.line;
     if (!by && voiced() && step === now && line?.e && line.b === el.dataset.b) {
