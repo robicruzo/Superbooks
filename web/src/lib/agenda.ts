@@ -1,4 +1,4 @@
-import { span } from "../../../server/course";
+import { sameCourse, span } from "../../../server/course";
 import type { CourseBook, Coursework, Due, Meeting } from "../../../server/types";
 
 /** A day, as "2027-01-05", on this computer's clock. */
@@ -8,7 +8,7 @@ export const dated = (day: string) => new Date(`${day}T12:00`);
 export const plus = (day: string, n: number) => { const d = dated(day); d.setDate(d.getDate() + n); return dayOf(d); };
 export const between = (from: string, to: string) => Math.round((dated(to).getTime() - dated(from).getTime()) / 864e5);
 
-export type Linked = CourseBook["chapters"][number] & { book: string };
+export type Linked = Omit<CourseBook["chapters"][number], "problems"> & { book: string };
 /** The chapters something covers, as far as they're still there. A deck counts as one. */
 export function chaptersOf(d: Due, courses: Coursework["courses"]): Linked[] {
   return d.covers.flatMap(({ book, chapter }) => {
@@ -17,6 +17,11 @@ export function chaptersOf(d: Due, courses: Coursework["courses"]): Linked[] {
     if (b.slides) return b.chapters.length ? [{ id: "", book, title: b.title, next: (b.chapters.find((c) => c.done < c.sections) ?? b.chapters[0]!).next, sections: b.chapters.reduce((n, c) => n + c.sections, 0), done: b.chapters.reduce((n, c) => n + c.done, 0), minutes: b.chapters.reduce((n, c) => n + c.minutes, 0) }] : [];
     return b.chapters.filter((c) => c.id === chapter).map((c) => ({ ...c, book }));
   });
+}
+
+/** Where to rehearse for an exam: its course's primer, if that has any problems. */
+export function rehearsal(course: Due["course"], courses: Coursework["courses"]): CourseBook | undefined {
+  return course ? courses.filter((c) => sameCourse(c, course)).flatMap((c) => c.books).find((b) => !b.slides && b.chapters.some((c) => c.problems)) : undefined;
 }
 
 /** What you said goes first. Reading is done with its chapters, and a quiz or an exam when it's over. */

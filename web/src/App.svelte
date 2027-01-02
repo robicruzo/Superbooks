@@ -25,6 +25,7 @@
   import Sidebar from "./lib/Sidebar.svelte";
   import Preview from "./lib/Preview.svelte";
   import Papers from "./lib/Papers.svelte";
+  import Rehearse from "./lib/Rehearse.svelte";
   import Programming from "./lib/Programming.svelte";
   import SectionPage from "./lib/SectionPage.svelte";
   import Strip from "./lib/Strip.svelte";
@@ -59,11 +60,12 @@
 
   const within = (blocks: Block[], id: string): boolean => blocks.some((b) => id === b.id || id.startsWith(`${b.id}.`) || b.t === "box" && within(b.blocks, id));
   const ready = $derived(app.book && app.book.id === bookId);
+  const apart = $derived(page === "notes" || page === "missed" || page === "rehearse");      // pages about the book, and not in it
   const section = $derived(ready && page ? app.section(page) : undefined);
   const chapter = $derived(ready && page?.endsWith(".notes") ? app.book!.chapters.find((c) => `${c.id}.notes` === page) : undefined);
 
   $effect(() => {
-    if (!ready || !app.preview && (page === "notes" || page === "missed" || chapter) || section) return;
+    if (!ready || !app.preview && (apart || chapter) || section) return;
     const last = (!page && tabs.last(bookId!)) || app.saved.last;
     location.replace(`#/${bookId}/${last && app.section(last) ? last : app.book!.start ?? app.sections[0]!.id}`);
   });
@@ -73,12 +75,12 @@
     const now = app.sections.find((s) => within(s.blocks, block));
     if (now) location.replace(`#/${bookId}/${now.id}/${block}`);
   });
-  $effect(() => { if (ready && !app.preview && page && (section || chapter || page === "notes" || page === "missed")) untrack(() => tabs.visit(page)); });
+  $effect(() => { if (ready && !app.preview && page && (section || chapter || apart)) { const at = page === "rehearse" && block ? `${page}/${block}` : page; untrack(() => tabs.visit(at)); } });
   $effect(() => { void app.route; menu = false; });
   $effect(() => { if (!notes) untrack(() => { tabs.note = ""; }); });
   $effect(() => { if ((app.slides || app.full) && (!bookId || ready && page && !section)) app.present(false); });
   $effect(() => {
-    const name = section?.title ?? (chapter ? tr`Notes on ${chapter.title}` : page === "notes" ? tr`All notes` : page === "missed" ? (app.book?.graphs ? tr`Come back to these` : tr`Missed items`) : "");
+    const name = section?.title ?? (chapter ? tr`Notes on ${chapter.title}` : page === "notes" ? tr`All notes` : page === "missed" ? (app.book?.graphs ? tr`Come back to these` : tr`Missed items`) : page === "rehearse" ? tr`Rehearse for an exam` : "");
     document.title = notes ? (app.route[1] ? `${app.route.at(-1)} · Superbooks` : tr`Notes · Superbooks`) : marks ? tr`Highlights · Superbooks` : articles ? tr`Articles · Superbooks` : papers ? app.papers?.find((p) => p.id === app.route[1])?.title ?? (app.route[1] === "calibre" ? tr`From Calibre · Superbooks` : app.route[1] === "documents" ? tr`Documents · Superbooks` : tr`Papers · Superbooks`) : vocab ? tr`Vocab · Superbooks` : time ? tr`Reading time · Superbooks` : courses ? tr`Courses · Superbooks` : programming ? tr`Programming · Superbooks` : settings ? tr`Settings · Superbooks` : calibre ? tr`From Calibre · Superbooks` : app.book && name ? app.book.article && section ? name : `${name} · ${short(app.book)}` : folder ? `${folder.split("/").at(-1)} · Superbooks` : "Superbooks";
     if (half === "left") parent.document.title = document.title;
   });
@@ -174,6 +176,8 @@
         {#key section.id}<SectionPage {section} {block} />{/key}
       {:else if page === "missed"}
         <Missed />
+      {:else if page === "rehearse"}
+        {#key block}<Rehearse due={block} />{/key}
       {:else if page === "notes" || chapter}
         {#key page}<Notes {chapter} />{/key}
       {/if}

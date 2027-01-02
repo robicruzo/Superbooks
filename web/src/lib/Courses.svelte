@@ -2,6 +2,7 @@
   import { tr } from "./lang";
   import type { BookSummary } from "../../../server/types";
   import { rank, termOf } from "../../../server/course";
+  import { dayOf, rehearsal } from "./agenda";
   import { agenda } from "./due.svelte";
   import Agenda from "./Agenda.svelte";
   import Brightspace from "./Brightspace.svelte";
@@ -28,13 +29,15 @@
   });
   /** This term's courses come first, in short, then what's due. The other terms are below. */
   const term = $derived(termOf(agenda.now));
+  /** A primer to rehearse from, when no exam that's still to come has a button for it. */
+  const alone = (b: BookSummary) => !!agenda.all && rehearsal(b.course!, agenda.all.courses)?.id === b.id && !agenda.all.items.some((d) => d.kind === "exam" && !d.hidden && dayOf(d.at) >= dayOf(agenda.now) && d.course && rehearsal(d.course, agenda.all!.courses)?.id === b.id);
 </script>
 
 {#snippet held(t: (typeof terms)[number], brief: boolean)}
   <h2>{t.term}</h2>
   <ul class={{ brief }}>{#each t.courses as c (c.code)}
     <li>
-      {#each c.primers as b (b.id)}<Line {b} {brief} />{/each}
+      {#each c.primers as b (b.id)}<Line {b} {brief} />{#if alone(b)}<div class="held"><span class="code"></span><a href="#/{b.id}/rehearse">{tr`Rehearse for an exam`}</a></div>{/if}{/each}
       {#if c.decks.length}<div class="held"><span class="code">{c.primers.length ? "" : c.code}</span><span id="slides-{c.decks[0]!.id}">{tr`Slides`}</span>
         <ul aria-labelledby="slides-{c.decks[0]!.id}">{#each c.decks as d (d.id)}<li><a href="#/{d.id}" title={d.done ? tr`${d.done} of ${d.sections} sections complete` : undefined}>{d.title}</a>{#if d.done === d.sections}<Tick />{/if}</li>{/each}</ul></div>{/if}
     </li>

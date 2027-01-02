@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { Due } from "../../../server/types";
-  import { between, chaptersOf, dated, dayOf, hours, isDone, plan } from "./agenda";
+  import { between, chaptersOf, dated, dayOf, hours, isDone, plan, rehearsal } from "./agenda";
   import { agenda, trouble } from "./due.svelte";
   import DueForm, { blank } from "./DueForm.svelte";
   import { lasting, locale, tr } from "./lang";
@@ -42,7 +42,7 @@
 <svelte:window onfocus={() => void agenda.load()} />
 
 {#snippet row(d: Due, dates: boolean)}
-  {const did = $derived(isDone(d, all!.courses, agenda.now))}{const read = $derived(reading(d))}{const when = $derived([dates && date(d.at), !d.allDay && !late(d.at) && time(d.at)].filter(Boolean).join(", "))}
+  {const did = $derived(isDone(d, all!.courses, agenda.now))}{const read = $derived(reading(d))}{const primer = $derived(d.kind === "exam" ? rehearsal(d.course, all!.courses) : undefined)}{const when = $derived([dates && date(d.at), !d.allDay && !late(d.at) && time(d.at)].filter(Boolean).join(", "))}
   <li class={["due", { did, slight: d.kind === "other" }]}>
     {#if edited?.id === d.id}<DueForm item={d} onclose={close} />{:else}
       <input type="checkbox" id="due-{d.id}" checked={did} onchange={(e) => void agenda.put({ ...d, done: e.currentTarget.checked })} />
@@ -51,6 +51,7 @@
         <small>{#if when}<b>{when}</b>{/if}<span>{[course(d), d.kind === "exam" && !did && dayOf(d.at) > today && away(d), d.feed?.gone && tr`No longer in Brightspace`, !did && read.said].filter(Boolean).join(", ")}</span></small>
         {#if read.left.length && !did}<ul class="toread">{#each read.left.slice(0, 3) as c (`${c.book}/${c.id}`)}<li><a href="#/{c.book}/{c.next}">{c.title}</a> <span>{tr`${lasting(c.minutes, true)} left`}</span></li>{/each}{#if read.left.length > 3}<li class="none">{tr`and ${read.left.length - 3} more`}</li>{/if}</ul>{/if}
       </div>
+      {#if primer}<a class="quiet" href="#/{primer.id}/rehearse/{d.id}" aria-label={tr`Rehearse for ${d.title}`}>{tr`Rehearse`}</a>{/if}
       <button class="quiet" aria-label={d.feed ? tr`Details of ${d.title}` : tr`Edit ${d.title}`} onclick={() => (edited = d)}>{d.feed ? tr`Details` : tr`Edit`}</button>
     {/if}
   </li>

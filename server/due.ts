@@ -122,7 +122,7 @@ export class Coursebook {
       const read = new Set(done(b.id)), at = last(b.id), rate = pace(all, spent.get(b.id));
       c.books.push({ id: b.id, title: b.title, ...(b.slides && { slides: true as const }), chapters: b.chapters.flatMap((ch) => {
         const ids = ch.sections.filter((s) => !s.extra).map((s) => s.id), unread = ids.filter((id) => !read.has(id));
-        return ids.length ? [{ id: ch.id, title: [ch.label, ch.title].filter(Boolean).join(": "), sections: ids.length, done: ids.length - unread.length, next: unread[0] ?? ids[0]!, minutes: left(b.size, read, at?.section, at?.block, ids) / rate }] : [];
+        return ids.length ? [{ id: ch.id, title: [ch.label, ch.title].filter(Boolean).join(": "), sections: ids.length, done: ids.length - unread.length, problems: ch.problems ?? 0, next: unread[0] ?? ids[0]!, minutes: left(b.size, read, at?.section, at?.block, ids) / rate }] : [];
       }) });
     }
     const chosen = new Map(this.store.coursework<{ id: string; course: Course | null }>("match").map((m) => [m.id, m.course])), names = new Map<string, Coursework["names"][number]>();

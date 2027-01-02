@@ -209,6 +209,16 @@ The top of **Courses** is your week: what's overdue, then seven days from today 
 - Under **Details** or **Edit**, tick the chapters or decks to read for it. You then see how many are left and how long they'll take. A **Reading** is done once its chapters are, and a quiz or an exam once it's over, unless you tick or untick it yourself.
 - **Class times** holds when and where each course meets, since calendars from Brightspace don't say.
 
+### Rehearsing for an exam
+
+**Rehearse**, beside an exam, makes practice out of its course's primer. Tick the chapters that are on the exam, and they're saved with it. A course with no exam to come has **Rehearse for an exam** under its primer.
+
+- Choose 5 problems, 10 or all of them. Ones you missed come first, then ones you haven't tried, spread across the chapters, then ones you got right, the longest ago first. In each group, problems from exams go before the others. Flashcards you don't know yet are a warm-up, at most as many as the problems you chose.
+- Problems come one at a time, without saying which chapter they're from. Work on paper or type, press `Space` for the solution (`⌘↵` from the box), then `→` if you got it right or `←` if you missed it. `Esc` leaves the box. What you type isn't kept after that.
+- A missed problem comes back once before the end, but the first answer is the one that counts. The marks are the ones in the primer.
+- You can leave and go on later, in the same browser. At the end, each chapter has its score, the weakest first.
+- A problem that goes on from another shows that one too. Solutions whose question can't be found are left out, as are answers to a whole list of short questions.
+
 ### Lecture slides
 
 Drop PowerPoint decks (`.pptx` or `.pptm`) on **Courses**, or press `A` there. Choose the course or name a new one, look the slides over, and press `⌘↵`. Nothing is added before that, and your decks aren't changed.

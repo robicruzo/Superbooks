@@ -66,12 +66,13 @@ export class Store {
   }
 
   saved(book: string): Saved {
-    const all = (sql: string) => this.db.query(sql).all(book) as Row[];
+    const all = (sql: string) => this.db.query(sql).all(book) as Row[], marks = all("SELECT item, mark, at FROM marks WHERE book = ?");
     return {
       highlights: all("SELECT * FROM highlights WHERE book = ? ORDER BY created").map(highlight),
       notes: Object.fromEntries(all("SELECT chapter, body FROM notes WHERE book = ?").map((r) => [r.chapter, r.body])),
       answers: Object.fromEntries(all("SELECT item, body FROM answers WHERE book = ?").map((r) => [r.item, r.body])),
-      marks: Object.fromEntries(all("SELECT item, mark FROM marks WHERE book = ?").map((r) => [r.item, r.mark])),
+      marks: Object.fromEntries(marks.map((r) => [r.item, r.mark])),
+      marked: Object.fromEntries(marks.map((r) => [r.item, r.at ?? 0])),
       graphs: Object.fromEntries(all("SELECT item, body FROM graphs WHERE book = ?").map((r) => [r.item, JSON.parse(r.body)])),
       done: all("SELECT section FROM done WHERE book = ?").map((r) => r.section),
       last: all("SELECT section FROM last WHERE book = ?")[0]?.section ?? null,

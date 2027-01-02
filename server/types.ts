@@ -169,7 +169,7 @@ export interface Due {
 export interface Meeting { id: string; course: Course; days: number[]; from: string; to: string; room: string; first: string; last: string }
 /** Why a calendar couldn't be had. */
 export type Problem = "address" | "refused" | "unreachable" | "kind";
-export interface CourseBook { id: string; title: string; slides?: true; chapters: { id: string; title: string; sections: number; done: number; /** The first section that isn't complete. */ next: string; minutes: number }[] }
+export interface CourseBook { id: string; title: string; slides?: true; chapters: { id: string; title: string; sections: number; done: number; /** How many it has to rehearse. */ problems: number; /** The first section that isn't complete. */ next: string; minutes: number }[] }
 export interface Coursework {
   items: Due[]; meetings: Meeting[];
   courses: (Course & { title: string; books: CourseBook[] })[];
@@ -212,6 +212,8 @@ export interface Saved {
   notes: Record<string, string>;
   answers: Record<string, string>;
   marks: Record<string, Mark>;
+  /** When each of them was given. */
+  marked: Record<string, number>;
   done: string[];
   last: string | null;
   /** The paragraph you were on in the last section, if it's known. */

@@ -35,6 +35,7 @@
   function named(page: string): string {
     if (page === "notes") return tr`All notes`;
     if (page === "missed") return book.graphs ? tr`Come back to these` : tr`Missed items`;
+    if (page.split("/")[0] === "rehearse") return tr`Rehearse for an exam`;
     const c = book.chapters.find((c) => page.startsWith(c.id + "."));
     if (c && page === `${c.id}.notes`) return tr`Notes on ${c.title}`;
     return `${c?.label ? `${c.label}, ` : ""}${app.section(page)?.title ?? ""}`;

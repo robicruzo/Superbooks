@@ -40,7 +40,7 @@ class App {
   all = $state.raw<Spent>(nothing());      // time spent on everything
   book = $state.raw<Book | null>(null);
   course = $state.raw<InCourse[]>([]);      // what's in its course, with the book itself
-  saved = $state<Saved>({ highlights: [], notes: {}, answers: {}, graphs: {}, marks: {}, done: [], last: null, at: null, star: false, tags: [], bookmarks: [], time: nothing(), all: nothing() });
+  saved = $state<Saved>({ highlights: [], notes: {}, answers: {}, graphs: {}, marks: {}, marked: {}, done: [], last: null, at: null, star: false, tags: [], bookmarks: [], time: nothing(), all: nothing() });
   /** The book on the screen isn't on the shelf yet. */
   preview = $derived(!!this.book?.id.startsWith("import-"));
   /** Takes sections out of a preview, or makes one page of them. The bar over it does the work. */
@@ -490,7 +490,7 @@ class App {
     save(`/api/graphs/${this.book!.id}/${encodeURIComponent(key)}`, { graph });
   }
   setMark(key: string, mark: Mark | null) {
-    if (mark) this.saved.marks[key] = mark; else delete this.saved.marks[key];
+    if (mark) { this.saved.marks[key] = mark; this.saved.marked[key] = Date.now(); } else { delete this.saved.marks[key]; delete this.saved.marked[key]; }
     save(`/api/marks/${this.book!.id}/${encodeURIComponent(key)}`, { mark }, 0);
   }
   setDone(section: string, done: boolean) {

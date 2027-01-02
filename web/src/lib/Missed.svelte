@@ -4,21 +4,14 @@
   import Blocks from "./Blocks.svelte";
   import Exercise from "./Exercise.svelte";
   import { app } from "./state.svelte";
+  import { asked } from "../../../server/drills";
   import { every } from "../../../server/texts";
 
   // Taken once, so an item stays in place while you redo it.
   const missed = new Set(app.missed);
-  /** What a solution answers: the text above it, up to a heading or the solution before. */
   function question(blocks: Block[], box: BoxBlock): Block[] {
     const within = [blocks, ...every(blocks).flatMap((b) => (b.t === "box" ? [b.blocks] : []))].find((bs) => bs.includes(box))!;
-    const out: Block[] = [];
-    for (let i = within.indexOf(box) - 1; i >= 0 && out.length < 8; i--) {
-      const b = within[i]!;
-      if (b.t === "h2" || b.t === "h3" || b.t === "box" && b.kind === "solution") break;
-      out.unshift(b);
-      if (b.t === "box" || b.t === "p" && !b.mk && b.r[0]?.[1].split(" ").includes("b")) break;      // "1.2 A die is loaded..." begins a question
-    }
-    return out;
+    return asked(within, within.indexOf(box));
   }
   const groups = app.sections.flatMap((s) => every(s.blocks)
     .filter((b): b is BoxBlock => b.t === "box" && !!b.ex && [...missed].some((k) => k.startsWith(`${b.ex}:`)))
