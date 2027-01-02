@@ -42,7 +42,7 @@
 <h1>{tr`Class times`}</h1>
 {#if all}
   {#if agenda.problem}<p role="alert">{agenda.problem}</p>{/if}
-  {#if courses.length}<p class="bring"><button class="button" onclick={start}>{tr`Add a class time`}</button></p>
+  {#if courses.length}{#if !edited}<p class="bring"><button class="button" onclick={start}>{tr`Add a class time`}</button></p>{/if}
   {:else}<p class="none">{tr`Add slides or a primer first, so that there’s a course to choose.`}</p>{/if}
   {#if isNew}{@render form()}{/if}
   <ul class="pairs">{#each all.meetings as m (m.id)}

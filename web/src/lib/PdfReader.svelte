@@ -55,6 +55,7 @@
     viewer = new PDFViewer({ container: box, viewer: sheets, eventBus: bus, linkService: links, findController: find, annotationMode: lib.AnnotationMode.ENABLE, removePageBorders: true });
     links.setViewer(viewer);
     bus.on("pagesinit", () => { viewer.currentScaleValue = localStorage.getItem("pdf-scale") ?? "auto"; });
+    bus.on("scalechanging", (e: { presetValue?: string }) => { fitted = e.presetValue === "page-width"; });
     bus.on("pagechanging", (e: { pageNumber: number }) => { page = e.pageNumber; });
     bus.on("pagerendered", (e: { pageNumber: number }) => draw(e.pageNumber));
     const count = (e: { matchesCount: { current: number; total: number } }) => { hits = e.matchesCount; };
@@ -290,6 +291,7 @@
   }
   function away(e: PointerEvent) { if (!(e.target as HTMLElement).closest(".pop")) editing = null; }
 
+  let fitted = $state(false);
   function zoom(by_: number) {
     if (inText) { by = Math.min(2, Math.max(0.7, Math.round((by + by_ / 10) * 10) / 10)); if (by === 1) localStorage.removeItem("pdf-text-size"); else localStorage.setItem("pdf-text-size", String(by)); }
     else if (by_) { viewer.updateScale({ steps: by_ }); localStorage.setItem("pdf-scale", String(viewer.currentScale)); }
@@ -330,15 +332,15 @@
   </header>
   <div class="tools" role="toolbar" aria-label={tr`Pages`}>
     {#if text?.contents.length}<button class="quiet" aria-pressed={contents} onclick={setContents}>{tr`Contents`}</button>{/if}
-    <span class="group">
-      <button class="quiet" aria-pressed={!reading} onclick={() => read(false)}>{tr`Pages`}</button>
-      <button class="quiet" aria-pressed={reading} disabled={!ready || !!text?.bad} title={why || undefined} onclick={() => read(true)}>{tr`Text`}</button>
+    <span class="group views">
+      <button aria-pressed={!reading} onclick={() => read(false)}>{tr`Pages`}</button>
+      <button aria-pressed={reading} disabled={!ready || !!text?.bad} title={why || undefined} onclick={() => read(true)}>{tr`Text`}</button>
     </span>
     <label><span class="none">{tr`Page`}</span> <input class="pageno" inputmode="numeric" value={page} onchange={turn} disabled={!ready} /> <span class="none">/ {pages || "–"}</span></label>
     <span class="group">
-      <button class="quiet" aria-label={tr`Smaller`} title={tr`Smaller`} disabled={!ready} onclick={() => zoom(-1)}>−</button>
-      <button class="quiet" aria-label={tr`Larger`} title={tr`Larger`} disabled={!ready} onclick={() => zoom(1)}>+</button>
-      {#if !reading}<button class="quiet" disabled={!ready} onclick={() => zoom(0)}>{tr`Fit width`}</button>{/if}
+      <button class="step" aria-label={tr`Smaller`} title={tr`Smaller`} disabled={!ready} onclick={() => zoom(-1)}>−</button>
+      <button class="step" aria-label={tr`Larger`} title={tr`Larger`} disabled={!ready} onclick={() => zoom(1)}>+</button>
+      {#if !reading}<button class="quiet" aria-pressed={fitted} disabled={!ready} onclick={() => zoom(0)}>{tr`Fit width`}</button>{/if}
     </span>
     {#if from && !reading}<button class="quiet" onclick={back}>{tr`Back to page ${from.page}`}</button>{/if}
     {#if !reading}<button class="quiet" aria-pressed={dark} onclick={setDark}>{tr`Dark pages`}</button>{/if}

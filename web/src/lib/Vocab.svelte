@@ -94,7 +94,7 @@
             {#if bare || only === "bare"}<option value="bare">{tr`No meaning yet (${bare})`}</option>{/if}
           </select>
         {/if}
-        <button class="button" onclick={() => { edited = blank("", day); }}>{tr`Add a word`}</button>
+        <button class={["button", { second: words.length }]} onclick={() => { edited = blank("", day); }}>{tr`Add a word`}</button>
         <a class="quiet" href="#/vocab/import">{tr`Import`}</a>
       </div>
       {#if gone}<p class="none" role="status">{tr`Deleted “${gone.word}”.`} <button class="quiet" onclick={() => { app.putWord(gone!); gone = null; }}>{tr`Undo`}</button></p>{/if}

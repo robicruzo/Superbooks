@@ -142,9 +142,9 @@
   <header>
     <h1>{#if folder}{trail.at(-1)}{:else}<Logo />{/if}</h1>
     {#if app.shelf?.length && exists && doing !== "choose"}<div class="seek"><input type="search" placeholder={tr`Search titles and text`} aria-label={tr`Search your library by title or author, and the text of every book`} bind:value={query} bind:this={field} oninput={() => { eager = ""; if (!query.trim()) answer = null; if (isVine(query)) growing = true; }} onkeydown={seek} /></div>{/if}
+    {#if !folder && !found}<DueSoon />{/if}
   </header>
   <Undo />
-  {#if !folder && !found}<DueSoon />{/if}
   {#if !folder && !found && picks.length && doing !== "tags"}
     <div class="picks" role="group" aria-label={tr`Show only`}>
       {#each picks as { tag, n } (tag)}<button aria-pressed={picked.includes(tag)} onclick={() => pick(tag)}>{tag === "*" ? tr`Favorites` : tag} <span>{n}</span></button>{/each}
@@ -152,8 +152,7 @@
     </div>
   {/if}
   {#if !folder && !found && !filtering && doing !== "tags" && app.reading.length}
-    <section class="resume" aria-labelledby="resume">
-      <h2 id="resume">{tr`Pick up where you left off`}</h2>
+    <section class="resume" aria-label={tr`Pick up where you left off`}>
       <div>
         {#each app.reading as r (r.id)}
           <a href="#/{r.id}/{r.section}{r.block && `/${r.block}`}" title={r.site ? r.title : short(r)} onclick={() => resume(r)}>

@@ -195,6 +195,7 @@
 {#snippet pin()}<svg class="pin" viewBox="0 0 12 12" role="img" aria-label={tr`Pinned`}><path d="M4 1.5h4M4.7 1.5v3.2L3 7h6L7.3 4.7V1.5M6 7v3.8" /></svg>{/snippet}
 
 <div class={["shell vault", { menu }]}>
+  <button class="toc" aria-label={menu ? tr`Hide contents` : tr`Show contents`} title={menu ? tr`Hide contents` : tr`Show contents`} aria-expanded={menu} onclick={() => (menu = !menu)}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 3.5h12M2 8h12M2 12.5h12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg></button>
   <aside>
     <header>
       <p class="book">{tr`Notes`}</p>
@@ -219,7 +220,6 @@
   </aside>
   <button class="scrim" aria-label={tr`Close contents`} onclick={() => (menu = false)}></button>
   <main>
-    <button class="contents" onclick={() => (menu = true)}>{tr`Notes`}</button>
     {#if problem}<p class="told" role="alert">{problem}</p>{/if}
     {#if gone}<p class="told" role="status">{tr`“${nameOf(gone.path)}” is in the trash.`} <button class="quiet" onclick={undo}>{tr`Undo`}</button></p>{/if}
     <Guard onfail={() => (links = [])}>

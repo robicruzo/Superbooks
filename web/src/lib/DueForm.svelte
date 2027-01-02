@@ -21,7 +21,7 @@
 
   let title = $state(was.title), kind = $state(was.kind), course = $state(key(was.course)), about = $state(was.about);
   let day = $state(dayOf(was.at)), hour = $state(was.allDay ? "" : `${two(at.getHours())}:${two(at.getMinutes())}`);
-  let covers = $state(was.covers), saving = $state(false), problem = $state("");
+  let covers = $state(was.covers), listed = $state(was.kind === "reading" || was.covers.length > 0), saving = $state(false), problem = $state("");
   const chosen = $derived(courses.find((c) => key(c) === course) ?? null);
   const ready = $derived(!!was.feed || !!title.trim() && !!day);
   const has = (book: string, chapter: string) => covers.some((c) => c.book === book && c.chapter === chapter);
@@ -54,22 +54,24 @@
   {:else}
     <input aria-label={tr`What’s due`} placeholder={tr`What’s due`} maxlength="300" bind:value={title} {@attach focus} />
   {/if}
+  {#if !was.feed}<div class="fields">
+    <label>{tr`Date`} <input type="date" required bind:value={day} /></label>
+    <label>{tr`Time (optional)`} <input type="time" bind:value={hour} /></label>
+  </div>{/if}
   <div class="fields">
     {#if !was.feed}
       <label>{tr`Course`} <select bind:value={course}><option value="">{tr`No course`}</option>{#each courses as c (key(c))}<option value={key(c)}>{courseName(c)}</option>{/each}{#if was.course && !courses.some((c) => key(c) === key(was.course))}<option value={key(was.course)}>{courseName(was.course)}</option>{/if}</select></label>
-      <label>{tr`Date`} <input type="date" required bind:value={day} /></label>
-      <label>{tr`Time (optional)`} <input type="time" bind:value={hour} /></label>
     {/if}
-    <label>{tr`Kind`} <select bind:value={kind}>{#each KINDS as [k, name] (k)}<option value={k}>{name}</option>{/each}</select></label>
+    <label>{tr`Kind`} <select bind:value={kind} onchange={() => { listed = kind === "reading" || covers.length > 0; }}>{#each KINDS as [k, name] (k)}<option value={k}>{name}</option>{/each}</select></label>
   </div>
   {#if !was.feed}<textarea class="grow" rows="2" maxlength="4000" aria-label={tr`Details`} placeholder={tr`Details (optional)`} bind:value={about}></textarea>{/if}
   {#if chosen?.books.length}
-    <fieldset><legend>{tr`What to read for it`}</legend>
+    <details bind:open={listed}><summary id="reads-{was.id}">{tr`What to read for it`}{#if covers.length}{" "}<span>{covers.length}</span>{/if}</summary><fieldset aria-labelledby="reads-{was.id}">
       {#each chosen.books as b (b.id)}
         {#if b.slides}{const c = $derived(b.chapters)}<label><input type="checkbox" checked={has(b.id, "")} onchange={(e) => cover(b.id, "", e.currentTarget.checked)} /> <span>{b.title}</span> <small>{c.every((x) => x.done === x.sections) ? tr`Finished` : tr`Slides`}</small></label>
         {:else}{#each b.chapters as c (c.id)}<label><input type="checkbox" checked={has(b.id, c.id)} onchange={(e) => cover(b.id, c.id, e.currentTarget.checked)} /> <span>{c.title}</span> <small>{c.done === c.sections ? tr`Finished` : tr`${lasting(c.minutes, true)} left`}</small></label>{/each}{/if}
       {/each}
-    </fieldset>
+    </fieldset></details>
   {/if}
   {#if problem}<p role="alert">{problem}</p>{/if}
   <div class="bar">

@@ -27,12 +27,12 @@
 <h1>{tr`Brightspace`}</h1>
 {#if all}
   {#if all.link}
-    <p>{tr`Your calendar from ${all.link.host} is updated when you open Courses.`} {ago < 1 ? tr`Updated just now.` : tr`Updated ${lasting(ago, true)} ago.`}</p>
+    <p class="how">{tr`Your calendar from ${all.link.host} is updated when you open Courses.`} {ago < 1 ? tr`Updated just now.` : tr`Updated ${lasting(ago, true)} ago.`}</p>
     {#if all.link.problem && !agenda.busy}<p role="alert">{trouble(all.link.problem)}</p>{/if}
     <p class="bar"><button class="button" disabled={agenda.busy} onclick={() => run(() => agenda.refresh())}>{agenda.busy ? tr`Updating…` : tr`Update now`}</button>
       <button class="quiet rid" disabled={agenda.busy} onclick={() => void agenda.disconnect()}>{tr`Forget the link`}</button></p>
   {:else}
-    <p>{tr`In Brightspace, open Calendar, choose Subscribe, pick all your courses, and copy the link.`}</p>
+    <p class="how">{tr`In Brightspace, open Calendar, choose Subscribe, pick all your courses, and copy the link.`}</p>
     <form class="tools" onsubmit={(e) => { e.preventDefault(); void connect(); }}>
       <input type="password" autocomplete="off" aria-label={tr`Your private calendar link`} placeholder={tr`Your private calendar link`} bind:value={link} />
       <button class="button" disabled={agenda.busy || !link.trim()}>{agenda.busy ? tr`Fetching…` : tr`Connect`}</button>

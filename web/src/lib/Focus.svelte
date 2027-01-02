@@ -37,7 +37,8 @@
   const chapter = untrack(() => app.chapterOf(section.id)!);
   const key = untrack(() => `place:${app.book!.id}:${section.id}`);
   let now = $state.raw<Step>();
-  let moves = $state(0);
+  let moves = $state(0), spoken = $state(0);      // your own steps, and the voice's
+  const early = $derived(moves + spoken < 4);
   let writing = $state(false);
   let line = $state("");
   let asked = false;      // once is enough, if it was waved away
@@ -307,6 +308,7 @@
     if (!to) return;
     if (app.clear) { now = to; return; }      // you've scrolled away; the way back is to here
     if (lineOf(now) === listener.n || same(to, now) || met(to)) return;
+    spoken++;
     show(to);
   }
   /** After a step of your own. At a picture the voice waits, so that you can look at it. */
@@ -425,7 +427,7 @@
   function turnStops() {
     if (app.stops && now?.kind === "back") move(1);
     app.set("stops", !app.stops);
-    moves = 0;    // so that the bar shows what the key does now
+    moves = spoken = 0;    // so that the bar shows what the key does now
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
@@ -463,14 +465,14 @@
   }
 
   function turnKeys() {
-    shown = !shown && (screen || moves >= 4);
+    shown = !shown && (screen || !early);
     if (!shown) moves = Math.max(moves, 4);      // by sentence, they're up for the first few steps too
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
   function turnBig() {
     app.set("big", !app.big);
-    moves = 0;
+    moves = spoken = 0;
     (document.activeElement as HTMLElement | null)?.blur();
   }
   // These can be changed in another window too.
@@ -633,7 +635,7 @@
     <p class="keys-list"><kbd>Space</kbd> {app.book!.article ? tr`move it to the archive` : closing && !done ? whole ? tr`finish the book` : tr`finish` : closing ? last ? tr`leave` : tr`go on to “${after}”` : last ? tr`finish` : length ? tr`go on to the next one, ${length}` : tr`go on to the next one`} <kbd>Esc</kbd> {tr`stop here`}{#if asks} <button onclick={turnRecall}><kbd>A</kbd> {app.recall ? app.book!.article ? tr`stop asking about articles` : tr`stop asking about sections` : app.book!.article ? tr`ask me what each article was about` : tr`ask me what each section was about`}</button>{/if}</p>
   {:else if now}
     {#if !screen}<p>{now.kind === "whole" ? "\u00a0" : now.left ? now.left === 1 ? tr`1 more sentence in this paragraph` : tr`${now.left} more sentences in this paragraph` : tr`Last sentence of this paragraph`}</p>{/if}
-    {#if screen || shown || moves < 4}<p class="keys-list"><kbd>Space</kbd> {tr`next`} <kbd>←</kbd> {tr`back`} <kbd>↑</kbd> {tr`start of the paragraph`} {@render ear()} {@render choice()} {@render aim()} {#if screen}<button onclick={redact}><kbd>R</kbd> {app.reveal === "line" ? app.redacted ? tr`show the other lines, or hold to peek` : tr`hide the other lines` : app.redacted ? tr`show the other sentences, or hold to peek` : tr`hide the other sentences`}</button>{#if app.redacted} <button onclick={turnTrail}><kbd>T</kbd> {app.trail ? tr`hide what you’ve read too` : tr`show what you’ve read`}</button>{/if} <kbd>+</kbd><kbd>-</kbd> {tr`size`}{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? tr`smaller text` : tr`bigger text`}</button>{/if} {@render help()} <kbd>Esc</kbd> {tr`leave`}</p>{/if}
+    {#if screen || shown || early}<p class="keys-list"><kbd>Space</kbd> {tr`next`} <kbd>←</kbd> {tr`back`} <kbd>↑</kbd> {tr`start of the paragraph`} {@render ear()} {@render choice()} {@render aim()} {#if screen}<button onclick={redact}><kbd>R</kbd> {app.reveal === "line" ? app.redacted ? tr`show the other lines, or hold to peek` : tr`hide the other lines` : app.redacted ? tr`show the other sentences, or hold to peek` : tr`hide the other sentences`}</button>{#if app.redacted} <button onclick={turnTrail}><kbd>T</kbd> {app.trail ? tr`hide what you’ve read too` : tr`show what you’ve read`}</button>{/if} <kbd>+</kbd><kbd>-</kbd> {tr`size`}{:else}<button onclick={turnBig}><kbd>B</kbd> {app.big ? tr`smaller text` : tr`bigger text`}</button>{/if} {@render help()} <kbd>Esc</kbd> {tr`leave`}</p>{/if}
   {/if}
 </div>
 {#if now?.slide && now.slide.of > 1 && app.endMark !== "count"}<p class={["part-of", { away: app.countRests && !stirred }]} aria-label={tr`Part ${now.slide.n} of ${now.slide.of} of this paragraph`}>{now.slide.n}/{now.slide.of}</p>{/if}

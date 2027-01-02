@@ -9,7 +9,7 @@
   import Pages from "./Pages.svelte";
   import { onPage } from "./sort";
 
-  /** Coursework, at the top of Courses: what's late, the next seven days, the exams after them, and the rest. */
+  /** Coursework, under this term's courses: what's late, the next seven days, the exams after them, and the rest. */
   const all = $derived(agenda.all), today = $derived(dayOf(agenda.now));
   const laid = $derived(all && plan(all, agenda.now));
   let edited = $state.raw<Due | null>(null), open = $state(false);
@@ -28,26 +28,28 @@
   const weekday = (day: string) => (day === today ? tr`Today` : dated(day).toLocaleDateString(locale, { weekday: "short", day: "numeric" }));
   const date = (at: number) => new Date(at).toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric" });
   const time = (at: number) => new Date(at).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
+  /** The end of the day is when most things are due, so only another time is said. */
+  const late = (at: number) => { const d = new Date(at); return d.getHours() === 23 && d.getMinutes() === 59; };
   const course = (d: Due) => d.course?.code ?? d.feed?.from.replace(/ Section \w+$/, "") ?? "";
   const away = (d: Due) => { const n = between(today, dayOf(d.at)); return n === 1 ? tr`tomorrow` : tr`in ${n} days`; };
   /** What's left of the chapters. */
   function reading(d: Due) {
     const chapters = chaptersOf(d, all!.courses), left = chapters.filter((c) => c.done < c.sections), minutes = left.reduce((n, c) => n + c.minutes, 0);
-    return { left, said: !chapters.length ? "" : !left.length ? tr`All of its reading is done` : chapters.length === 1 ? tr`${lasting(minutes, true)} left` : tr`${chapters.length - left.length} of ${chapters.length} chapters read, ${lasting(minutes, true)} left` };
+    return { left, said: !chapters.length ? "" : !left.length ? tr`All of its reading is done` : chapters.length === 1 ? "" : tr`${chapters.length - left.length} of ${chapters.length} chapters read, ${lasting(minutes, true)} left` };
   }
 </script>
 
 <svelte:window onfocus={() => void agenda.load()} />
 
 {#snippet row(d: Due, dates: boolean)}
-  {const did = $derived(isDone(d, all!.courses, agenda.now))}{const read = $derived(reading(d))}
+  {const did = $derived(isDone(d, all!.courses, agenda.now))}{const read = $derived(reading(d))}{const when = $derived([dates && date(d.at), !d.allDay && !late(d.at) && time(d.at)].filter(Boolean).join(", "))}
   <li class={["due", { did, slight: d.kind === "other" }]}>
     {#if edited?.id === d.id}<DueForm item={d} onclose={close} />{:else}
       <input type="checkbox" id="due-{d.id}" checked={did} onchange={(e) => void agenda.put({ ...d, done: e.currentTarget.checked })} />
       <div>
         <label for="due-{d.id}">{d.title}</label>
-        <small>{[course(d), dates && date(d.at), !d.allDay && time(d.at), d.kind === "exam" && !did && dayOf(d.at) > today && away(d), d.feed?.gone && tr`No longer in Brightspace`].filter(Boolean).join(", ")}</small>
-        {#if read.said && !did}<small>{read.said}{#if read.left.length}: {#each read.left.slice(0, 3) as c, i}{i ? "; " : ""}<a href="#/{c.book}/{c.next}">{c.title}</a>{/each}{#if read.left.length > 3}{" "}{tr`and ${read.left.length - 3} more`}{/if}{/if}</small>{/if}
+        <small>{#if when}<b>{when}</b>{/if}<span>{[course(d), d.kind === "exam" && !did && dayOf(d.at) > today && away(d), d.feed?.gone && tr`No longer in Brightspace`, !did && read.said].filter(Boolean).join(", ")}</span></small>
+        {#if read.left.length && !did}<ul class="toread">{#each read.left.slice(0, 3) as c (`${c.book}/${c.id}`)}<li><a href="#/{c.book}/{c.next}">{c.title}</a> <span>{tr`${lasting(c.minutes, true)} left`}</span></li>{/each}{#if read.left.length > 3}<li class="none">{tr`and ${read.left.length - 3} more`}</li>{/if}</ul>{/if}
       </div>
       <button class="quiet" aria-label={d.feed ? tr`Details of ${d.title}` : tr`Edit ${d.title}`} onclick={() => (edited = d)}>{d.feed ? tr`Details` : tr`Edit`}</button>
     {/if}
@@ -58,7 +60,7 @@
   <section class="agenda" aria-labelledby="week">
     <div class="tools">
       <h2 id="week">{tr`This week`}</h2>
-      <button class="button" onclick={() => (edited = blank(agenda.now))}>{tr`Add what’s due`}</button>
+      {#if !isNew}<button class="button" onclick={() => (edited = blank(agenda.now))}>{tr`Add what’s due`}</button>{/if}
       <a class="quiet" href="#/courses/brightspace">{tr`Brightspace`}</a>
       <a class="quiet" href="#/courses/times">{tr`Class times`}</a>
     </div>
@@ -72,7 +74,7 @@
       {#if laid.late.length}<div class="day late"><h3>{tr`Overdue`}</h3><ul>{#each laid.late as d (d.id)}{@render row(d, true)}{/each}</ul></div>{/if}
       {#each laid.days as { day, meetings, items } (day)}
         {#if day === today || items.length || meetings.length}
-          <div class="day"><h3>{weekday(day)}</h3>
+          <div class={["day", { present: day === today }]}><h3>{weekday(day)}</h3>
             <ul>
               {#each meetings as m (m.id)}<li class="meets"><span>{hours(m, locale)}</span> {m.course.code}{m.room && `, ${m.room}`}</li>{/each}
               {#each items as d (d.id)}{@render row(d, false)}{/each}
