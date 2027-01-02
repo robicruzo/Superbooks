@@ -80,7 +80,7 @@ class App {
   endMark = $state(pref("endMark"));
   countRests = $state(pref("countRests"));      // the 1/2 shows only while the mouse moves
   trail = $state(pref("trail"));      // hiding only the sentences still to come
-  contents = $state(pref("contents"));      // beside the page, in a wide window
+  contents = $state(PREFS.contents.read(sessionStorage.getItem("contents") ?? localStorage.getItem("contents")));      // beside the page, in a wide window. Each window has its own; a new one starts with the last choice made
   tint = $state(pref("tint"));      // a color behind the sentence that's read aloud
   slide = $state.raw<{ id: string; s: number; e: number } | null>(null);      // the part of a long paragraph that's on the screen
   goal = $state<Goal | null>(goal());
@@ -90,7 +90,7 @@ class App {
   from: string | null = null;      // the paragraph at the top of the page when the full screen began or ended
 
   /** Makes a choice, and keeps it for every window. */
-  set<K extends Shown>(name: K, to: Prefs[K]) { this.wear(name, to); keep(name, to); }
+  set<K extends Shown>(name: K, to: Prefs[K]) { this.wear(name, to); keep(name, to); if (name === "contents") sessionStorage.setItem("contents", to ? "on" : "off"); }
   /** Goes by a choice, made here or in another window. */
   wear<K extends Shown>(name: K, to: Prefs[K]) {
     (this as Pick<Prefs, Shown>)[name] = to;
@@ -623,6 +623,6 @@ void recover();
 addEventListener("focus", () => { void recover(); void app.look(); });
 addEventListener("stale", () => void app.look());
 // A choice was made in the other half, or in another window.
-addEventListener("storage", ({ key }) => { for (const name of changed(key)) if (name !== "speed") app.wear(name, pref(name)); });
+addEventListener("storage", ({ key }) => { for (const name of changed(key)) if (name !== "speed" && name !== "contents") app.wear(name, pref(name)); });
 addEventListener("pagehide", () => queue.left());
 addEventListener("beforeunload", (e) => { if (queue.leaving()) e.preventDefault(); });

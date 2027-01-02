@@ -358,7 +358,7 @@ The star on a cover, or beside a book's title when it's open, makes it a favorit
 
 Point at a chapter in the sidebar and click its ribbon to bookmark it. Your bookmarks are listed above the contents; click **Bookmarks** to fold the list away. They're kept in `superbooks.db`.
 
-The button with three lines, at the top left of a book, hides the sidebar with its table of contents and brings it back. So does `M`. It stays that way in every book until you change it. In a narrow window the contents open over the page.
+The button with three lines, at the top left of a book, hides the sidebar with its table of contents and brings it back. So does `M`. It stays that way in every book until you change it. Other open windows keep theirs as they are, and a new window starts with your last choice. In a narrow window the contents open over the page.
 
 The arrows at the top of the sidebar go back to the page you were on before in this book, at the place where you left it, and forward again. Point at one to see where it leads. Each book has its own, for as long as its tab is open in this window.
 
