@@ -51,6 +51,8 @@ class Agenda {
     if (problem) { this.problem = problem; await this.load(); }
     return !problem;
   }
+  /** Saves what was typed, and says what went wrong, if anything did. It's listed only once it's kept, so the form can stay until then. */
+  save(d: Due) { this.problem = ""; return this.send("PUT", `due/${d.id}`, JSON.stringify(d)); }
   put(d: Due) {
     const { items } = this.all!, at = items.findIndex((x) => x.id === d.id);
     this.all = { ...this.all!, items: at < 0 ? [...items, d] : items.with(at, d) };
@@ -62,7 +64,7 @@ class Agenda {
     this.all = { ...this.all!, items: this.all!.items.filter((x) => x.id !== d.id) };
     return this.change("DELETE", `due/${d.id}`);
   }
-  undo() { const d = this.gone!; this.gone = null; return this.put(d); }
+  async undo() { const d = this.gone!; this.gone = null; if (!await this.put(d)) this.gone ??= d; }
   putMeeting(m: Meeting) { return this.change("PUT", `meetings/${m.id}`, m); }
   dropMeeting(id: string) { return this.change("DELETE", `meetings/${id}`); }
   match(id: string, course: { code: string; term: string } | null) { return this.change("PUT", "calendar/match", { id, course }); }
@@ -75,7 +77,14 @@ class Agenda {
   /** These return what went wrong, if anything did. */
   connect(link: string) { return this.wait(() => this.send("PUT", "calendar/link", JSON.stringify({ link }))); }
   file(f: File) { return this.wait(async () => this.send("PUT", "calendar/file", await f.text())); }
-  refresh() { return this.wait(() => this.send("PUT", "calendar/refresh")); }
+  /** Brightspace can be slow, so nothing you save waits for this. */
+  refresh() {
+    return this.wait(async () => {
+      try { if (!(await fetch("/api/calendar/refresh", { method: "PUT" })).ok) throw new Error(); } catch { return FAILED(); }
+      await this.load();
+      return "";
+    });
+  }
   disconnect() { return this.change("DELETE", "calendar/link"); }
   /** When Courses is opened: what there is, then what's new, if it has been half an hour. */
   async visit() {

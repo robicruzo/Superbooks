@@ -1,15 +1,17 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { Meeting } from "../../../server/types";
-  import { dated, hours, rank } from "./agenda";
+  import { courseKey as key, courseName, rank, sameCourse } from "../../../server/course";
+  import { dated, hours } from "./agenda";
   import { agenda } from "./due.svelte";
   import { locale, tr } from "./lang";
 
   /** When each course meets. A course can have more than one, such as a lab. */
   onMount(() => void agenda.load());
   const all = $derived(agenda.all);
-  const courses = $derived([...all?.courses ?? []].sort((a, b) => rank(b.term) - rank(a.term) || a.code.localeCompare(b.code)));
-  const key = (c: { code: string; term: string }) => `${c.code}, ${c.term}`;
+  // One whose books are all gone is still a course here while it has class times.
+  const met = $derived((all?.meetings ?? []).map((m) => m.course).filter((c, i, cs) => !all!.courses.some((x) => sameCourse(x, c)) && cs.findIndex((x) => sameCourse(x, c)) === i));
+  const courses = $derived([...all?.courses ?? [], ...met].sort((a, b) => rank(b.term) - rank(a.term) || a.code.localeCompare(b.code)));
   const DAYS = [1, 2, 3, 4, 5, 6, 0].map((n) => ({ n, name: new Date(2026, 1, 1 + n).toLocaleDateString(locale, { weekday: "short" }) }));
   const date = (d: string) => dated(d).toLocaleDateString(locale, { month: "short", day: "numeric" });
 
@@ -25,7 +27,7 @@
 
 {#snippet form()}
   <form class="edit" onsubmit={(e) => { e.preventDefault(); void save(); }}>
-    <div class="fields"><label>{tr`Course`} <select bind:value={edited!.course}>{#each courses as c (key(c))}<option value={key(c)}>{key(c)}</option>{/each}</select></label>
+    <div class="fields"><label>{tr`Course`} <select bind:value={edited!.course}>{#each courses as c (key(c))}<option value={key(c)}>{courseName(c)}</option>{/each}</select></label>
       <label>{tr`Starts`} <input type="time" required bind:value={edited!.from} /></label>
       <label>{tr`Ends (optional)`} <input type="time" bind:value={edited!.to} /></label>
       <label>{tr`Room (optional)`} <input maxlength="100" bind:value={edited!.room} /></label></div>
@@ -45,7 +47,7 @@
   {#if isNew}{@render form()}{/if}
   <ul class="pairs">{#each all.meetings as m (m.id)}
     <li>{#if edited?.id === m.id}{@render form()}{:else}
-      <div><span>{key(m.course)}</span><small>{[DAYS.filter((d) => m.days.includes(d.n)).map((d) => d.name).join(", "), hours(m, locale), m.room, m.first && tr`from ${date(m.first)}`, m.last && tr`until ${date(m.last)}`].filter(Boolean).join(", ")}</small></div>
-      <button class="quiet" aria-label={tr`Edit ${key(m.course)}`} onclick={() => { edited = { ...m, course: key(m.course) }; }}>{tr`Edit`}</button>{/if}</li>
+      <div><span>{courseName(m.course)}</span><small>{[DAYS.filter((d) => m.days.includes(d.n)).map((d) => d.name).join(", "), hours(m, locale), m.room, m.first && tr`from ${date(m.first)}`, m.last && tr`until ${date(m.last)}`].filter(Boolean).join(", ")}</small></div>
+      <button class="quiet" aria-label={tr`Edit ${courseName(m.course)}`} onclick={() => { edited = { ...m, course: key(m.course) }; }}>{tr`Edit`}</button>{/if}</li>
   {/each}</ul>
 {/if}

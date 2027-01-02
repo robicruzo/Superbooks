@@ -7,43 +7,46 @@
 
 <script lang="ts">
   import { untrack } from "svelte";
-  import { rank } from "./agenda";
+  import { courseKey, courseName, rank } from "../../../server/course";
   import { agenda } from "./due.svelte";
   import { lasting, locale, tr } from "./lang";
 
   /** One thing that's due. What came from a calendar can't be rewritten here, but its kind and chapters are yours. */
-  let { item, onclose }: { item: Due; onclose: () => void } = $props();
+  let { item, onclose }: { item: Due; onclose: (id: string) => void } = $props();
   const was = untrack(() => item), two = (n: number) => String(n).padStart(2, "0"), at = new Date(was.at);
   const courses = $derived([...agenda.all!.courses].sort((a, b) => rank(b.term) - rank(a.term) || a.code.localeCompare(b.code)));
-  const key = (c: { code: string; term: string } | null) => (c ? `${c.code}, ${c.term}` : "");
+  const key = (c: Due["course"]) => (c ? courseKey(c) : ""), close = () => onclose(was.id);
   const KINDS: [DueKind, string][] = [["homework", tr`Homework`], ["reading", tr`Reading`], ["quiz", tr`Quiz`], ["exam", tr`Exam`], ["other", tr`Something else`]];
   const fresh = !agenda.all!.items.some((d) => d.id === was.id);
 
   let title = $state(was.title), kind = $state(was.kind), course = $state(key(was.course)), about = $state(was.about);
   let day = $state(dayOf(was.at)), hour = $state(was.allDay ? "" : `${two(at.getHours())}:${two(at.getMinutes())}`);
-  let covers = $state(was.covers);
+  let covers = $state(was.covers), saving = $state(false), problem = $state("");
   const chosen = $derived(courses.find((c) => key(c) === course) ?? null);
   const ready = $derived(!!was.feed || !!title.trim() && !!day);
   const has = (book: string, chapter: string) => covers.some((c) => c.book === book && c.chapter === chapter);
   const cover = (book: string, chapter: string, on: boolean) => { covers = on ? [...covers, { book, chapter }] : covers.filter((c) => c.book !== book || c.chapter !== chapter); };
 
-  function save() {
-    if (!ready) return;
+  /** The form stays, with what was typed, until it's saved. */
+  async function save() {
+    if (!ready || saving) return;
+    saving = true; problem = "";
     // A kind that's finished in its own way is asked again when that changes.
     const yours = { kind, covers: $state.snapshot(covers) };
-    void agenda.put(was.feed ? { ...was, ...yours } : { ...was, ...yours, title: title.trim(), about: about.trim(), at: new Date(`${day}T${hour || "23:59"}`).getTime(), allDay: hour ? undefined : true,
+    problem = await agenda.save(was.feed ? { ...was, ...yours } : { ...was, ...yours, title: title.trim(), about: about.trim(), at: new Date(`${day}T${hour || "23:59"}`).getTime(), allDay: hour ? undefined : true,
       course: chosen ? { code: chosen.code, term: chosen.term } : course ? was.course : null });
-    onclose();
+    saving = false;
+    if (!problem) close();
   }
   const focus = (el: HTMLElement) => el.focus();
   const escape = (el: HTMLElement) => {
-    const on = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onclose(); } };
+    const on = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
     el.addEventListener("keydown", on);
     return () => el.removeEventListener("keydown", on);
   };
 </script>
 
-<form class="edit" onsubmit={(e) => { e.preventDefault(); save(); }} {@attach escape}>
+<form class="edit" onsubmit={(e) => { e.preventDefault(); void save(); }} {@attach escape}>
   {#if was.feed}
     <p><strong>{was.title}</strong><br /><small>{[was.course?.code ?? was.feed.from, new Date(was.at).toLocaleString(locale, { weekday: "long", month: "long", day: "numeric", ...was.allDay ? {} : { hour: "numeric", minute: "2-digit" } })].filter(Boolean).join(", ")}</small></p>
     {#if was.about}<p class="about">{was.about}</p>{/if}
@@ -53,7 +56,7 @@
   {/if}
   <div class="fields">
     {#if !was.feed}
-      <label>{tr`Course`} <select bind:value={course}><option value="">{tr`No course`}</option>{#each courses as c (key(c))}<option value={key(c)}>{key(c)}</option>{/each}{#if course && !chosen}<option value={course}>{course}</option>{/if}</select></label>
+      <label>{tr`Course`} <select bind:value={course}><option value="">{tr`No course`}</option>{#each courses as c (key(c))}<option value={key(c)}>{courseName(c)}</option>{/each}{#if was.course && !courses.some((c) => key(c) === key(was.course))}<option value={key(was.course)}>{courseName(was.course)}</option>{/if}</select></label>
       <label>{tr`Date`} <input type="date" required bind:value={day} /></label>
       <label>{tr`Time (optional)`} <input type="time" bind:value={hour} /></label>
     {/if}
@@ -68,9 +71,10 @@
       {/each}
     </fieldset>
   {/if}
+  {#if problem}<p role="alert">{problem}</p>{/if}
   <div class="bar">
-    <button class="button" disabled={!ready}>{tr`Save`}</button>
-    <button type="button" class="quiet" onclick={onclose}>{tr`Cancel`}</button>
-    {#if !fresh}<button type="button" class="quiet rid far" onclick={() => { void agenda.drop(was); onclose(); }}>{tr`Delete`}</button>{/if}
+    <button class="button" disabled={!ready || saving}>{tr`Save`}</button>
+    <button type="button" class="quiet" onclick={close}>{tr`Cancel`}</button>
+    {#if !fresh}<button type="button" class="quiet rid far" onclick={() => { void agenda.drop(was); close(); }}>{tr`Delete`}</button>{/if}
   </div>
 </form>

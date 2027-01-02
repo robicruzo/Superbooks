@@ -7,6 +7,7 @@ import { define } from "./dictionary";
 import { lineText, validDraft } from "./draft";
 import { bookMarkdown, exportMarkdown, paperMarkdown, fileName, hasNotes } from "./export";
 import { Calibre } from "./calibre";
+import { sameCourse } from "./course";
 import { Coursebook } from "./due";
 import { isbnIn, lookUpBook } from "./isbn";
 import { sameBook } from "./same";
@@ -274,9 +275,8 @@ export function serve(port: number, home = defaultHome()) {
   }
   const inCourses = async () => (await Promise.all((existsSync(shelf) ? readdirSync(shelf).sort() : []).map(about))).filter((b) => !!b?.course) as Outline[];
   const coursebook = new Coursebook(home, store, inCourses);
-  const inSame = (a: Course, b: Course) => a.term === b.term && a.code.toLowerCase() === b.code.toLowerCase();
   /** A course as it's written where there is something in it already. */
-  const theirs = (all: Outline[], { code, term }: Course): Course => all.find((b) => inSame(b.course!, { code: code.trim(), term }))?.course ?? { code: code.trim(), term };
+  const theirs = (all: Outline[], { code, term }: Course): Course => all.find((b) => sameCourse(b.course!, { code: code.trim(), term }))?.course ?? { code: code.trim(), term };
   /** Which version of a deck is in its course. */
   const version = (id: string) => { try { return String(statSync(join(shelf, id, "book.json")).mtimeMs); } catch { return ""; } };
   /** A book as it is now, and not as it was when it began to be read. */
@@ -305,7 +305,7 @@ export function serve(port: number, home = defaultHome()) {
       try {
         return json({ ids: await slides.add(order, async () => {
           const all = await inCourses(), course = theirs(all, order), taken = trash.names();
-          if (order.decks.some((d) => d.replaces && !(version(d.replaces) === d.was && all.some((b) => b.slides && b.id === d.replaces && inSame(b.course!, course))))) throw new Problem("changed");
+          if (order.decks.some((d) => d.replaces && !(version(d.replaces) === d.was && all.some((b) => b.slides && b.id === d.replaces && sameCourse(b.course!, course))))) throw new Problem("changed");
           return { ...course, to: order.decks.map((d) => {
             if (d.replaces) return d.replaces;
             const stem = `slides-${`${course.code} ${d.name}`.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 80).replace(/^-|-$/g, "")}`;
@@ -558,7 +558,7 @@ export function serve(port: number, home = defaultHome()) {
     }
     if (kind === "course" && id && req.method === "GET") {
       const b = /^[\w-]+$/.test(id) ? await about(id) : null;
-      return json(b?.course ? (await inCourses()).filter((o) => inSame(o.course!, b.course!)).map(({ id, title, slides }): InCourse => ({ id, title, slides })) : []);
+      return json(b?.course ? (await inCourses()).filter((o) => sameCourse(o.course!, b.course!)).map(({ id, title, slides }): InCourse => ({ id, title, slides })) : []);
     }
     if (kind === "books" && !item && req.method === "DELETE") {
       const folders = allFolders(await summaries());

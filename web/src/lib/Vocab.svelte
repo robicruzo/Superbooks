@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tr, words as many } from "./lang";
   import { around, blank, same, sitting, today, type Word } from "../../../server/words";
+  import { flat, hasAll, wordsOf } from "../../../server/texts";
   import ImportWords from "./ImportWords.svelte";
   import Meaning from "./Meaning.svelte";
   import { paged } from "./paged.svelte";
@@ -16,10 +17,11 @@
   const bare = $derived(words.filter((w) => !w.def.trim()).length);
 
   let query = $state(""), only = $state("all");
+  const texts = $derived(new Map(words.map((w) => [w, flat([w.word, w.def, w.sentence, w.from].join("\n"))])));
   const shown = $derived.by(() => {
-    const q = query.trim().toLowerCase();
+    const q = wordsOf(query);
     return words.filter((w) => (only === "all" || only === "new" && !w.known && !w.step || only === "learning" && !w.known && w.step > 0 || only === "known" && w.known || only === "bare" && !w.def.trim())
-      && (!q || [w.word, w.def, w.sentence, w.from].some((t) => t.toLowerCase().includes(q))));
+      && hasAll(texts.get(w)!, q));
   });
 
   const at = paged(() => [page, only, query.trim()].join("\n"));

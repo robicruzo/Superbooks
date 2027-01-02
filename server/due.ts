@@ -3,9 +3,10 @@ import { chmodSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "
 import { join } from "node:path";
 import { mark } from "./address";
 import { follow, outside, read } from "./articles";
-import { entries, type Entry } from "./calendar";
+import { BIGGEST, entries, type Entry } from "./calendar";
+import { isTerm, sameCourse, termEnding, termOf } from "./course";
 import type { Outline } from "./outline";
-import { before, pace } from "./pace";
+import { left, pace } from "./pace";
 import type { Store } from "./store";
 import type { Course, Coursework, Due, DueKind, Meeting, Problem } from "./types";
 
@@ -13,9 +14,6 @@ export const KINDS: DueKind[] = ["homework", "reading", "quiz", "exam", "other"]
 /** What something seems to be, by its name. */
 export const kindOf = (title: string): DueKind => (/\b(survey|poll|evaluations?|cats)\b/i.test(title) ? "other" : /\bcorrections?\b/i.test(title) ? "homework" : /\b(exam|midterm|final)\b(?! (project|paper|report|draft))/i.test(title) ? "exam"
   : /\bquiz\b/i.test(title) ? "quiz" : /\b(read|reading|readings|annotations?)\b/i.test(title) ? "reading" : "homework");
-/** The term that a day is in, as courses name theirs. */
-export const termOf = (at: number) => { const d = new Date(at), m = d.getMonth(); return `${m < 5 ? "Spring" : m < 7 ? "Summer" : "Fall"} ${d.getFullYear()}`; };
-export const sameCourse = (a: Course | null, b: Course | null) => !!a && !!b && a.term === b.term && a.code.toLowerCase() === b.code.toLowerCase();
 
 const flat = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 /** Which course a calendar means by a name such as "Probability Section 001". Null when none fits, or more than one does. */
@@ -45,7 +43,7 @@ export function taken(had: Kept[], all: Entry[], linked: boolean, now: number): 
 }
 
 const text = (x: unknown, most: number): x is string => typeof x === "string" && x.length <= most;
-const validCourse = (c: any): c is Course | null => c === null || !!c && text(c.code, 40) && !!c.code.trim() && /^(Spring|Summer|Fall) 20\d\d$/.test(c.term);
+const validCourse = (c: any): c is Course | null => c === null || !!c && text(c.code, 40) && !!c.code.trim() && isTerm(c.term);
 const validCovers = (c: any) => Array.isArray(c) && c.length <= 200 && c.every((x) => /^[\w-]{1,200}$/.test(x?.book) && text(x.chapter, 200));
 const validTime = (at: unknown) => Number.isInteger(at) && Math.abs(at as number) < 8e15;
 const yoursIn = (b: any) => [true, false, null].includes(b?.done) && validCovers(b.covers) && KINDS.includes(b.kind);
@@ -88,7 +86,7 @@ export class Coursebook {
       const r = (await follow(url, "text/calendar", safe))?.r;
       if (!r) return "refused";
       if (!r.ok) { await r.body?.cancel(); return r.status >= 500 ? "unreachable" : "refused"; }
-      const data = await read(r);
+      const data = await read(r, BIGGEST);
       return data && entries(new TextDecoder().decode(data)) || "kind";
     } catch { return "unreachable"; }
   }
@@ -123,19 +121,21 @@ export class Coursebook {
       if (!b.slides) c.title ||= b.title.replace(`${c.code} `, "");
       const read = new Set(done(b.id)), at = last(b.id), rate = pace(all, spent.get(b.id));
       c.books.push({ id: b.id, title: b.title, ...(b.slides && { slides: true as const }), chapters: b.chapters.flatMap((ch) => {
-        const ids = ch.sections.filter((s) => !s.extra).map((s) => s.id), left = ids.filter((id) => !read.has(id));
-        const words = left.reduce((n, id) => n + (b.size.sections.get(id) ?? []).reduce((k, [, w]) => k + w, 0) - (id === at?.section ? before(b.size, id, at.block) : 0), 0);
-        return ids.length ? [{ id: ch.id, title: [ch.label, ch.title].filter(Boolean).join(": "), sections: ids.length, done: ids.length - left.length, next: left[0] ?? ids[0]!, minutes: words / rate }] : [];
+        const ids = ch.sections.filter((s) => !s.extra).map((s) => s.id), unread = ids.filter((id) => !read.has(id));
+        return ids.length ? [{ id: ch.id, title: [ch.label, ch.title].filter(Boolean).join(": "), sections: ids.length, done: ids.length - unread.length, next: unread[0] ?? ids[0]!, minutes: left(b.size, read, at?.section, at?.block, ids) / rate }] : [];
       }) });
     }
     const chosen = new Map(this.store.coursework<{ id: string; course: Course | null }>("match").map((m) => [m.id, m.course])), names = new Map<string, Coursework["names"][number]>();
-    const items = this.store.coursework<Kept>("due").map((d): Due => {
+    const kept = this.store.coursework<Kept>("due"), called = (d: Kept) => `${termOf(d.at)}: ${d.feed!.from}`;
+    // A name with anything due later in the term is that term's own.
+    const own = new Set(kept.filter((d) => d.feed && !termEnding(d.at)).map(called));
+    const items = kept.map((d): Due => {
       if (!d.feed) return { ...d, course: d.course ?? null };
-      const term = termOf(d.at), id = `${term}: ${d.feed.from}`;
+      const { from } = d.feed, term = termOf(d.at), id = called(d);
       let n = names.get(id);
       if (!n) {
-        const code = chosen.has(id) ? null : courseFor(d.feed.from, courses.filter((c) => c.term === term));
-        names.set(id, n = { id, name: d.feed.from, term, course: chosen.has(id) ? chosen.get(id)! : code ? { code, term } : null });
+        const fits = (term: string | null): Course | null => { const code = term && courseFor(from, courses.filter((c) => c.term === term)); return code ? { code, term: term! } : null; };
+        names.set(id, n = { id, name: from, term, course: chosen.has(id) ? chosen.get(id)! : fits(term) ?? (own.has(id) ? null : fits(termEnding(d.at))) });
       }
       return { ...d, course: n.course };
     });

@@ -204,7 +204,7 @@ The top of **Courses** is your week: what's overdue, then seven days from today 
 - **Brightspace** brings in your deadlines. Paste your private calendar link once (in Brightspace: **Calendar**, then **Subscribe**), and they're updated when you open Courses, at most every half hour, or when you choose **Update now**. Or add a calendar file (`.ics`) whenever you like. Dates your instructors move are moved here too, and your ticks and chapters stay.
 - The link works like a password. It's kept in `~/.superbooks/calendar.json`, which only you can read, and is used only to fetch the calendar. **Forget the link** deletes it and keeps the deadlines. To make the old link useless, get a new one in Brightspace.
 - What's already past when it comes goes under **Done**. When something becomes available, or stops being, is left out, and surveys are shown quietly.
-- Courses are matched by name. If one is wrong, choose the right one under **Brightspace**.
+- Courses are matched by name. What's due in the first three weeks of a term can belong to a course from the term before, as with a Fall paper due in January. If one is wrong, choose the right one under **Brightspace**.
 - **Add what's due** is for what Brightspace doesn't have. You can edit those freely. Of what came from Brightspace, you choose the kind and the chapters.
 - Under **Details** or **Edit**, tick the chapters or decks to read for it. You then see how many are left and how long they'll take. A **Reading** is done once its chapters are, and a quiz or an exam once it's over, unless you tick or untick it yourself.
 - **Class times** holds when and where each course meets, since calendars from Brightspace don't say.

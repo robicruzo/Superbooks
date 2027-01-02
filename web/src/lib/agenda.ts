@@ -1,3 +1,4 @@
+import { span } from "../../../server/course";
 import type { CourseBook, Coursework, Due, Meeting } from "../../../server/types";
 
 /** A day, as "2027-01-05", on this computer's clock. */
@@ -6,9 +7,6 @@ export const dayOf = (at: number | Date) => { const d = new Date(at), two = (n: 
 export const dated = (day: string) => new Date(`${day}T12:00`);
 export const plus = (day: string, n: number) => { const d = dated(day); d.setDate(d.getDate() + n); return dayOf(d); };
 export const between = (from: string, to: string) => Math.round((dated(to).getTime() - dated(from).getTime()) / 864e5);
-
-/** Puts terms in order of time. */
-export const rank = (term: string) => Number(term.split(" ")[1]) * 10 + ["Spring", "Summer", "Fall"].indexOf(term.split(" ")[0]!);
 
 export type Linked = CourseBook["chapters"][number] & { book: string };
 /** The chapters something covers, as far as they're still there. A deck counts as one. */
@@ -29,11 +27,10 @@ export function isDone(d: Due, courses: Coursework["courses"], now: number): boo
   return all.length > 0 && all.every((c) => c.done === c.sections);
 }
 
-const RANGE: Record<string, [string, string]> = { Spring: ["01-01", "05-31"], Summer: ["06-01", "07-31"], Fall: ["08-01", "12-31"] };
 /** The classes on a day, the earliest first. */
 export function meets(all: Meeting[], day: string): Meeting[] {
   return all.filter((m) => {
-    const [season, year] = m.course.term.split(" ") as [string, string], [first, last] = RANGE[season]!.map((d) => `${year}-${d}`) as [string, string];
+    const [first, last] = span(m.course.term);
     return day >= (m.first || first) && day <= (m.last || last) && m.days.includes(dated(day).getDay());
   }).sort((a, b) => a.from.localeCompare(b.from));
 }

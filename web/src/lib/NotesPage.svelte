@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import { address, goodName } from "../../../server/address";
+  import { flat, hasAll, wordsOf } from "../../../server/texts";
   import type { Backlink, Passage } from "../../../server/types";
   import { tr } from "./lang";
   import Guard from "./Guard.svelte";
@@ -83,8 +84,9 @@
     return () => { clearTimeout(wait); stop.abort(); };
   });
   const found = $derived.by(() => {
-    if (!q) return [];
-    const names = (mine.all?.notes ?? []).filter((n) => n.toLowerCase().includes(q)), text = new Map(within.map((w) => [w.to, w]));
+    const words = wordsOf(q);
+    if (!words.length) return [];
+    const names = (mine.all?.notes ?? []).filter((n) => hasAll(flat(n), words)), text = new Map(within.map((w) => [w.to, w]));
     return [...names.map((n) => ({ to: address(n), name: nameOf(n), up: folderOf(n), text: text.get(address(n))?.text })),
       ...within.filter((w) => !names.some((n) => address(n) === w.to)).map((w) => { const p = decodeURIComponent(w.to.slice(8)); return { to: w.to, name: nameOf(p), up: folderOf(p), text: w.text }; })];
   });

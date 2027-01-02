@@ -3,7 +3,8 @@ import { afterAll, expect, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { entries } from "../server/calendar";
+import { BIGGEST, entries } from "../server/calendar";
+import { rank, sameCourse, span, termEnding, termOf } from "../server/course";
 import { courseFor, kindOf, taken } from "../server/due";
 import { serve } from "../server/index";
 import type { Coursework } from "../server/types";
@@ -35,6 +36,25 @@ test("something else, or half a calendar, isn't one", () => {
   expect(entries("<html>Sign in</html>")).toBeNull();
   expect(entries(calendar(event("1", "A", "20260701T120000Z")).slice(0, -20))).toBeNull();
   expect(entries(calendar())).toEqual([]);
+});
+test("a description made to be slow isn't, and one that's too big isn't read", () => {
+  const big = (s: string) => calendar(event("1", "A", "20260701T120000Z", `DESCRIPTION:${s.repeat(300_000 / s.length)}\r\n`));
+  const began = performance.now();
+  for (const s of ["<a", "<li ", "<br ", "<script>", "<", "\\n", "&a", " - https://"]) expect(entries(big(s))).toHaveLength(1);
+  expect(performance.now() - began).toBeLessThan(1000);
+  // Not one long thing, but many that are as long as they can be.
+  const many = performance.now();
+  expect(entries(calendar(...Array.from({ length: 90 }, (_, i) => event(String(i), "A", "20260701T120000Z", `DESCRIPTION:${"<a".repeat(10_000)}\r\n`))))).toHaveLength(90);
+  expect(performance.now() - many).toBeLessThan(1000);
+  expect(entries(calendar(event("1", "A", "20260701T120000Z", `DESCRIPTION:${"a".repeat(BIGGEST)}\r\n`)))).toBeNull();
+});
+test("terms, and the one that's ending", () => {
+  const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12).getTime();
+  expect([at(2027, 5, 31), at(2027, 6, 1), at(2027, 7, 31), at(2027, 8, 1), at(2027, 12, 31)].map(termOf)).toEqual(["Spring 2027", "Summer 2027", "Summer 2027", "Fall 2027", "Fall 2027"]);
+  expect([at(2027, 1, 4), at(2027, 1, 21), at(2027, 1, 22), at(2027, 6, 3), at(2027, 8, 2), at(2027, 10, 1)].map(termEnding)).toEqual(["Fall 2026", "Fall 2026", null, "Spring 2027", "Summer 2027", null]);
+  expect(span("Fall 2026")).toEqual(["2026-08-01", "2026-12-31"]);
+  expect(["Spring 2027", "Fall 2026", "Summer 2026"].sort((a, b) => rank(a) - rank(b))).toEqual(["Summer 2026", "Fall 2026", "Spring 2027"]);
+  expect(sameCourse({ code: "port 1", term: "Fall 2026" }, { code: "PORT 1", term: "Fall 2026" })).toBe(true);
 });
 test("finds the course that's meant, or none", () => {
   const all = [{ code: "ST 7", title: "Statistical Programming in R and Python" }, { code: "ST 8", title: "Statistical Methods" }, { code: "MATH 84", title: "Probability" }];
@@ -95,6 +115,17 @@ test("a file's items find their course, and only what's yours can be changed", a
   expect(after).toMatchObject({ title: "Homework 1", at: d!.at, done: true });
   expect((await send("calendar/match", { id: said.names[0]!.id, course: null })).said.items[0]!.course).toBeNull();
   expect((await send("calendar/file", "hello")).said.problem).toBe("kind");
+});
+test("what's due in January can be for a course from the fall", async () => {
+  const add = (id: string, code: string, title: string) => { mkdirSync(join(home, "books", id)); writeFileSync(join(home, "books", id, "book.json"), JSON.stringify({ id, title: `${code} ${title}`, author: "A", edition: "", pageOffset: 0, answers: {}, answersIntro: [], chapters: [], course: { code, term: "Fall 2031" } })); };
+  add("quays", "PORT 301", "Quays"); add("ropes", "PORT 302", "Ropes");
+  const due = (uid: string, where: string, at: string) => event(uid, `Essay ${uid}`, at).replace("Ports and Harbors", where);
+  const { said } = await send("calendar/file", calendar(due("71", "Quays", "20320104T200000Z"), due("72", "Ropes", "20320104T200000Z"), due("73", "Ropes", "20320305T200000Z")));
+  const of = (n: string, all = said) => all.items.find((d) => d.title === `Essay ${n}`)!.course;
+  expect(of("71")).toEqual({ code: "PORT 301", term: "Fall 2031" });
+  expect([of("72"), of("73")]).toEqual([null, null]);      // it goes on into March, so it's another course
+  const name = said.names.find((n) => n.name.startsWith("Ropes"))!;
+  expect(of("72", (await send("calendar/match", { id: name.id, course: { code: "PORT 302", term: "Fall 2031" } })).said)).toEqual({ code: "PORT 302", term: "Fall 2031" });
 });
 test("when classes meet", async () => {
   const m = { course: { code: "PORT 101", term }, days: [4, 2, 2], from: "18:15", to: "", room: "Dock 2", first: "", last: "" };

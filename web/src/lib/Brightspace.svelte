@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { rank } from "./agenda";
+  import { courseKey as key, courseName, rank, sameCourse } from "../../../server/course";
   import { agenda, trouble } from "./due.svelte";
   import { lasting, tr } from "./lang";
 
@@ -19,7 +19,8 @@
     told = n > 0 ? (n === 1 ? tr`1 deadline added.` : tr`${n} deadlines added.`) : tr`Everything is up to date.`;
   }
   async function connect() { await run(() => agenda.connect(link)); if (!problem) link = ""; }
-  const key = (c: { code: string; term: string }) => `${c.code}, ${c.term}`;
+  /** Every course, those of a term first. */
+  const from = (term: string) => [...all!.courses].sort((a, b) => Number(b.term === term) - Number(a.term === term) || rank(b.term) - rank(a.term) || a.code.localeCompare(b.code));
 </script>
 
 <a class="up" href="#/courses">{tr`Courses`}</a>
@@ -47,7 +48,7 @@
     <ul class="pairs">{#each [...all.names].sort((a, b) => rank(b.term) - rank(a.term) || a.name.localeCompare(b.name)) as n (n.id)}
       <li><label><span>{n.name} <small>{n.term}</small></span>
         <select value={n.course ? key(n.course) : ""} onchange={(e) => { const c = all.courses.find((c) => key(c) === e.currentTarget.value); void agenda.match(n.id, c ? { code: c.code, term: c.term } : null); }}>
-          <option value="">{tr`None of them`}</option>{#each all.courses.filter((c) => c.term === n.term) as c (key(c))}<option value={key(c)}>{c.code} {c.title}</option>{/each}</select></label></li>
+          <option value="">{tr`None of them`}</option>{#each from(n.term) as c (key(c))}<option value={key(c)}>{c.code} {c.title}{c.term === n.term ? "" : ` (${c.term})`}</option>{/each}{#if n.course && !all.courses.some((c) => sameCourse(c, n.course))}<option value={key(n.course)}>{courseName(n.course)}</option>{/if}</select></label></li>
     {/each}</ul>
   {/if}
 {/if}

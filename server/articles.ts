@@ -34,10 +34,10 @@ export const outside = (url: URL | null): url is URL => {
   return !!url && /^https?:$/.test(url.protocol) && host.includes(".") && !/^(127|10|0|169\.254|192\.168|172\.(1[6-9]|2\d|3[01]))\.|\.(local|localhost|internal)$/.test(host);
 };
 /** The whole answer, or null when it's too big. */
-export async function read(r: Response): Promise<Uint8Array | null> {
+export async function read(r: Response, most = BIGGEST): Promise<Uint8Array | null> {
   const parts: Uint8Array[] = [];
   let size = 0;
-  for await (const part of r.body ?? []) { if ((size += part.byteLength) > BIGGEST) return null; parts.push(part); }
+  for await (const part of r.body ?? []) { if ((size += part.byteLength) > most) return null; parts.push(part); }
   return Buffer.concat(parts);
 }
 

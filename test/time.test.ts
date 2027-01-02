@@ -52,6 +52,7 @@ test("counts what's left, without footnotes and the index", () => {
   expect(size(b).words - two).toBe(400);
   expect(before(b, "a.1", "a.1.2")).toBe(100);
   expect(left(b, new Set(), "a.1", "a.1.2")).toBe(size(b).words - 100);
+  expect(left(b, new Set(), null, null, ["a.1"]) + left(b, new Set(["a.1"]))).toBe(size(b).words);
   expect([lasting(0.2), lasting(59.7), lasting(383, true), lasting(383), brief(70)]).toEqual(["under a minute", "1 h", "6 h 25 min", "6 h 23 min", "1 min 10 s"]);
 });
 

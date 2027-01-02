@@ -14,6 +14,7 @@
   const laid = $derived(all && plan(all, agenda.now));
   let edited = $state.raw<Due | null>(null), open = $state(false);
   const isNew = $derived(!!edited && !all?.items.some((d) => d.id === edited!.id));
+  const close = (id: string) => { if (edited?.id === id) edited = null; };
   const later = paged(() => "later"), done = paged(() => "done");
   const ahead = $derived(onPage([], laid?.later ?? [], later.page)), over = $derived(onPage([], laid?.done ?? [], done.page));
   const empty = $derived(!!all && !all.items.some((d) => !d.hidden) && !all.meetings.length);
@@ -41,7 +42,7 @@
 {#snippet row(d: Due, dates: boolean)}
   {const did = $derived(isDone(d, all!.courses, agenda.now))}{const read = $derived(reading(d))}
   <li class={["due", { did, slight: d.kind === "other" }]}>
-    {#if edited?.id === d.id}<DueForm item={d} onclose={() => (edited = null)} />{:else}
+    {#if edited?.id === d.id}<DueForm item={d} onclose={close} />{:else}
       <input type="checkbox" id="due-{d.id}" checked={did} onchange={(e) => void agenda.put({ ...d, done: e.currentTarget.checked })} />
       <div>
         <label for="due-{d.id}">{d.title}</label>
@@ -64,7 +65,7 @@
     {#if agenda.problem}<p role="alert">{agenda.problem}</p>{/if}
     {#if all.link?.problem && !agenda.busy}<p class="none" role="status">{tr`Your Brightspace calendar wasn’t updated.`} {trouble(all.link.problem)}</p>{/if}
     {#if agenda.gone}<p class="none" role="status">{tr`Deleted “${agenda.gone.title}”.`} <button class="quiet" onclick={() => void agenda.undo()}>{tr`Undo`}</button></p>{/if}
-    {#if isNew}<DueForm item={edited!} onclose={() => (edited = null)} />{/if}
+    {#if isNew}<DueForm item={edited!} onclose={close} />{/if}
     {#if empty}
       {#if !isNew}<p class="none">{tr`Nothing here yet. Bring in your deadlines from Brightspace, or add them yourself.`}</p>{/if}
     {:else}
