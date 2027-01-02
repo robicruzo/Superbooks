@@ -10,12 +10,13 @@
   import Definition from "./Definition.svelte";
   import Focus from "./Focus.svelte";
   import Inline from "./Inline.svelte";
+  import Mentions from "./Mentions.svelte";
   import { askable, draftKey, heading, withAnswer } from "./recall";
   import { apart, app, COLORS, go } from "./state.svelte";
   import { tabs } from "./tabs.svelte";
   import { script } from "../../../server/listen";
   import { listener } from "./listen.svelte";
-  import { caret, credits, nodes, picture, selectedSpans } from "./text";
+  import { caret, credits, nodes, picture, selectedSpans, within } from "./text";
 
   let { section, block }: { section: Section; block?: string } = $props();
   const chapter = $derived(app.chapterOf(section.id)!);
@@ -38,6 +39,7 @@
   let picked = $state<{ spans: Span[]; x: number; y: number } | null>(null);
   let saying = $state<{ form: string; line: string; x: number; y: number } | null>(null);
   let adding = $state<{ form: string; sentence: string; at: string; x: number; y: number } | null>(null);
+  let asked = $state<{ form: string; loose: boolean; at: { section: string; b: string }; x: number; y: number } | null>(null);      // where a word came up before
   const word = $derived(picked && picture(article, picked.spans));
   let spot = $state<{ x: number; y: number } | null>(null);
   let tops = $state<Record<string, number>>({});
@@ -97,7 +99,7 @@
     const spans = app.preview ? null : selectedSpans(article);
     if (!spans) { picked = null; return; }
     const rects = getSelection()!.getRangeAt(0).getClientRects();
-    app.editing = adding = saying = null;
+    app.editing = adding = saying = asked = null;
     picked = { spans, ...at(rects[rects.length - 1] ?? getSelection()!.getRangeAt(0).getBoundingClientRect()) };
   }
 
@@ -109,7 +111,7 @@
     pick();
     if (picked) listener.hold();
   }
-  $effect(() => { if (listener.held && !picked && !adding && !saying && !app.editing && !app.footnote) untrack(() => { getSelection()?.removeAllRanges(); listener.release(); }); });
+  $effect(() => { if (listener.held && !picked && !adding && !saying && !asked && !app.editing && !app.footnote) untrack(() => { getSelection()?.removeAllRanges(); listener.release(); }); });
 
   function highlight(color: string, withNote = false) {
     if (!picked) return;
@@ -129,6 +131,13 @@
   function sayWord() {
     const { b, s } = picked!.spans[0]!;
     saying = { form: word!.form, line: script(app.book!, section.id).find((l) => l.b === b && l.s <= s && s < l.e)?.say ?? "", x: picked!.x, y: picked!.y };
+    getSelection()?.removeAllRanges();
+    picked = null;
+  }
+
+  function askWord() {
+    const { form, sentence } = word!;
+    asked = { form, loose: sentence.replace(/^[^\p{L}]+/u, "").startsWith(form), at: { section: section.id, b: picked!.spans[0]!.b }, x: picked!.x, y: picked!.y };
     getSelection()?.removeAllRanges();
     picked = null;
   }
@@ -162,7 +171,7 @@
 
   function away(e: PointerEvent) {
     const on = e.target as HTMLElement;
-    if (!on.closest(".pop, [data-h], .margin")) app.editing = adding = null;
+    if (!on.closest(".pop, [data-h], .margin")) app.editing = adding = asked = null;
     if (!on.closest(".pop, .player")) saying = null;
   }
 
@@ -216,7 +225,7 @@
   }
 </script>
 
-<svelte:window onpointerdown={away} onkeydown={(e) => { if (e.key === "Escape" && (editing || picked || adding || saying)) { app.editing = picked = adding = saying = null; e.stopImmediatePropagation(); } }} />
+<svelte:window onpointerdown={away} onkeydown={(e) => { if (e.key === "Escape" && (editing || picked || adding || saying || asked)) { app.editing = picked = adding = saying = asked = null; e.stopImmediatePropagation(); } }} />
 <svelte:document onselectionchange={() => { if (getSelection()?.isCollapsed) picked = null; }} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -275,14 +284,17 @@
   </div>
 
   {#if picked}
-    <div class="pop bar" role="toolbar" aria-label={tr`Highlight`} style:left="{picked.x}px" style:top="{picked.y}px">
+    <div class="pop bar" role="toolbar" aria-label={tr`Highlight`} style:left="{picked.x}px" style:top="{picked.y}px" {@attach (el) => { void picked; within(el); }}>
       {#each COLORS as c}<button class="swatch {c}" aria-label={tr`Highlight in ${named(c)}`} title={tr`Highlight in ${named(c)}`} onpointerdown={(e) => e.preventDefault()} onclick={() => highlight(c)}></button>{/each}
       <button class="quiet" onpointerdown={(e) => e.preventDefault()} onclick={() => highlight("yellow", true)}>{tr`Add note`}</button>
       {#if word}<button class="quiet" aria-keyshortcuts={listener.held ? "v" : undefined} onpointerdown={(e) => e.preventDefault()} onclick={addWord}>{#if listener.held}<kbd>V</kbd> {/if}{tr`Add to vocab`}</button>{/if}
+      {#if word}<button class="quiet" aria-keyshortcuts={listener.held ? "e" : undefined} onpointerdown={(e) => e.preventDefault()} onclick={askWord}>{#if listener.held}<kbd>E</kbd> {/if}{tr`Earlier mentions`}</button>{/if}
       {#if word && listener.can(section.id)}<button class="quiet" aria-keyshortcuts={listener.held ? "s" : undefined} onpointerdown={(e) => e.preventDefault()} onclick={sayWord}>{#if listener.held}<kbd>S</kbd> {/if}{tr`Fix how it sounds`}</button>{/if}
     </div>
   {:else if adding}
     <AddWord {...adding} onclose={() => (adding = null)} />
+  {:else if asked}
+    <Mentions {...asked} onclose={() => (asked = null)} />
   {:else if saying}
     <SayWord {...saying} onclose={() => (saying = null)} />
   {:else if editing && spot}

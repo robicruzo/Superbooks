@@ -1055,6 +1055,16 @@ textarea::placeholder { color: var(--soft); }
 .senses [aria-pressed="true"] { border-color: var(--plum); background: color-mix(in srgb, var(--plum) 9%, transparent); }
 .senses small { display: block; color: var(--soft); font-size: 14px; }
 .pop.word-pop { width: 380px; padding: 12px; }
+.pop.mentions-pop { width: min(460px, calc(100vw - 24px)); max-height: 60vh; overflow-y: auto; padding: 14px 16px; outline: 0; }
+.mentions-pop p { margin: 0; }
+.mentions-pop .head strong { font: 600 20px/1.3 var(--serif); }
+.mentions-pop .head span { margin-left: 6px; color: var(--soft); }
+.mentions-pop ol { margin: 8px 0 0; padding: 0; list-style: none; }
+.mentions-pop li { margin: 0; }
+.mentions-pop li > * { display: block; margin: 0 -8px; padding: 8px; border-radius: 6px; color: var(--ink); text-decoration: none; }
+.mentions-pop a:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.mentions-pop small { display: block; color: var(--soft); font-size: 14px; }
+.mentions-pop b { font-weight: 600; }
 article .word-pop p { margin: 0 0 8px; }
 .word-pop input { display: block; width: 100%; margin-bottom: 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); color: var(--ink); font: 16px/1.4 var(--serif); }
 .pop.word-pop .bar .hear { margin: 0; }

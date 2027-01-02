@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import type { Section } from "../server/types";
+import type { Book, Section } from "../server/types";
 import { NOTE, portions, rows, sentences } from "../server/sentences";
-import { HEADING_REF, INDEX_REF, pieces, PLACE_REF, texts } from "../web/src/lib/text";
+import { HEADING_REF, INDEX_REF, mentions, pieces, PLACE_REF, texts } from "../web/src/lib/text";
 
 const links = (text: string, re: RegExp) => pieces("x", [[text, ""]], [], re).filter((p) => p.ref).map((p) => p.ref);
 
@@ -62,4 +62,29 @@ test("finds where a paragraph's lines begin", () => {
   expect(rows([at(0, 0, 0), at(1, 10, 0), at(2, 20, -4, 10), at(4, 30, 6), at(6, 0, 30), at(7, 10, 30)], 0, 9)).toEqual([[0, 6], [6, 9]]);
   expect(rows([at(50, 0, 0), at(51, 10, 0)], 48, 60)).toEqual([[48, 60]]);
   expect(rows([], 0, 5)).toEqual([]);
+});
+
+const told = (...sections: (string | [string, string][])[][]) => ({ chapters: [{ id: "c1", label: "", title: "One", sections: sections.map((ps, i) => ({ id: `c1.${i + 1}`, title: `Part ${i + 1}`, page: 1,
+  blocks: ps.map((p, j) => ({ t: "p", id: `c1.${i + 1}.${j + 1}`, page: 1, r: typeof p === "string" ? [[p, ""]] : p })) })) }] }) as unknown as Book;
+const met = (book: Book, form: string, b: string, loose = false) => mentions(book, form, { section: b.split(".").slice(0, 2).join("."), b }, loose).list.map((m) => m.block);
+
+test("finds where a name came up before, and never what's ahead", () => {
+  const book = told(["Will Hardy came. He will stay.", "He will go.", "Hardy’s dog, and the HARDY house."], ["Hardyng left.", "Here is Hardy.", "Hardy dies."], ["Hardy again."]);
+  expect(met(book, "Hardy", "c1.2.2")).toEqual(["c1.1.1", "c1.1.3"]);
+  expect(met(book, "Hardy’s", "c1.3.1")).toEqual(["c1.1.1", "c1.2.3", "c1.2.2", "c1.1.3"]);      // the first, then the latest
+  expect(met(book, "Hardy", "c1.1.1")).toEqual([]);
+  expect(met(book, "Will", "c1.3.1")).toEqual(["c1.1.1"]);
+  expect(met(book, "Will", "c1.3.1", true)).toEqual(["c1.1.1", "c1.1.2"]);
+  expect(met(book, "Hardy", "c1.2.epigraph")).toEqual(["c1.1.1", "c1.1.3"]);      // from a place that isn't in the text, the whole section is left out
+});
+
+test("shows the sentence, without the numbers of its notes, and skips the index", () => {
+  const book = told([[["Rain fell. The old", ""], [" ledger", "i"], [".", ""], ["12", "sup"], [" Nobody read it.", ""]]], ["ledger, 4"], ["The ledger (C++)."]);
+  (book.chapters[0]!.sections[1] as Section).extra = 1;
+  const { list: [m], total } = mentions(book, "ledger", { section: "c1.3", b: "c1.3.1" });
+  expect([total, m!.before, m!.match, m!.after, m!.where]).toEqual([1, "The old ", "ledger", ".", "One, Part 1"]);
+  expect(met(book, "ledger (C++", "c1.3.1")).toEqual([]);
+  const many = mentions(told(Array.from({ length: 50 }, () => "A clock."), ["The clock."]), "clock", { section: "c1.2", b: "c1.2.1" });
+  expect([many.total, many.list.length, many.list[0]!.block, many.list[1]!.block]).toEqual([50, 30, "c1.1.1", "c1.1.50"]);
+  expect(met(told(["ወደ አክሱም ሄደ።", "የአክሱም ሐውልት።"], ["አክሱም"]), "አክሱም", "c1.2.1")).toEqual(["c1.1.1", "c1.1.2"]);
 });

@@ -1,6 +1,7 @@
 import { lang, tr } from "./lang";
 import { alike, every, plain, texts } from "../../../server/texts";
-import type { Book, Highlight, Run, Span } from "../../../server/types";
+import type { Book, Chapter, Highlight, Run, Section, Span } from "../../../server/types";
+import { masked as unnumbered } from "../../../server/listen";
 import { NOTE, rows, sentences, type Spot } from "../../../server/sentences";
 
 export { plain, texts };
@@ -135,19 +136,30 @@ export function lines(el: HTMLElement, from: number, to: number): [number, numbe
   return rows(spots, from, to);
 }
 
+/** Moves a box that's wider than the space beside its word, so that none of it is off the window. */
+export function within(el: HTMLElement) {
+  el.style.marginLeft = "";
+  const { left, right, width } = el.getBoundingClientRect(), by = Math.max(12 - left, Math.min(0, innerWidth - 12 - right));
+  if (by) el.style.marginLeft = `${by * (el.offsetWidth / width)}px`;
+}
+
+const tidy = (s: string) => s.replaceAll(NOTE, "").replace(/\s+/g, " ");
+/** The sentence around part of a text, as what's before it, the part, and what's after. From a very long sentence, only what's near. */
+function around(text: string, from: number, to: number, near = 200): [string, string, string] {
+  const [s, e] = sentences(text).find(([, e]) => e > from) ?? [0, text.length], long = e - s > near * 2 + 20;
+  let before = text.slice(s, from), after = text.slice(to, Math.max(e, to));
+  if (long && from - s > near) before = `…${text.slice(from - near, from).replace(/^\S*\s/, "")}`;
+  if (long && e - to > near) after = `${text.slice(to, to + near).replace(/\s\S*$/, "")}…`;
+  return [before, text.slice(from, to), after];
+}
+
 /** A selected word or short phrase, with the sentence it's in. Null for anything longer. */
 export function picture(root: HTMLElement, spans: Span[]): { form: string; sentence: string } | null {
   const [span] = spans, form = span!.q.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "");
   if (spans.length > 1 || !form || form.length > 60 || form.split(/\s+/).length > 4) return null;
   const el = root.querySelector<HTMLElement>(`[data-b="${CSS.escape(span!.b)}"]`);
   if (!el) return null;
-  const text = masked(el), [s, e] = sentences(text).find(([, e]) => e > span!.s) ?? [0, text.length];
-  // From a very long sentence, the part around the word.
-  const long = e - s > 420, from = long ? Math.max(s, span!.s - 200) : s, to = long ? Math.min(e, span!.e + 200) : e;
-  let part = text.slice(from, to);
-  if (from > s) part = `…${part.replace(/^\S*\s/, "")}`;
-  if (to < e) part = `${part.replace(/\s\S*$/, "")}…`;
-  return { form, sentence: part.replaceAll(NOTE, "").replace(/\s+/g, " ").trim() };
+  return { form, sentence: tidy(around(masked(el), span!.s, span!.e).join("")).trim() };
 }
 
 /** "The Economist, December 24, 2026, 6 min" */
@@ -161,6 +173,31 @@ const fold = (s: string) => alike(s).toLowerCase().replace(/[’‘]/g, "'").rep
 export const searchable = (query: string) => query.trim().length > 1 || /[^\x00-\x7f]/.test(query.trim());
 
 export interface Hit { section: string; block: string; where: string; kind: "book" | "note" | "answer"; before: string; match: string; after: string }
+
+const placed = (book: Book, c: Chapter, s: Section) => book.slides ? s.title : `${c.label || c.title}${s.title !== c.title ? `, ${s.title}` : ""}`;
+
+export interface Mention { section: string; block: string; where: string; before: string; match: string; after: string }
+
+/** Where a name or term came up before a paragraph: the first time, then the latest ones. Nothing from that paragraph on is looked at.
+ *  With a capital, only with one ("Will", not "will"), unless it's "loose": it began its sentence, where everything has one. */
+export function mentions(book: Book, form: string, at: { section: string; b: string }, loose = false, max = 30): { list: Mention[]; total: number } {
+  const name = fold(form.normalize("NFC")).replace(/'s$/, ""), strict = !loose && /^\p{Lu}/u.test(form);
+  const words = name.split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
+  // Amharic puts "of", "in" and the like onto the word itself.
+  const re = new RegExp(/\p{Script=Ethiopic}/u.test(name) ? words : `(?<![\\p{L}\\p{M}\\p{N}])${words}(?:'?s|')?(?![\\p{L}\\p{M}\\p{N}])`, "gu");
+  const all: Mention[] = [];
+  look: for (const c of book.chapters) for (const s of c.sections) {
+    const here = s.id === at.section, told = s.extra ? [] : texts(s, unnumbered);
+    for (const [block, text] of here ? told.slice(0, Math.max(0, told.findIndex(([b]) => b === at.b))) : told) {
+      const hit = [...fold(text).matchAll(re)].find((m) => !strict || /\p{Lu}/u.test(text[m.index]!));
+      if (!hit) continue;
+      const [before, match, after] = around(text, hit.index, hit.index + hit[0].length, 130).map(tidy) as [string, string, string];
+      all.push({ section: s.id, block, where: placed(book, c, s), before: before.trimStart(), match, after: after.trimEnd() });
+    }
+    if (here) break look;
+  }
+  return { list: all.length > max ? [all[0]!, ...all.slice(1 - max).reverse()] : [...all.slice(0, 1), ...all.slice(1).reverse()], total: all.length };
+}
 
 export function search(book: Book, saved: { highlights: Highlight[]; notes: Record<string, string>; answers: Record<string, string> }, query: string, max = 80): { hits: Hit[]; total: number } {
   const q = fold(query.trim().normalize("NFC"));
@@ -189,7 +226,7 @@ export function search(book: Book, saved: { highlights: Highlight[]; notes: Reco
     }
   }
   for (const c of book.chapters) for (const s of c.sections) {
-    const where = book.slides ? s.title : `${c.label || c.title}${s.title !== c.title ? `, ${s.title}` : ""}`;
+    const where = placed(book, c, s);
     add(s.title, { section: s.id, block: "", where, kind: "book" });
     for (const [id, t] of texts(s)) add(t, { section: s.id, block: id, where, kind: "book" });
   }

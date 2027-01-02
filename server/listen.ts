@@ -16,7 +16,7 @@ export interface VoiceState extends Choice { on: boolean; /** It could be turned
 const SENTENCE = 0.28, PARAGRAPH = 0.6, HEADING = 0.8;
 
 /** A paragraph's text with the numbers of its notes masked. It stays as long as it was. */
-function masked(runs: Run[]): string {
+export function masked(runs: Run[]): string {
   let out = "";
   for (const [t, marks] of runs) {
     const note = /\bsup\b/.test(marks) && t.trim().length < 8 && (/\b(?:term|to|go|out):/.test(marks) || /^[\d\s*†‡§¶,–]+$/.test(t) && /(?:[.,;:!?”’"')\]…]|\p{L}{3})\s*$/u.test(out));

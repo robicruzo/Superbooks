@@ -422,7 +422,7 @@
     if (!picking || at.closest("button, a") && ["Enter", " "].includes(e.key)) return;      // the word's box is open, or it does what the button says
     if (e.key === "Tab") { if (!at.closest(".pop")) { e.preventDefault(); article.querySelector<HTMLElement>(".pop button")?.focus(); } return; }
     const act = e.key === "ArrowRight" || e.key === " " && !e.shiftKey ? () => word(1) : e.key === "ArrowLeft" || e.key === " " ? () => word(-1) : e.key === "ArrowDown" ? () => word(1, true) : e.key === "ArrowUp" ? () => word(-1, true)
-      : e.key === "v" || e.key === "s" ? () => article.querySelector<HTMLElement>(`.pop [aria-keyshortcuts="${e.key}"]`)?.click() : e.key === "w" ? () => getSelection()?.removeAllRanges() : undefined;
+      : /^[ves]$/.test(e.key) ? () => article.querySelector<HTMLElement>(`.pop [aria-keyshortcuts="${e.key}"]`)?.click() : e.key === "w" ? () => getSelection()?.removeAllRanges() : undefined;
     if (act) { e.preventDefault(); act(); }
   }
   // Back to the sentence, if the word was far from it.
